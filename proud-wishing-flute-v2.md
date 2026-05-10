@@ -1084,7 +1084,7 @@ Claude Code 推理完毕后，按 TCS 军事化 5 段式输出：
 - [ ] 编写 `pyproject.toml`（仅 6 个依赖）
 - [ ] 创建 `.env`，填入 TUSHARE_TOKEN
 - [ ] **验证 stk_factor_pro 逐股调用**（测试 `ts_code="000858.SZ"`，确认返回非空，记录单次耗时）
-- [ ] **用 Python pip 包测试安全 QPS**（连续调用 5 次不限流，校准 LONG_WAVE 值）
+- [ ] **用 Python pip 包测试安全 QPS**（连续调用 25 次不限流，轮换 5 只股票，记录首次失败位置，校准 LONG_WAVE 值）
 - [ ] 实现 `utils/tushare_client.py`（按第十一节规范）
 - [ ] 实现 `utils/date_utils.py`（交易日判断、模式自动检测、取前第二个交易日函数）
 - [ ] 实现 `config/settings.py`（权重、阈值、load_dotenv）
@@ -1141,7 +1141,7 @@ Claude Code 推理完毕后，按 TCS 军事化 5 段式输出：
 | 验证项 | 方法 |
 |--------|------|
 | stk_factor_pro 逐股验证 | Phase 1 测试 `ts_code="000858.SZ"`，确认返回非空并记录耗时 |
-| pip 包安全 QPS 测试 | 连续调用 5 次不限流，校准 LONG_WAVE 值 |
+| pip 包安全 QPS 测试 | 连续调用 25 次不限流，轮换 5 只股票，记录首次失败位置，校准 LONG_WAVE 值 |
 | 数据采集测试 | 用 `20260507` 验证各 Collector 返回非空 DataFrame |
 | 单元测试 | 对 scoring_engine 输入模拟信号，验证加权计算 |
 | 端到端测试 | `python main.py --mode pre_market --date 20260506` 检查输出合理性 |
