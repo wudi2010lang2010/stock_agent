@@ -1,0 +1,123 @@
+"""CLI 入口 + Pipeline 编排"""
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+import argparse
+from datetime import datetime
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Hot Stock Top 10 Prediction Agent")
+    parser.add_argument("--mode", type=str, required=True,
+                       choices=["pre_market", "opening", "intraday", "review"],
+                       help="运行模式")
+    parser.add_argument("--date", type=str, default=None, help="数据基准日期 YYYYMMDD")
+    parser.add_argument("--time", type=str, default=None, help="盘中时间点 HHMM (仅 intraday 模式)")
+    parser.add_argument("--interactive", action="store_true", help="交互模式 (高风险标的暂停确认)")
+    args = parser.parse_args()
+
+    if args.mode == "pre_market":
+        from scripts.run_premarket import main as premarket_main
+        premarket_main()
+
+    elif args.mode == "opening":
+        from scripts.run_opening_check import main as opening_main
+        opening_main()
+
+    elif args.mode == "intraday":
+        if not args.time:
+            print("错误: intraday 模式需要 --time 参数 (如 --time 1000)")
+            sys.exit(1)
+        from scripts.run_intraday_check import main as intraday_main
+        intraday_main()
+
+    elif args.mode == "review":
+        if not args.date:
+            print("错误: review 模式需要 --date 参数")
+            sys.exit(1)
+        _run_review(args.date)
+
+    print(f"[main] {args.mode} 模式完成")
+
+
+def _run_review(trade_date: str):
+    """盘后复盘：对比预测 vs 实际收盘"""
+    import json
+    from config import settings
+    from utils import tushare_client as tc
+    from utils.state_manager import save_review, add_blacklist, update_cycle
+
+    report_dir = settings.REPORTS_DIR / trade_date
+    claude_path = report_dir / "top20_claude.json"
+    if not claude_path.exists():
+        print(f"[review] 未找到预测文件: {claude_path}")
+        return
+
+    with open(claude_path, "r", encoding="utf-8") as f:
+        data = json.load(f)
+
+    predictions = data.get("predictions", [])[:10]
+    top10_codes = [p["ts_code"] for p in predictions]
+
+    daily_df = tc.get_daily(trade_date, top10_codes)
+    daily_map = {}
+    if daily_df is not None and not daily_df.empty:
+        daily_map = daily_df.set_index("ts_code")["pct_chg"].to_dict()
+
+    confirmed, falsified, uncertain = [], [], []
+
+    for p in predictions:
+        code = p["ts_code"]
+        actual_pct = daily_map.get(code)
+        if actual_pct is None:
+            uncertain.append({"ts_code": code, "name": p.get("name", ""), "reason": "无收盘数据"})
+        elif actual_pct > 0:
+            confirmed.append({"ts_code": code, "name": p.get("name", ""),
+                            "actual_pct": round(float(actual_pct), 2), "match": True})
+        else:
+            falsified.append({"ts_code": code, "name": p.get("name", ""),
+                            "actual_pct": round(float(actual_pct), 2), "fail_reason": "收盘下跌"})
+            add_blacklist(code, p.get("name", ""), "收盘下跌")
+
+    win_rate = len(confirmed) / max(len(predictions), 1)
+    save_review(trade_date, confirmed, falsified, uncertain, win_rate)
+
+    limit_all = tc.get_limit_list_d_all(trade_date)
+    limit_up_count, blow_rate, max_ladder = 0, 0.0, 0
+    if limit_all is not None and not limit_all.empty:
+        limit_up_count = int((limit_all["limit"] == "U").sum()) if "limit" in limit_all.columns else 0
+        total = len(limit_all)
+        blow_count = total - limit_up_count if total > 0 else 0
+        blow_rate = blow_count / total if total > 0 else 0
+        if "limit_times" in limit_all.columns:
+            max_ladder = int(limit_all["limit_times"].max()) if not limit_all.empty else 0
+
+    update_cycle(limit_up_count, blow_rate, win_rate, max_ladder)
+
+    print(f"[review] 复盘完成 — 确认: {len(confirmed)}, 证伪: {len(falsified)}, 胜率: {win_rate:.0%}")
+
+    lines = [
+        f"# 复盘报告 {trade_date}",
+        f"**胜率**: {win_rate:.0%} ({len(confirmed)}/{len(predictions)})",
+        "", "## 确认",
+    ]
+    for c in confirmed:
+        lines.append(f"- {c['ts_code']} {c['name']} 实际涨幅 {c['actual_pct']:+.1f}%")
+    lines.extend(["", "## 证伪"])
+    for f_item in falsified:
+        lines.append(f"- {f_item['ts_code']} {f_item['name']} 实际涨幅 {f_item['actual_pct']:+.1f}%")
+    if uncertain:
+        lines.extend(["", "## 不确定"])
+        for u in uncertain:
+            lines.append(f"- {u['ts_code']} {u['name']}: {u['reason']}")
+
+    with open(report_dir / "review.md", "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    print(f"[review] review.md → {report_dir / 'review.md'}")
+
+
+if __name__ == "__main__":
+    main()

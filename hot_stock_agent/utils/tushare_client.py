@@ -1,0 +1,258 @@
+"""tushare pip 包封装，全局限流 + 错误处理 + 熔断"""
+import os
+import time
+import json
+from datetime import datetime, timedelta
+import pandas as pd
+import tushare as ts
+from dotenv import load_dotenv
+
+load_dotenv()
+_pro = None
+
+
+def get_pro():
+    """tushare pro_api 单例（顺序执行，无需线程安全）"""
+    global _pro
+    if _pro is None:
+        token = os.environ.get("TUSHARE_TOKEN", "")
+        if not token or token == "your_token_here":
+            raise RuntimeError("TUSHARE_TOKEN 未设置，请在 .env 中配置")
+        ts.set_token(token)
+        _pro = ts.pro_api()
+    return _pro
+
+
+# ── 全局限流 ──────────────────────────────────────────
+_last_call_time = 0.0
+LONG_WAVE = 0.5   # 保守值（pip 包限流未知，Phase 1 实测后校准）
+
+# ── 熔断保护 ──────────────────────────────────────────
+_fail_count = 0
+_circuit_open = False
+
+
+def _log_circuit_break():
+    from ..config.settings import CIRCUIT_LOG
+    log = {"triggered_at": datetime.now().isoformat(), "fail_count": _fail_count}
+    CIRCUIT_LOG.parent.mkdir(parents=True, exist_ok=True)
+    with open(CIRCUIT_LOG, "w") as f:
+        json.dump(log, f, indent=2)
+
+
+def is_circuit_open() -> bool:
+    return _circuit_open
+
+
+def safe_call(api_func, **kwargs):
+    """全局限流 + 重试 + 连续失败熔断"""
+    global _last_call_time, _fail_count, _circuit_open
+    if _circuit_open:
+        return None
+    for attempt in range(3):
+        now = time.time()
+        elapsed = now - _last_call_time
+        if elapsed < LONG_WAVE:
+            time.sleep(LONG_WAVE - elapsed)
+        try:
+            result = api_func(**kwargs)
+            if result is not None and (not hasattr(result, 'empty') or not result.empty):
+                _fail_count = 0
+                _last_call_time = time.time()
+                return result
+            if attempt < 2:
+                time.sleep(15)
+        except Exception as e:
+            _fail_count += 1
+            if attempt < 2:
+                time.sleep(15)
+            else:
+                print(f"[tushare] 调用失败 (3次重试): {e}")
+    _fail_count += 1
+    if _fail_count >= 3:
+        _circuit_open = True
+        print("[tushare] 熔断触发，后续 API 调用全部跳过")
+        _log_circuit_break()
+    _last_call_time = time.time()
+    return None
+
+
+# ═══════════════════════════════════════════════════
+# 热度
+# ═══════════════════════════════════════════════════
+
+def get_ths_hot(trade_date: str):
+    return safe_call(get_pro().ths_hot, trade_date=trade_date, market="A股市场", is_new="Y")
+
+
+def get_dc_hot(trade_date: str):
+    return safe_call(get_pro().dc_hot, trade_date=trade_date, market="A股市场", is_new="Y")
+
+
+def get_limit_list_d(trade_date: str):
+    return safe_call(get_pro().limit_list_d, trade_date=trade_date, limit_type="U")
+
+
+def get_limit_list_d_all(trade_date: str):
+    """获取全部涨跌停数据（涨停+跌停）"""
+    up = safe_call(get_pro().limit_list_d, trade_date=trade_date, limit_type="U")
+    down = safe_call(get_pro().limit_list_d, trade_date=trade_date, limit_type="D")
+    if up is not None and down is not None:
+        return pd.concat([up, down], ignore_index=True)
+    return up if up is not None else down
+
+
+# ═══════════════════════════════════════════════════
+# 资金
+# ═══════════════════════════════════════════════════
+
+def get_moneyflow_dc(trade_date: str):
+    return safe_call(get_pro().moneyflow_dc, trade_date=trade_date)
+
+
+def get_hsgt_top10(trade_date: str):
+    return safe_call(get_pro().hsgt_top10, trade_date=trade_date)
+
+
+def get_margin_detail(trade_date: str):
+    return safe_call(get_pro().margin_detail, trade_date=trade_date)
+
+
+def get_margin_change(trade_date: str, prev_date: str):
+    """融资余额变化: T-1 vs T-2"""
+    t1 = get_margin_detail(prev_date)
+    t2 = get_margin_detail(trade_date)
+    if t1 is None and t2 is None:
+        return None
+    if t1 is None:
+        t2["rzye_chg"] = 0.0
+        return t2[["ts_code", "rzye", "rzye_chg"]]
+    if t2 is None:
+        t1["rzye_chg"] = 0.0
+        return t1[["ts_code", "rzye", "rzye_chg"]]
+    t1 = t1.rename(columns={"rzye": "rzye_t1"})
+    t2 = t2.rename(columns={"rzye": "rzye_t2"})
+    merged = t1[["ts_code", "rzye_t1"]].merge(
+        t2[["ts_code", "rzye_t2"]], on="ts_code", how="outer"
+    )
+    merged["rzye_chg"] = merged["rzye_t1"].fillna(0) - merged["rzye_t2"].fillna(0)
+    merged["rzye"] = merged["rzye_t1"].fillna(merged["rzye_t2"]).fillna(0)
+    return merged[["ts_code", "rzye", "rzye_chg"]]
+
+
+# ═══════════════════════════════════════════════════
+# 技术
+# ═══════════════════════════════════════════════════
+
+def get_stk_factor_pro(codes: list, trade_date: str) -> pd.DataFrame:
+    """逐股调用 stk_factor_pro（batch 逗号分隔返回空数组，API 实测确认）"""
+    pro = get_pro()
+    results = []
+    for code in codes:
+        df = safe_call(pro.stk_factor_pro,
+                       ts_code=code, trade_date=trade_date,
+                       fields="ts_code,macd_dif,macd_dea,macd,kdj_k,kdj_d,kdj_j,"
+                              "rsi_6,rsi_12,volume_ratio,ma_bfq_250,close,open,high,low")
+        if df is not None and not df.empty:
+            results.append(df)
+    return pd.concat(results, ignore_index=True) if results else None
+
+
+def get_daily_basic_batch(trade_date: str, ts_codes: list = None):
+    """全市场一次拉取，本地过滤"""
+    df = safe_call(get_pro().daily_basic, trade_date=trade_date,
+                   fields="ts_code,volume_ratio,turnover_rate,turnover_rate_f,"
+                          "pe_ttm,pb,float_share,total_mv,circ_mv,total_share,close")
+    if df is not None and ts_codes:
+        df = df[df["ts_code"].isin(ts_codes)]
+    return df
+
+
+def get_daily(trade_date: str, ts_codes: list = None):
+    """日线行情"""
+    if ts_codes:
+        code_str = ",".join(ts_codes)
+        return safe_call(get_pro().daily, ts_code=code_str, trade_date=trade_date,
+                         fields="ts_code,open,high,low,close,pre_close,pct_chg,vol,amount")
+    return safe_call(get_pro().daily, trade_date=trade_date,
+                     fields="ts_code,open,high,low,close,pre_close,pct_chg,vol,amount")
+
+
+def get_index_daily(ts_code: str, trade_date: str):
+    """指数日线"""
+    return safe_call(get_pro().index_daily, ts_code=ts_code, trade_date=trade_date)
+
+
+# ═══════════════════════════════════════════════════
+# 分时（仅 09:35 用 1 次，5min 粒度，Top 20）
+# ═══════════════════════════════════════════════════
+
+def get_stk_mins_batch(ts_codes: list, trade_date: str):
+    """拉取分钟数据，5min 粒度。仅对 Top 20，每天限额 2 次"""
+    results = {}
+    for code in ts_codes:
+        df = safe_call(get_pro().stk_mins,
+                       ts_code=code, freq="5min",
+                       start_date=f"{trade_date} 09:00:00",
+                       end_date=f"{trade_date} 15:00:00")
+        if df is not None:
+            results[code] = df
+    return results
+
+
+# ═══════════════════════════════════════════════════
+# 题材
+# ═══════════════════════════════════════════════════
+
+def get_concept_detail():
+    """全量拉取概念明细，本地过滤候选池（1 次全市场调用）"""
+    return safe_call(get_pro().concept_detail, fields="ts_code,concept_name,id")
+
+
+def get_dc_concept(trade_date: str, idx_type: str = "概念板块"):
+    return safe_call(get_pro().dc_concept, trade_date=trade_date, idx_type=idx_type)
+
+
+# ═══════════════════════════════════════════════════
+# 机构
+# ═══════════════════════════════════════════════════
+
+def get_broker_recommend(month: str):
+    return safe_call(get_pro().broker_recommend, month=month)
+
+
+def get_report_rc(ts_codes: list, trade_date: str):
+    """个股研报，近30天。仅对前50只候选调用"""
+    start = (datetime.strptime(trade_date, "%Y%m%d") - timedelta(days=30)).strftime("%Y%m%d")
+    results = []
+    for code in ts_codes:
+        df = safe_call(get_pro().report_rc,
+                       ts_code=code, start_date=start, end_date=trade_date)
+        if df is not None:
+            results.append(df)
+    return pd.concat(results, ignore_index=True) if results else None
+
+
+# ═══════════════════════════════════════════════════
+# 其他
+# ═══════════════════════════════════════════════════
+
+def get_stock_basic():
+    """全市场股票列表"""
+    return safe_call(get_pro().stock_basic, list_status="L",
+                     fields="ts_code,symbol,name,area,industry,market,list_date")
+
+
+def get_daily_info(trade_date: str):
+    """沪深市场每日交易统计"""
+    return safe_call(get_pro().daily_info, trade_date=trade_date)
+
+
+def get_stock_st(trade_date: str):
+    """ST 股票列表"""
+    return safe_call(get_pro().stock_st, trade_date=trade_date)
+
+
+def get_daily_basic(trade_date: str):
+    """全市场 daily_basic"""
+    return safe_call(get_pro().daily_basic, trade_date=trade_date)

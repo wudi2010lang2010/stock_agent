@@ -1,0 +1,92 @@
+"""全局配置：权重、阈值、模式定义"""
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+
+PROJECT_ROOT = BASE_DIR
+
+# ── tushare ──────────────────────────────────────────
+TUSHARE_TOKEN = os.environ.get("TUSHARE_TOKEN", "")
+
+# ── 限流（秒）────────────────────────────────────────
+LONG_WAVE = 0.5           # 保守值（pip 包限流未知，Phase 1 实测后校准）
+
+# ── 五维权重（静态基准，混沌期使用）────────────────
+DEFAULT_WEIGHTS = {
+    "popularity":      0.30,
+    "capital_flow":    0.25,
+    "technical":       0.20,
+    "concept":         0.15,
+    "institutional":   0.10,
+}
+
+# 自适应权重（按周期）
+ADAPTIVE_WEIGHTS = {
+    "主升": {"popularity": 0.35, "capital_flow": 0.20, "technical": 0.15, "concept": 0.25, "institutional": 0.05},
+    "混沌": {"popularity": 0.30, "capital_flow": 0.25, "technical": 0.20, "concept": 0.15, "institutional": 0.10},
+    "退潮": {"popularity": 0.20, "capital_flow": 0.35, "technical": 0.10, "concept": 0.15, "institutional": 0.20},
+    "冰点": {"popularity": 0.15, "capital_flow": 0.30, "technical": 0.25, "concept": 0.15, "institutional": 0.15},
+}
+
+# 自适应权重平滑系数
+WEIGHT_SMOOTH = 0.2       # target_weight * 0.2 + yesterday_weight * 0.8
+
+# ── 周期判定阈值 ────────────────────────────────────
+CYCLE_THRESHOLDS = {
+    "limit_up_bull": 80,
+    "limit_up_frozen": 50,
+    "blow_rate_cooling": 0.40,
+    "ladder_min_healthy": 4,
+    "consecutive_days": 2,
+    "cycle_window": 3,
+}
+
+# ── 候选池过滤阈值 ──────────────────────────────────
+CANDIDATE_MIN_AMOUNT = 1e8
+CANDIDATE_MIN_TURNOVER = 0.01
+CANDIDATE_BLACKLIST_TTL_DAYS = 30
+CANDIDATE_SECTOR_LIMIT = 3
+
+# ── 防守模式 ────────────────────────────────────────
+DEFENSE_WIN_RATE_THRESHOLD = 0.40
+DEFENSE_TOP_N = 5
+
+# ── 前 50 精算 ─────────────────────────────────────
+ELITE_COUNT = 50
+
+# ── Top 20 输出 ────────────────────────────────────
+OUTPUT_TOP_N = 20
+FINAL_TOP_N = 10
+
+# ── 风险阈值 ───────────────────────────────────────
+RISK_LADDER_OVERHEAT = 3
+RISK_RSI_OVERBOUGHT = 85
+RISK_TURNOVER_ABNORMAL = 0.20
+RISK_OPEN_TIMES = 2
+
+# ── 开盘校验阈值 ────────────────────────────────────
+OPENING_STRONG_PCT = 0.03
+OPENING_STRONG_VR = 2.0
+OPENING_WEAK_PCT = -0.015
+OPENING_FAKE_PCT = 0.03
+OPENING_FAKE_VR = 1.0
+
+# ── 缓存 ───────────────────────────────────────────
+CACHE_DIR = BASE_DIR / ".cache"
+CACHE_TTL_HOURS = 24
+
+# ── State ───────────────────────────────────────────
+STATE_DIR = BASE_DIR / "state"
+STATE_DIR.mkdir(parents=True, exist_ok=True)
+LEDGER_FILE = STATE_DIR / "ledger.json"
+BLACKLIST_FILE = STATE_DIR / "blacklist.json"
+CYCLE_FILE = STATE_DIR / "cycle.json"
+REVIEWS_DIR = STATE_DIR / "reviews"
+REVIEWS_DIR.mkdir(parents=True, exist_ok=True)
+CIRCUIT_LOG = STATE_DIR / "circuit_log.json"
+
+# ── 报告输出 ────────────────────────────────────────
+REPORTS_DIR = BASE_DIR / "output" / "reports"
