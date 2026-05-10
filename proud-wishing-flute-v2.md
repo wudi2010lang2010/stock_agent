@@ -797,18 +797,18 @@ def get_report_rc(ts_codes: list[str], trade_date: str):
 
 **调度策略（最终版）：**
 ```
-08:30:00  run_collectors.py（顺序执行，~2分钟）
+08:30:00  run_collectors.py（顺序执行，~3.5分钟）
           ├─ stk_nineturn:    跳过（不可用）
           ├─ stk_factor_pro:  逐股 150 次（batch 不可用）
           ├─ moneyflow_dc:    1 次全市场（非逐股）
           ├─ concept_detail:  逐股调用（API 要求必传 ts_code）
           ├─ limit_cpt_list:  替换为 dc_concept.strength
           ├─ stk_mins:        不用（留到 09:35）
-          └─ safe_call:       LONG_WAVE=0.5s（pip 包限流未知，不可删除）
+          └─ safe_call:       LONG_WAVE=0.8s（Phase 1 实测校准）
 
-08:33:00  信号处理 + 双轮评分 + 输出 top20_full + top20_claude
+08:35:00  信号处理 + 双轮评分 + 输出 top20_full + top20_claude
 
-08:35:00  Claude Code 读取 top20_claude.json → 生成 top10.json
+08:37:00  Claude Code 读取 top20_claude.json → 生成 top10.json
 
 08:45:00  generate_report.py --phase premarket → 盘前报告
 
