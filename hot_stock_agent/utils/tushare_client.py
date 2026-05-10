@@ -1,7 +1,6 @@
 """tushare pip 包封装，全局限流 + 错误处理 + 熔断"""
 import os
 import time
-import json
 from datetime import datetime, timedelta
 import pandas as pd
 import tushare as ts
@@ -26,22 +25,6 @@ def get_pro():
 # ── 全局限流 ──────────────────────────────────────────
 _last_call_time = 0.0
 LONG_WAVE = 0.8   # Phase 1 实测：5/5 成功，0.6-0.8s/次
-
-# ── 熔断保护 ──────────────────────────────────────────
-_fail_count = 0
-_circuit_open = False
-
-
-def _log_circuit_break():
-    from ..config.settings import CIRCUIT_LOG
-    log = {"triggered_at": datetime.now().isoformat(), "fail_count": _fail_count}
-    CIRCUIT_LOG.parent.mkdir(parents=True, exist_ok=True)
-    with open(CIRCUIT_LOG, "w") as f:
-        json.dump(log, f, indent=2)
-
-
-def is_circuit_open() -> bool:
-    return _circuit_open
 
 
 def safe_call(api_func, **kwargs):
@@ -98,6 +81,11 @@ def get_limit_list_d(trade_date: str):
 def get_limit_list_d_all(trade_date: str):
     """获取涨跌停数据，复用 get_limit_list_d 缓存"""
     return get_limit_list_d(trade_date)
+
+
+def get_limit_step(trade_date: str):
+    """涨停连板天梯"""
+    return safe_call(get_pro().limit_step, trade_date=trade_date)
 
 
 # ═══════════════════════════════════════════════════
@@ -185,8 +173,9 @@ def get_index_daily(ts_code: str, trade_date: str):
 # 分时（仅 09:35 用 1 次，5min 粒度，Top 20）
 # ═══════════════════════════════════════════════════
 
-def get_stk_mins_batch(ts_codes: list, trade_date: str):
-    """拉取分钟数据，5min 粒度。仅对 Top 20，每天限额 2 次"""
+def get_stk_mins_batch(ts_codes: list, trade_date: str) -> dict:
+    """拉取分钟数据，5min 粒度。仅对 Top 20，每天限额 2 次。
+    返回: {ts_code: DataFrame} 字典（与其他 get_* 返回 DataFrame 不同，调用方注意）"""
     results = {}
     for code in ts_codes:
         df = safe_call(get_pro().stk_mins,
