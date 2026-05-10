@@ -713,6 +713,19 @@ def get_daily_basic_batch(trade_date: str, ts_codes: list[str] = None):
         return df[df["ts_code"].isin(ts_codes)]
     return df
 
+def get_daily(trade_date: str, ts_codes: list = None):
+    """日线行情"""
+    if ts_codes:
+        code_str = ",".join(ts_codes)
+        return safe_call(get_pro().daily, ts_code=code_str, trade_date=trade_date,
+                         fields="ts_code,open,high,low,close,pre_close,pct_chg,vol,amount")
+    return safe_call(get_pro().daily, trade_date=trade_date,
+                     fields="ts_code,pct_chg,amount")
+
+def get_index_daily(ts_code: str, trade_date: str):
+    """指数日线"""
+    return safe_call(get_pro().index_daily, ts_code=ts_code, trade_date=trade_date)
+
 # stk_nineturn 因 40203 无权限已移除（API 实测确认不可用）
 
 # === 分时（仅 09:35 用 1 次，5min 粒度，Top 20） ===
@@ -729,6 +742,14 @@ def get_stk_mins_batch(ts_codes: list[str], trade_date: str) -> dict:
         if df is not None:
             results[code] = df
     return results
+
+def get_rt_k(ts_code: str):
+    """实时行情快照，支持逗号分隔批量"""
+    return safe_call(get_pro().rt_k, ts_code=ts_code)
+
+def get_rt_idx_k(ts_code: str):
+    """指数实时行情"""
+    return safe_call(get_pro().rt_idx_k, ts_code=ts_code)
 
 # cyq_perf 延后到 Phase 6，当前不实现
 
@@ -757,6 +778,24 @@ def get_report_rc(ts_codes: list[str], trade_date: str):
         if df is not None:
             results.append(df)
     return pd.concat(results) if results else None
+
+# === 其他 ===
+def get_stock_basic():
+    """全市场股票列表"""
+    return safe_call(get_pro().stock_basic, list_status="L",
+                     fields="ts_code,symbol,name,area,industry,market,list_date")
+
+def get_daily_info(trade_date: str):
+    """沪深市场每日交易统计"""
+    return safe_call(get_pro().daily_info, trade_date=trade_date)
+
+def get_stock_st(trade_date: str):
+    """ST 股票列表"""
+    return safe_call(get_pro().stock_st, trade_date=trade_date)
+
+def get_daily_basic(trade_date: str):
+    """全市场 daily_basic"""
+    return safe_call(get_pro().daily_basic, trade_date=trade_date)
 ```
 
 ---
