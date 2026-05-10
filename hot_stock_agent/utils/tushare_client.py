@@ -243,3 +243,13 @@ def get_stock_st(trade_date: str):
 def get_daily_basic(trade_date: str):
     """全市场 daily_basic"""
     return safe_call(get_pro().daily_basic, trade_date=trade_date)
+
+
+def get_rt_k(ts_code: str):
+    """实时日线行情，支持通配符 (如 '000858.SZ' 或 '000858.SZ,600519.SH')"""
+    return safe_call(get_pro().rt_k, ts_code=ts_code)
+
+
+def get_rt_idx_k(ts_code: str):
+    """指数实时日线行情"""
+    return safe_call(get_pro().rt_idx_k, ts_code=ts_code)

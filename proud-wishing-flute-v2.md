@@ -523,7 +523,8 @@ D:/claude_project/hot_stock_agent/
 │
 ├── scripts/
 │   ├── run_premarket.py             # 盘前运行入口
-│   └── run_opening_check.py         # 9:35 开盘校验入口
+│   ├── run_opening_check.py         # 9:35 开盘校验入口
+│   └── run_intraday_check.py        # 10:00~14:30 盘中轻量快照
 │
 ├── output/
 │   └── reports/
@@ -664,6 +665,10 @@ def get_moneyflow_dc(trade_date: str):
 def get_hsgt_top10(trade_date: str):
     return safe_call(get_pro().hsgt_top10, trade_date=trade_date)
 
+def get_margin_detail(trade_date: str):
+    """融资融券明细，全市场一次返回"""
+    return safe_call(get_pro().margin_detail, trade_date=trade_date)
+
 def get_margin_change(trade_date: str, prev_date: str):
     """融资余额变化: T-1 vs T-2。trade_date 是 T-2，prev_date 是 T-1"""
     t1 = get_margin_detail(prev_date)
@@ -767,12 +772,12 @@ def get_report_rc(ts_codes: list[str], trade_date: str):
 | technical - stk_factor_pro | **150 次** | **逐股调用** | 原批量 4 次（batch 不可用，返回空数组） |
 | technical - daily_basic | 1 次 | 全市场 | 不变 |
 | stk_nineturn | **0** | **已移除** | 40203 无权限 |
-| concept（dc_concept + concept_detail） | dc_concept 1 次 + 逐股 N 次 | 全市场 + 逐股 | 原 limit_cpt_list 不可用（40203）；concept_detail API 要求必传 ts_code，无法全量拉取，改为逐股调用 |
+| concept（dc_concept + concept_detail） | **~151 次** | 全市场 + 逐股 | dc_concept 1 次；concept_detail 逐股 ~150 次（API 要求必传 ts_code） |
 | market_context（指数行情） | 3-5 次 | 全市场 | 不变 |
 | institutional - broker_recommend | 1 次 | 月度 | 不变 |
 | institutional - report_rc（仅前 50） | **50 次** | 逐股 | 不变 |
 | stk_mins（仅 09:35，Top 20） | **1 次** | 5min 粒度 | 每天 2 次限额，仅用 1 次，预留 1 次备用 |
-| **合计** | **~215 次** | | |
+| **合计** | **~365 次** | | |
 
 **耗时估算：**
 
@@ -782,13 +787,13 @@ def get_report_rc(ts_codes: list[str], trade_date: str):
 | popularity | 3 次 | ~3s |
 | capital_flow | 4 次 | ~5s（moneyflow_dc 仅 1 次） |
 | technical | 151 次 | **~75s**（150 次 × 0.5s） |
-| concept | 2 次 | ~3s |
+| concept | 151 次 | **~75s**（150 次 × 0.5s） |
 | market_context | 3-5 次 | ~5s |
 | institutional | 51 次 | **~25s**（50 次 × 0.5s） |
 | 本地评分 | — | ~1s |
-| **总计** | **~215 次** | **~2 分钟** |
+| **总计** | **~365 次** | **~3.5 分钟** |
 
-> 并行方案待 Phase 1 用 Python pip 包实测安全 QPS 后再评估是否引入。当前顺序 ~2 分钟已在盘前窗口内，无需并行复杂度。
+> 并行方案待 Phase 1 用 Python pip 包实测安全 QPS 后再评估是否引入。当前顺序 ~3.5 分钟已在盘前窗口内，无需并行复杂度。
 
 **调度策略（最终版）：**
 ```
@@ -1140,7 +1145,7 @@ Claude Code 推理完毕后，按 TCS 军事化 5 段式输出：
 
 ### Phase 7: 增强（后续迭代）
 - [ ] cyq_perf 筹码分布接入（逐股 200 次调用，积分消耗大，独立评估收益后再决定）
-- [ ] pip 包限流实测后评估是否引入 ThreadPoolExecutor 并行（需设计独立限流器模式，当前顺序 ~2 分钟已在窗口内）
+- [ ] pip 包限流实测后评估是否引入 ThreadPoolExecutor 并行（需设计独立限流器模式，当前顺序 ~3.5 分钟已在窗口内）
 
 ---
 
@@ -1236,7 +1241,7 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | 决策 | 理由 |
 |------|------|
 | tushare pip 包（非 MCP） | MCP 不可被 Python 调用；pip 包可批量拉取 |
-| 顺序执行（非并行） | 全局限流 0.5s 下并行有竞争条件（类似 get_pro() 线程安全问题），顺序 ~2 分钟已在盘前窗口内 |
+| 顺序执行（非并行） | 全局限流 0.5s 下并行有竞争条件（类似 get_pro() 线程安全问题），顺序 ~3.5 分钟已在盘前窗口内 |
 | 全局限流 LONG_WAVE=0.5s | pip 包限流未知，保守值；MCP 通道不限频**不能推论**到 pip 包（不同 HTTP 通道，频率限制独立管理） |
 | 候选池 4 源并集 | 连板+双热榜+活跃异动，覆盖热度/资金/技术多维 |
 | MarketContext 环境感知 | 数值脱离环境无意义，大盘温度决定同一信号的含义 |
