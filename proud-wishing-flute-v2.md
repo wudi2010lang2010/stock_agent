@@ -517,7 +517,7 @@ D:/claude_project/hot_stock_agent/
 │
 ├── utils/
 │   ├── __init__.py
-│   ├── tushare_client.py            # tushare pip 包封装（批量调用 + 限速 0.5s）
+│   ├── tushare_client.py            # tushare pip 包封装（批量调用 + 限速 0.8s）
 │   ├── date_utils.py                # 交易日历、模式判断
 │   └── formatters.py                # 数据格式化
 │
@@ -820,23 +820,23 @@ def get_daily_basic(trade_date: str):
 
 **耗时估算：**
 
-| 阶段 | 调用次数 | 耗时（LONG_WAVE=0.5s 顺序） |
+| 阶段 | 调用次数 | 耗时（LONG_WAVE=0.8s 顺序） |
 |------|---------|---------------------------|
-| 候选池构建 | 3-5 次 | ~3s |
-| popularity | 3 次 | ~3s |
-| capital_flow | 4 次 | ~5s（moneyflow_dc 仅 1 次） |
-| technical | 151 次 | **~75s**（150 次 × 0.5s） |
-| concept | 151 次 | **~75s**（150 次 × 0.5s） |
-| market_context | 3-5 次 | ~5s |
-| institutional | 51 次 | **~25s**（50 次 × 0.5s） |
+| 候选池构建 | 3-5 次 | ~4s |
+| popularity | 3 次 | ~4s |
+| capital_flow | 4 次 | ~6s（moneyflow_dc 仅 1 次） |
+| technical | 151 次 | **~120s**（150 次 × 0.8s） |
+| concept | 151 次 | **~120s**（150 次 × 0.8s） |
+| market_context | 3-5 次 | ~6s |
+| institutional | 51 次 | **~40s**（50 次 × 0.8s） |
 | 本地评分 | — | ~1s |
-| **总计** | **~365 次** | **~3.5 分钟** |
+| **总计** | **~365 次** | **~5 分钟** |
 
-> 并行方案待 Phase 1 用 Python pip 包实测安全 QPS 后再评估是否引入。当前顺序 ~3.5 分钟已在盘前窗口内，无需并行复杂度。
+> 并行方案待 Phase 1 用 Python pip 包实测安全 QPS 后再评估是否引入。当前顺序 ~5 分钟已在盘前窗口内，无需并行复杂度。
 
 **调度策略（最终版）：**
 ```
-08:30:00  run_collectors.py（顺序执行，~3.5分钟）
+08:30:00  run_collectors.py（顺序执行，~5分钟）
           ├─ stk_nineturn:    跳过（不可用）
           ├─ stk_factor_pro:  逐股 150 次（batch 不可用）
           ├─ moneyflow_dc:    1 次全市场（非逐股）
@@ -1184,7 +1184,7 @@ Claude Code 推理完毕后，按 TCS 军事化 5 段式输出：
 
 ### Phase 7: 增强（后续迭代）
 - [ ] cyq_perf 筹码分布接入（逐股 200 次调用，积分消耗大，独立评估收益后再决定）
-- [ ] pip 包限流实测后评估是否引入 ThreadPoolExecutor 并行（需设计独立限流器模式，当前顺序 ~3.5 分钟已在窗口内）
+- [ ] pip 包限流实测后评估是否引入 ThreadPoolExecutor 并行（需设计独立限流器模式，当前顺序 ~5 分钟已在窗口内）
 
 ---
 
@@ -1280,8 +1280,8 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | 决策 | 理由 |
 |------|------|
 | tushare pip 包（非 MCP） | MCP 不可被 Python 调用；pip 包可批量拉取 |
-| 顺序执行（非并行） | 全局限流 0.5s 下并行有竞争条件（类似 get_pro() 线程安全问题），顺序 ~3.5 分钟已在盘前窗口内 |
-| 全局限流 LONG_WAVE=0.5s | pip 包限流未知，保守值；MCP 通道不限频**不能推论**到 pip 包（不同 HTTP 通道，频率限制独立管理） |
+| 顺序执行（非并行） | 全局限流 0.8s 下并行有竞争条件（类似 get_pro() 线程安全问题），顺序 ~3.5 分钟已在盘前窗口内 |
+| 全局限流 LONG_WAVE=0.8s | pip 包限流未知，保守值；MCP 通道不限频**不能推论**到 pip 包（不同 HTTP 通道，频率限制独立管理） |
 | 候选池 4 源并集 | 连板+双热榜+活跃异动，覆盖热度/资金/技术多维 |
 | MarketContext 环境感知 | 数值脱离环境无意义，大盘温度决定同一信号的含义 |
 | 两层理由（规则+LLM） | 规则保证速度，LLM 提供有温度的语义推理 |
