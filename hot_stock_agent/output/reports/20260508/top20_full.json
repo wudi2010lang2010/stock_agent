@@ -1,0 +1,432 @@
+{
+  "generated_at": "2026-05-10T14:42:09",
+  "mode": "pre_market",
+  "reference_date": "20260508",
+  "market_context": {
+    "trade_date": "20260508",
+    "up_count": 3637,
+    "down_count": 1728,
+    "up_down_ratio": 2.1,
+    "total_amount": 0.0006735189,
+    "sentiment": "强势",
+    "max_ladder": 0,
+    "ladder_healthy": true,
+    "top_sector_name": "机器人执行器",
+    "top_sector_pct": 5.07,
+    "market_volatility_warning": false,
+    "market_volatility_detail": ""
+  },
+  "cycle": "混沌",
+  "defense_mode": false,
+  "weights_used": {
+    "popularity": 0.3,
+    "capital_flow": 0.25,
+    "technical": 0.2,
+    "concept": 0.15,
+    "institutional": 0.1
+  },
+  "predictions": [
+    {
+      "rank": 1,
+      "ts_code": "300570.SZ",
+      "name": "",
+      "total_score": 17.2,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 13.8,
+        "technical": 38.0,
+        "concept": 40.9,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": 116998516.0,
+        "margin_chg_rank": 69.23076923076923,
+        "concept_count": 2,
+        "concept_coverage": 0.0,
+        "is_sector_leader": true,
+        "sector_name": "铜缆高速连接",
+        "sector_strength": 682.0,
+        "strength_rank": 54.45378151260504
+      }
+    },
+    {
+      "rank": 2,
+      "ts_code": "000066.SZ",
+      "name": "",
+      "total_score": 16.7,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 16.9,
+        "technical": 38.0,
+        "concept": 32.5,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": 362420303.0,
+        "margin_chg_rank": 84.61538461538461,
+        "concept_count": 28,
+        "concept_coverage": 90.0
+      }
+    },
+    {
+      "rank": 3,
+      "ts_code": "300058.SZ",
+      "name": "",
+      "total_score": 16.3,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 18.5,
+        "technical": 38.0,
+        "concept": 27.5,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": 500483787.0,
+        "margin_chg_rank": 92.3076923076923,
+        "concept_count": 22,
+        "concept_coverage": 70.0
+      }
+    },
+    {
+      "rank": 4,
+      "ts_code": "601991.SH",
+      "name": "",
+      "total_score": 15.7,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 1.5,
+        "technical": 38.0,
+        "concept": 51.6,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": -97515876.0,
+        "margin_chg_rank": 7.6923076923076925,
+        "concept_count": 14,
+        "concept_coverage": 30.0,
+        "is_sector_leader": true,
+        "sector_name": "雅下水电",
+        "sector_strength": 967.0,
+        "strength_rank": 70.58823529411765
+      }
+    },
+    {
+      "rank": 5,
+      "ts_code": "601868.SH",
+      "name": "",
+      "total_score": 14.4,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 7.7,
+        "technical": 38.0,
+        "concept": 32.8,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": 9231125.0,
+        "margin_chg_rank": 38.46153846153847,
+        "is_sector_leader": true,
+        "sector_name": "算电协同",
+        "sector_strength": 500.0,
+        "strength_rank": 14.117647058823529
+      }
+    },
+    {
+      "rank": 6,
+      "ts_code": "002342.SZ",
+      "name": "",
+      "total_score": 13.3,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 15.4,
+        "technical": 38.0,
+        "concept": 12.5,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": 262632107.0,
+        "margin_chg_rank": 76.92307692307693,
+        "concept_count": 8,
+        "concept_coverage": 10.0
+      }
+    },
+    {
+      "rank": 7,
+      "ts_code": "300342.SZ",
+      "name": "",
+      "total_score": 12.5,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 4.6,
+        "technical": 38.0,
+        "concept": 25.0,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "margin_chg": -47950118.0,
+        "margin_chg_rank": 23.076923076923077,
+        "concept_count": 21,
+        "concept_coverage": 60.0
+      }
+    },
+    {
+      "rank": 8,
+      "ts_code": "301171.SZ",
+      "name": "",
+      "total_score": 12.2,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 12.3,
+        "technical": 38.0,
+        "concept": 10.0,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": 49344528.0,
+        "margin_chg_rank": 61.53846153846154
+      }
+    },
+    {
+      "rank": 9,
+      "ts_code": "002361.SZ",
+      "name": "",
+      "total_score": 12.2,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 10.8,
+        "technical": 38.0,
+        "concept": 12.5,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": 15891960.0,
+        "margin_chg_rank": 53.84615384615385,
+        "concept_count": 8,
+        "concept_coverage": 10.0
+      }
+    },
+    {
+      "rank": 10,
+      "ts_code": "002149.SZ",
+      "name": "",
+      "total_score": 12.1,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 6.2,
+        "technical": 38.0,
+        "concept": 20.0,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "margin_chg": -44236731.0,
+        "margin_chg_rank": 30.76923076923077,
+        "concept_count": 15,
+        "concept_coverage": 40.0
+      }
+    },
+    {
+      "rank": 11,
+      "ts_code": "002217.SZ",
+      "name": "",
+      "total_score": 12.1,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 0.0,
+        "technical": 38.0,
+        "concept": 30.0,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "concept_count": 25,
+        "concept_coverage": 80.0
+      }
+    },
+    {
+      "rank": 12,
+      "ts_code": "301666.SZ",
+      "name": "",
+      "total_score": 11.4,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 9.2,
+        "technical": 38.0,
+        "concept": 10.0,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": 13450037.0,
+        "margin_chg_rank": 46.15384615384615
+      }
+    },
+    {
+      "rank": 13,
+      "ts_code": "600673.SH",
+      "name": "",
+      "total_score": 11.4,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 3.1,
+        "technical": 38.0,
+        "concept": 20.0,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "margin_chg": -76442241.0,
+        "margin_chg_rank": 15.384615384615385,
+        "concept_count": 15,
+        "concept_coverage": 40.0
+      }
+    },
+    {
+      "rank": 14,
+      "ts_code": "688820.SH",
+      "name": "",
+      "total_score": 9.1,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 0.0,
+        "technical": 38.0,
+        "concept": 10.0,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": -192855838.0,
+        "margin_chg_rank": 0.0
+      }
+    }
+  ]
+}

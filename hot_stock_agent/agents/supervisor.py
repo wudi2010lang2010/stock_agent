@@ -52,11 +52,12 @@ def build_candidate_pool(trade_date: str) -> List[str]:
     try:
         db_df = tc.get_daily_basic(trade_date)
         if db_df is not None and not db_df.empty:
-            turnover_top = db_df.nlargest(50, "turnover_rate")["ts_code"].tolist()
+            db_df = db_df[~db_df["ts_code"].str.endswith(".BJ")]
+            turnover_top = db_df.nlargest(100, "turnover_rate")["ts_code"].tolist()
             candidates.update(turnover_top)
-            vr_top = db_df.nlargest(50, "volume_ratio")["ts_code"].tolist()
+            vr_top = db_df.nlargest(100, "volume_ratio")["ts_code"].tolist()
             candidates.update(vr_top)
-            print(f"[supervisor] 活跃异动: 换手 {len(turnover_top)} + 量比 {len(vr_top)}")
+            print(f"[supervisor] 活跃异动: 换手 {len(turnover_top)} + 量比 {len(vr_top)} (已去BJ)")
     except Exception as e:
         print(f"[supervisor] 活跃异动获取失败: {e}")
 
@@ -104,8 +105,8 @@ def apply_filters(codes: List[str], trade_date: str) -> List[str]:
                         continue
                 result.append(c)
             filtered = result
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"[supervisor] 流动性过滤异常: {e}")
 
     filtered = _filter_blacklist(filtered)
     return filtered

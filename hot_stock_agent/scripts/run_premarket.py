@@ -82,6 +82,13 @@ def main():
             signals[code]["is_alpha"] = cr.get("is_alpha", False)
             signals[code]["alpha_type"] = cr.get("alpha_type", "")
 
+    # 填充股票名称
+    from hot_stock_agent.utils.tushare_client import get_stock_basic
+    basic_df = get_stock_basic()
+    name_map = {}
+    if basic_df is not None and not basic_df.empty:
+        name_map = basic_df.set_index("ts_code")["name"].to_dict()
+
     concept_detail_df = collector_results.get("concept", {}).get("concept_detail")
     concept_map = {}
     if concept_detail_df is not None and not concept_detail_df.empty:
@@ -93,7 +100,7 @@ def main():
     for code in signals:
         sig = signals[code]
         sig["reason_short"] = build_reason_short(sig.get("raw", {}))
-        sig.setdefault("name", "")
+        sig["name"] = name_map.get(code, "")
 
     predictions = rank_aggregator.aggregate_ranks(sorted_signals, conflict_results, concept_map)
 

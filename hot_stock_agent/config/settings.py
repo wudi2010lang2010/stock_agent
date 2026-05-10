@@ -45,7 +45,7 @@ CYCLE_THRESHOLDS = {
 }
 
 # ── 候选池过滤阈值 ──────────────────────────────────
-CANDIDATE_MIN_AMOUNT = 1e8
+CANDIDATE_MIN_AMOUNT = 5e7           # 最小成交额 5000万（北交所占Top换手率，去BJ后剩余小盘股）
 CANDIDATE_MIN_TURNOVER = 0.01
 CANDIDATE_BLACKLIST_TTL_DAYS = 30
 CANDIDATE_SECTOR_LIMIT = 3

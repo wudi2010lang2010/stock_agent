@@ -1,7 +1,22 @@
 """数据格式化与 JSON I/O 工具"""
 import json
+import numpy as np
 from pathlib import Path
 from typing import Optional
+
+
+class NpEncoder(json.JSONEncoder):
+    """处理 numpy 类型的 JSON 编码器"""
+    def default(self, obj):
+        if isinstance(obj, (np.integer,)):
+            return int(obj)
+        if isinstance(obj, (np.floating,)):
+            return float(obj)
+        if isinstance(obj, (np.ndarray,)):
+            return obj.tolist()
+        if isinstance(obj, (np.bool_,)):
+            return bool(obj)
+        return super().default(obj)
 
 
 def load_json(filepath: Path) -> Optional[dict]:
@@ -16,10 +31,10 @@ def load_json(filepath: Path) -> Optional[dict]:
 
 
 def save_json(filepath: Path, data: dict | list):
-    """写入 JSON 文件，自动创建父目录"""
+    """写入 JSON 文件，自动创建父目录，处理 numpy 类型"""
     filepath.parent.mkdir(parents=True, exist_ok=True)
     with open(filepath, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
+        json.dump(data, f, ensure_ascii=False, indent=2, cls=NpEncoder)
 
 
 def format_amount(amount: float) -> str:

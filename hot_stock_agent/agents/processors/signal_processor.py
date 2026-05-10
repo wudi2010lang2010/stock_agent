@@ -243,7 +243,7 @@ def _score_concept(scores: dict, data: dict, candidate_pool: list):
 
     # 3. dc_concept: strength & lead_stock & 板块涨幅
     if dc_concept is not None and not dc_concept.empty:
-        all_strength = dc_concept["strength"].values if "strength" in dc_concept.columns else []
+        all_strength = pd.to_numeric(dc_concept["strength"], errors="coerce").dropna().values if "strength" in dc_concept.columns else []
         for _, row in dc_concept.iterrows():
             cpt_name = str(row.get("name", ""))
             lead_code = str(row.get("lead_stock_code", ""))

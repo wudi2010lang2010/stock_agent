@@ -6,6 +6,7 @@ from typing import List
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
+from ..utils.formatters import NpEncoder
 
 from ..config import settings
 from ..models.state import MarketContext
@@ -55,7 +56,7 @@ def generate_outputs(
 
     full_path = output_dir / "top20_full.json"
     with open(full_path, "w", encoding="utf-8") as f:
-        json.dump(full_data, f, ensure_ascii=False, indent=2)
+        json.dump(full_data, f, ensure_ascii=False, indent=2, cls=NpEncoder)
     console.print(f"[green]top20_full.json → {full_path}[/green]")
 
     # ── top20_claude.json（仅维度分 + 标签，不传原始指标）──
@@ -84,7 +85,7 @@ def generate_outputs(
 
     claude_path = output_dir / "top20_claude.json"
     with open(claude_path, "w", encoding="utf-8") as f:
-        json.dump(claude_data, f, ensure_ascii=False, indent=2)
+        json.dump(claude_data, f, ensure_ascii=False, indent=2, cls=NpEncoder)
     console.print(f"[green]top20_claude.json → {claude_path}[/green]")
 
     # ── prediction.md ──

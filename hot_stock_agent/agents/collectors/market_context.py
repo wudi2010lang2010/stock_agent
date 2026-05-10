@@ -56,6 +56,7 @@ def collect(candidate_pool: list, trade_date: str) -> MarketContext:
         dc_concept = tc.get_dc_concept(trade_date)
         if dc_concept is not None and not dc_concept.empty:
             if "pct_change" in dc_concept.columns:
+                dc_concept["pct_change"] = pd.to_numeric(dc_concept["pct_change"], errors="coerce")
                 top = dc_concept.nlargest(1, "pct_change")
                 if not top.empty:
                     ctx.top_sector_name = str(top.iloc[0].get("name", ""))
