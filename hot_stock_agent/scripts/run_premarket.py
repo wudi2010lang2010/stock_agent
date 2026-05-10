@@ -1,7 +1,7 @@
 """盘前预测入口脚本 — Windows 任务计划 8:30 调用"""
 import sys
 from pathlib import Path
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import argparse
@@ -13,7 +13,7 @@ def main():
     parser.add_argument("--interactive", action="store_true", help="交互模式")
     args = parser.parse_args()
 
-    from utils.date_utils import get_prev_trade_date, today_str
+    from hot_stock_agent.utils.date_utils import get_prev_trade_date, today_str
 
     if args.date:
         trade_date = args.date
@@ -22,12 +22,12 @@ def main():
 
     print(f"[run_premarket] 盘前预测启动, reference_date={trade_date}")
 
-    from agents.supervisor import build_candidate_pool, run_collectors
-    from agents.processors import signal_processor, scoring_engine, rank_aggregator
-    from agents.processors import copilot_reasoning
-    from reports.generator import generate_outputs, print_risk_panels
-    from config import settings
-    from utils.formatters import load_json
+    from hot_stock_agent.agents.supervisor import build_candidate_pool, run_collectors
+    from hot_stock_agent.agents.processors import signal_processor, scoring_engine, rank_aggregator
+    from hot_stock_agent.agents.processors import copilot_reasoning
+    from hot_stock_agent.reports.generator import generate_outputs, print_risk_panels
+    from hot_stock_agent.config import settings
+    from hot_stock_agent.utils.formatters import load_json
 
     prev_date = get_prev_trade_date(trade_date, 1)
     prev_date2 = get_prev_trade_date(trade_date, 2)
@@ -89,7 +89,7 @@ def main():
             concepts = concept_detail_df[concept_detail_df["ts_code"] == code]["concept_name"].tolist()
             concept_map[code] = concepts
 
-    from agents.processors.rank_aggregator import build_reason_short
+    from hot_stock_agent.agents.processors.rank_aggregator import build_reason_short
     for code in signals:
         sig = signals[code]
         sig["reason_short"] = build_reason_short(sig.get("raw", {}))

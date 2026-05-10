@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import argparse
@@ -27,7 +27,7 @@ def main():
             _sys.argv.append(args.date)
         if args.interactive:
             _sys.argv.append("--interactive")
-        from scripts.run_premarket import main as premarket_main
+        from hot_stock_agent.scripts.run_premarket import main as premarket_main
         premarket_main()
 
     elif args.mode == "opening":
@@ -36,7 +36,7 @@ def main():
         if args.date:
             _sys.argv.append("--date")
             _sys.argv.append(args.date)
-        from scripts.run_opening_check import main as opening_main
+        from hot_stock_agent.scripts.run_opening_check import main as opening_main
         opening_main()
 
     elif args.mode == "intraday":
@@ -48,7 +48,7 @@ def main():
         if args.date:
             _sys.argv.append("--date")
             _sys.argv.append(args.date)
-        from scripts.run_intraday_check import main as intraday_main
+        from hot_stock_agent.scripts.run_intraday_check import main as intraday_main
         intraday_main()
 
     elif args.mode == "review":
@@ -63,9 +63,9 @@ def main():
 def _run_review(trade_date: str):
     """盘后复盘：对比预测 vs 实际收盘"""
     import json
-    from config import settings
-    from utils import tushare_client as tc
-    from utils.state_manager import save_review, add_blacklist, update_cycle
+    from hot_stock_agent.config import settings
+    from hot_stock_agent.utils import tushare_client as tc
+    from hot_stock_agent.utils.state_manager import save_review, add_blacklist, update_cycle
 
     report_dir = settings.REPORTS_DIR / trade_date
     claude_path = report_dir / "top20_claude.json"

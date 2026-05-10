@@ -1,14 +1,14 @@
 """盘中轻量快照入口 — 每 30 分钟运行，仅用 rt_k"""
 import sys
 from pathlib import Path
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import argparse
 import json
 from datetime import datetime
-from config import settings
-from utils import tushare_client as tc
+from hot_stock_agent.config import settings
+from hot_stock_agent.utils import tushare_client as tc
 from rich.console import Console
 from rich.table import Table
 

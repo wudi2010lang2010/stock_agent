@@ -89,17 +89,24 @@ def get_dc_hot(trade_date: str):
     return safe_call(get_pro().dc_hot, trade_date=trade_date, market="A股市场", is_new="Y")
 
 
+_limit_list_cache = None
+_limit_list_cache_date = None
+
+
 def get_limit_list_d(trade_date: str):
-    return safe_call(get_pro().limit_list_d, trade_date=trade_date, limit_type="U")
+    """涨跌停列表（含模块级缓存，limit_list_d 每分钟限 1 次，避免重复调用）"""
+    global _limit_list_cache, _limit_list_cache_date
+    if _limit_list_cache is not None and _limit_list_cache_date == trade_date:
+        return _limit_list_cache
+    result = safe_call(get_pro().limit_list_d, trade_date=trade_date, limit_type="U")
+    _limit_list_cache = result
+    _limit_list_cache_date = trade_date
+    return result
 
 
 def get_limit_list_d_all(trade_date: str):
-    """获取全部涨跌停数据（涨停+跌停）"""
-    up = safe_call(get_pro().limit_list_d, trade_date=trade_date, limit_type="U")
-    down = safe_call(get_pro().limit_list_d, trade_date=trade_date, limit_type="D")
-    if up is not None and down is not None:
-        return pd.concat([up, down], ignore_index=True)
-    return up if up is not None else down
+    """获取涨跌停数据，复用 get_limit_list_d 缓存"""
+    return get_limit_list_d(trade_date)
 
 
 # ═══════════════════════════════════════════════════

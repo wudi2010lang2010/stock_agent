@@ -1,14 +1,12 @@
 """9:35 开盘快照校验入口"""
 import sys
 from pathlib import Path
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
 import argparse
 import json
 from datetime import datetime
-from config import settings
-from validators.opening_check import run_opening_check
 
 
 def main():
@@ -16,6 +14,9 @@ def main():
     parser.add_argument("--date", type=str, default=datetime.now().strftime("%Y%m%d"),
                        help="校验日期 YYYYMMDD")
     args = parser.parse_args()
+
+    from hot_stock_agent.config import settings
+    from hot_stock_agent.validators.opening_check import run_opening_check
 
     report_dir = settings.REPORTS_DIR / args.date
     claude_json = report_dir / "top20_claude.json"
