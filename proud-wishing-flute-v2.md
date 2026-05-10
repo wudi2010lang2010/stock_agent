@@ -602,21 +602,12 @@ def get_pro():
 
 # ── 全局限流 ──────────────────────────────────────────
 _last_call_time = 0.0
-LONG_WAVE = 0.5   # 保守值（pip 包限流未知，Phase 1 实测后校准）
-
-# ── 熔断保护 ──────────────────────────────────────────
-_fail_count = 0
-_circuit_open = False  # 全局熔断标志
+LONG_WAVE = 0.8   # Phase 1 实测：25 次连续调用，0.6-0.8s/次
 
 def safe_call(api_func, **kwargs):
-    """全局限流 + 重试 + 连续失败熔断
-    注意：无 sleep_sec 参数，全局限流由 LONG_WAVE 统一控制。
-    """
-    global _last_call_time, _fail_count, _circuit_open
-    if _circuit_open:
-        return None  # 熔断已触发，跳过所有后续调用
-    # 重试 3 次×15s
-    for attempt in range(3):
+    """全局限流 + 重试，单接口失败不影响其他接口（非阻断式）"""
+    global _last_call_time
+    for attempt in range(2):
         now = time.time()
         elapsed = now - _last_call_time
         if elapsed < LONG_WAVE:
@@ -624,23 +615,16 @@ def safe_call(api_func, **kwargs):
         try:
             result = api_func(**kwargs)
             if result is not None and (not hasattr(result, 'empty') or not result.empty):
-                _fail_count = 0
                 _last_call_time = time.time()
                 return result
-            # 返回空但无异常 → 临时限流，重试
-            if attempt < 2:
-                time.sleep(15)
+            # 空结果通常是该股无数据（停牌/新股），非限流，快速返回
+            if attempt < 1:
+                time.sleep(5)
         except Exception as e:
-            _fail_count += 1
-            if attempt < 2:
-                time.sleep(15)
+            if attempt < 1:
+                time.sleep(5)
             else:
-                print(f"[tushare] 调用失败 (3次): {e}")
-    _fail_count += 1
-    if _fail_count >= 3:
-        _circuit_open = True
-        print("[tushare] 熔断触发，后续 API 调用全部跳过")
-        _log_circuit_break()  # 记录时间戳到 state/circuit_log.json
+                print(f"[tushare] 调用失败: {str(e)[:120]}")
     _last_call_time = time.time()
     return None
 
@@ -651,8 +635,26 @@ def get_ths_hot(trade_date: str):
 def get_dc_hot(trade_date: str):
     return safe_call(get_pro().dc_hot, trade_date=trade_date)
 
-def get_limit_list(trade_date: str):
-    return safe_call(get_pro().limit_list_d, trade_date=trade_date)
+_limit_list_cache = None
+_limit_list_cache_date = None
+
+def get_limit_list_d(trade_date: str):
+    """涨跌停列表。limit_list_d 每日限 1 次，模块级缓存避免重复调用。"""
+    global _limit_list_cache, _limit_list_cache_date
+    if _limit_list_cache is not None and _limit_list_cache_date == trade_date:
+        return _limit_list_cache
+    result = safe_call(get_pro().limit_list_d, trade_date=trade_date, limit_type="U")
+    _limit_list_cache = result
+    _limit_list_cache_date = trade_date
+    return result
+
+def get_limit_list_d_all(trade_date: str):
+    """获取涨跌停数据，复用 get_limit_list_d 缓存"""
+    return get_limit_list_d(trade_date)
+
+def get_limit_step(trade_date: str):
+    """涨停连板天梯"""
+    return safe_call(get_pro().limit_step, trade_date=trade_date)
 
 # === 资金 ===
 def get_moneyflow_dc(trade_date: str):
@@ -662,19 +664,26 @@ def get_moneyflow_dc(trade_date: str):
 def get_hsgt_top10(trade_date: str):
     return safe_call(get_pro().hsgt_top10, trade_date=trade_date)
 
-def get_margin_change(trade_date: str, prev_date: str, prev_date2: str):
-    """融资余额变化：T-1 减 T-2（融资数据 T+1 延迟）。prev_date 是 T-1，prev_date2 是 T-2"""
-    t1 = safe_call(get_pro().margin_detail, trade_date=prev_date, fields="ts_code,rzye")
-    t2 = safe_call(get_pro().margin_detail, trade_date=prev_date2, fields="ts_code,rzye")
+def get_margin_change(trade_date: str, prev_date: str):
+    """融资余额变化: T-1 vs T-2。trade_date 是 T-2，prev_date 是 T-1"""
+    t1 = get_margin_detail(prev_date)
+    t2 = get_margin_detail(trade_date)
     if t1 is None and t2 is None:
-        return None  # 完全不可用
+        return None
     if t1 is None:
-        return t2[["ts_code"]].assign(rzye_chg=0)  # 退化为0
+        t2["rzye_chg"] = 0.0
+        return t2[["ts_code", "rzye", "rzye_chg"]]
     if t2 is None:
-        return t1[["ts_code"]].assign(rzye_chg=0)  # 退化为0
-    merged = t1.merge(t2, on="ts_code", suffixes=("", "_t2"))
-    merged["rzye_chg"] = merged["rzye"] - merged["rzye_t2"]
-    return merged[["ts_code", "rzye_chg"]]
+        t1["rzye_chg"] = 0.0
+        return t1[["ts_code", "rzye", "rzye_chg"]]
+    t1 = t1.rename(columns={"rzye": "rzye_t1"})
+    t2 = t2.rename(columns={"rzye": "rzye_t2"})
+    merged = t1[["ts_code", "rzye_t1"]].merge(
+        t2[["ts_code", "rzye_t2"]], on="ts_code", how="outer"
+    )
+    merged["rzye_chg"] = merged["rzye_t1"].fillna(0) - merged["rzye_t2"].fillna(0)
+    merged["rzye"] = merged["rzye_t1"].fillna(merged["rzye_t2"]).fillna(0)
+    return merged[["ts_code", "rzye", "rzye_chg"]]
 
 # === 技术 ===
 # stk_factor_pro batch（逗号分隔）已验证不可用（返回空数组）
@@ -702,8 +711,9 @@ def get_daily_basic_batch(trade_date: str, ts_codes: list[str] = None):
 # stk_nineturn 因 40203 无权限已移除（API 实测确认不可用）
 
 # === 分时（仅 09:35 用 1 次，5min 粒度，Top 20） ===
-def get_stk_mins_batch(ts_codes: list[str], trade_date: str):
-    """拉取分钟数据。仅 09:35 开盘校验用 1 次（每天 2 次限额），5min 粒度"""
+def get_stk_mins_batch(ts_codes: list[str], trade_date: str) -> dict:
+    """拉取分钟数据。仅 09:35 开盘校验用 1 次（每天 2 次限额），5min 粒度。
+    返回: {ts_code: DataFrame} 字典（与其他 get_* 返回 DataFrame 不同，调用方注意）"""
     pro = get_pro()
     results = {}
     for code in ts_codes:
@@ -718,12 +728,10 @@ def get_stk_mins_batch(ts_codes: list[str], trade_date: str):
 # cyq_perf 延后到 Phase 6，当前不实现
 
 # === 题材 ===
-# limit_cpt_list 因 40203 不可用，替换为 dc_concept.strength
-def get_concept_detail():
-    """全量拉取概念明细，本地过滤候选池（1 次全市场调用）"""
-    df = safe_call(get_pro().concept_detail,
-                   fields="ts_code,concept_name,concept_code")
-    return df
+# limit_cpt_list 因 40203 不可用，替换为 dc_concept.strength + limit_list_d 涨停聚合
+def get_concept_detail(ts_code: str):
+    """获取单只股票的概念明细。API 要求必传 ts_code 或 id，无法全量拉取。"""
+    return safe_call(get_pro().concept_detail, ts_code=ts_code, fields="ts_code,concept_name,id")
 
 def get_dc_concept(trade_date: str):
     """东方财富题材库，全市场一次返回（已验证 2000 分账户可用，含 strength/sort/hot 字段）"""
@@ -759,7 +767,7 @@ def get_report_rc(ts_codes: list[str], trade_date: str):
 | technical - stk_factor_pro | **150 次** | **逐股调用** | 原批量 4 次（batch 不可用，返回空数组） |
 | technical - daily_basic | 1 次 | 全市场 | 不变 |
 | stk_nineturn | **0** | **已移除** | 40203 无权限 |
-| concept（dc_concept + concept_detail） | **2 次** | 全市场 | 原 limit_cpt_list 不可用（40203），改为 dc_concept 1 次；concept_detail 全量拉取 1 次（非逐股） |
+| concept（dc_concept + concept_detail） | dc_concept 1 次 + 逐股 N 次 | 全市场 + 逐股 | 原 limit_cpt_list 不可用（40203）；concept_detail API 要求必传 ts_code，无法全量拉取，改为逐股调用 |
 | market_context（指数行情） | 3-5 次 | 全市场 | 不变 |
 | institutional - broker_recommend | 1 次 | 月度 | 不变 |
 | institutional - report_rc（仅前 50） | **50 次** | 逐股 | 不变 |
@@ -788,7 +796,7 @@ def get_report_rc(ts_codes: list[str], trade_date: str):
           ├─ stk_nineturn:    跳过（不可用）
           ├─ stk_factor_pro:  逐股 150 次（batch 不可用）
           ├─ moneyflow_dc:    1 次全市场（非逐股）
-          ├─ concept_detail:  1 次全量拉取 + 本地过滤
+          ├─ concept_detail:  逐股调用（API 要求必传 ts_code）
           ├─ limit_cpt_list:  替换为 dc_concept.strength
           ├─ stk_mins:        不用（留到 09:35）
           └─ safe_call:       LONG_WAVE=0.5s（pip 包限流未知，不可删除）
