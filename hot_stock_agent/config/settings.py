@@ -12,7 +12,7 @@ PROJECT_ROOT = BASE_DIR
 TUSHARE_TOKEN = os.environ.get("TUSHARE_TOKEN", "")
 
 # ── 限流（秒）────────────────────────────────────────
-LONG_WAVE = 0.5           # 保守值（pip 包限流未知，Phase 1 实测后校准）
+LONG_WAVE = 0.8           # Phase 1 实测：5/5 成功，0.6-0.8s/次，取最大耗时
 
 # ── 五维权重（静态基准，混沌期使用）────────────────
 DEFAULT_WEIGHTS = {

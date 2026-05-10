@@ -20,10 +20,22 @@ def main():
     args = parser.parse_args()
 
     if args.mode == "pre_market":
+        import sys as _sys
+        _sys.argv = ["run_premarket.py"]
+        if args.date:
+            _sys.argv.append("--date")
+            _sys.argv.append(args.date)
+        if args.interactive:
+            _sys.argv.append("--interactive")
         from scripts.run_premarket import main as premarket_main
         premarket_main()
 
     elif args.mode == "opening":
+        import sys as _sys
+        _sys.argv = ["run_opening_check.py"]
+        if args.date:
+            _sys.argv.append("--date")
+            _sys.argv.append(args.date)
         from scripts.run_opening_check import main as opening_main
         opening_main()
 
@@ -31,6 +43,11 @@ def main():
         if not args.time:
             print("错误: intraday 模式需要 --time 参数 (如 --time 1000)")
             sys.exit(1)
+        import sys as _sys
+        _sys.argv = ["run_intraday_check.py", "--time", args.time]
+        if args.date:
+            _sys.argv.append("--date")
+            _sys.argv.append(args.date)
         from scripts.run_intraday_check import main as intraday_main
         intraday_main()
 
