@@ -45,11 +45,9 @@ def is_circuit_open() -> bool:
 
 
 def safe_call(api_func, **kwargs):
-    """全局限流 + 重试 + 连续失败熔断"""
-    global _last_call_time, _fail_count, _circuit_open
-    if _circuit_open:
-        return None
-    for attempt in range(3):
+    """全局限流 + 重试，单接口失败不影响其他接口"""
+    global _last_call_time
+    for attempt in range(2):
         now = time.time()
         elapsed = now - _last_call_time
         if elapsed < LONG_WAVE:
@@ -57,22 +55,15 @@ def safe_call(api_func, **kwargs):
         try:
             result = api_func(**kwargs)
             if result is not None and (not hasattr(result, 'empty') or not result.empty):
-                _fail_count = 0
                 _last_call_time = time.time()
                 return result
-            if attempt < 2:
-                time.sleep(15)
+            if attempt < 1:
+                time.sleep(5)
         except Exception as e:
-            _fail_count += 1
-            if attempt < 2:
-                time.sleep(15)
+            if attempt < 1:
+                time.sleep(5)
             else:
-                print(f"[tushare] 调用失败 (3次重试): {e}")
-    _fail_count += 1
-    if _fail_count >= 3:
-        _circuit_open = True
-        print("[tushare] 熔断触发，后续 API 调用全部跳过")
-        _log_circuit_break()
+                print(f"[tushare] 调用失败: {str(e)[:120]}")
     _last_call_time = time.time()
     return None
 
@@ -211,9 +202,9 @@ def get_stk_mins_batch(ts_codes: list, trade_date: str):
 # 题材
 # ═══════════════════════════════════════════════════
 
-def get_concept_detail():
-    """全量拉取概念明细，本地过滤候选池（1 次全市场调用）"""
-    return safe_call(get_pro().concept_detail, fields="ts_code,concept_name,id")
+def get_concept_detail(ts_code: str):
+    """获取单只股票的概念明细（concept_detail 要求必传 ts_code 或 id）"""
+    return safe_call(get_pro().concept_detail, ts_code=ts_code, fields="ts_code,concept_name,id")
 
 
 def get_dc_concept(trade_date: str, idx_type: str = "概念板块"):
