@@ -5,8 +5,8 @@
 在 D:/claude_project 空项目中，从零搭建一个 Python 分析系统，用于预测 A 股即将成为热门前 10 的股票。
 
 **架构原则：**
-- MCP 工具是 Claude Code 的感知器官，Python 代码**不能**直接调用。改由 Python 通过 tushare pip 包批量获取数据，Claude Code 负责驱动流程和生成自然语言报告。
-- 使用顺序执行管线。tushare pip 包限流未知，safe_call 设全局限流间隔 0.8 秒（Phase 1 实测校准）。
+- MCP 工具是 Claude Code 的感知器官，Python 代码**不能**直接调用。改由 Python 通过 tushare + baostock + akshare 多数据源批量获取数据，Claude Code 负责驱动流程和生成自然语言报告。
+- 使用顺序执行管线。safe_call 采用非阻断式轻量重试（2次×5s），全局限流间隔 0.8 秒（Phase 1 实测校准）。tushare 限流接口自动降级到 akshare backup。
 
 系统定位为 **"盘前预测 + 开盘校验 + 盘中轻量监控"系统**：
 - **盘前预测**：交易日上午 8:30 前运行，基于前一交易日数据预测当日热门股 Top 10
@@ -312,7 +312,7 @@ baostock.query_history_k_data_plus(code, 'date,open,high,low,close,volume,turn,p
 
 机构综合分 = `0.5*券商金股 + 0.5*研报覆盖`
 
-重要：机构维度仅对**前三维评分（热度+资金+技术）的前 50 名**计算 report_rc，其余 100 只机构分默认为 0。券商金股仍覆盖全量（一次月度调用）。
+重要：机构维度仅对**前三维评分（热度+资金+技术）的前 10 名**计算 report_rc（ELITE_COUNT=10，匹配日限额），其余机构分默认为 0。券商金股仍覆盖全量（一次月度调用）。
 
 ---
 
@@ -533,7 +533,7 @@ D:/claude_project/hot_stock_agent/
 │   │   ├── technical.py             # 技术指标采集（不含九转，不含 cyq_perf）
 │   │   ├── concept.py               # 题材概念采集
 │   │   ├── market_context.py         # 全市场环境上下文采集
-│   │   └── institutional.py         # 机构关注采集（前50只调 report_rc）
+│   │   └── institutional.py         # 机构关注采集（前10只调 report_rc）
 │   └── processors/
 │       ├── __init__.py
 │       ├── signal_processor.py      # 原始数据 -> 标准化信号
@@ -805,7 +805,7 @@ def get_broker_recommend(month: str):
     return safe_call(get_pro().broker_recommend, month=month)
 
 def get_report_rc(ts_codes: list[str], trade_date: str):
-    """个股研报，近30天。⚠️ 仅对前50只候选调用"""
+    """个股研报，近30天。⚠️ 仅对前10只候选调用"""
     from datetime import datetime, timedelta
     start = (datetime.strptime(trade_date, "%Y%m%d") - timedelta(days=30)).strftime("%Y%m%d")
     results = []
@@ -843,48 +843,46 @@ def get_daily_basic(trade_date: str):
 
 | 采集器 | 调用次数 | 方式 | 变更说明 |
 |--------|---------|------|---------|
-| popularity（ths_hot + dc_hot + limit_list_d） | 3 次 | 全市场接口 | 不变 |
-| capital_flow（moneyflow_dc + hsgt_top10 + margin_detail×2） | 4 次 | 全市场接口 | moneyflow_dc 是**全市场接口**，1 次返回全部股票 |
-| technical - stk_factor_pro | **150 次** | **逐股调用** | 原批量 4 次（batch 不可用，返回空数组） |
+| popularity（ths_hot + dc_hot + limit_list_d） | 3 次 | 全市场 | tushare 优先，限流时 akshare backup 各 1 次 |
+| capital_flow（moneyflow_dc + hsgt_top10 + margin×2） | 4 次 | 全市场 | tushare 优先，限流时 akshare backup 各 1 次 |
+| technical - baostock | **335 次** | **逐股** | OHLCV 自算 MACD/KDJ/RSI，0.2s/次，~60s 总 |
 | technical - daily_basic | 1 次 | 全市场 | 不变 |
-| stk_nineturn | **0** | **已移除** | 40203 无权限 |
-| concept（dc_concept + concept_detail） | **~151 次** | 全市场 + 逐股 | dc_concept 1 次；concept_detail 逐股 ~150 次（API 要求必传 ts_code） |
+| concept（dc_concept + concept_detail） | **~336 次** | 全市场 + 逐股 | dc_concept 1 次；concept_detail 逐股 335 次 |
 | market_context（指数行情） | 3-5 次 | 全市场 | 不变 |
 | institutional - broker_recommend | 1 次 | 月度 | 不变 |
-| institutional - report_rc（仅前 50） | **50 次** | 逐股 | 不变 |
-| stk_mins（仅 09:35，Top 20） | **1 次** | 5min 粒度 | 每天 2 次限额，仅用 1 次，预留 1 次备用 |
-| **合计** | **~365 次** | | |
+| institutional - report_rc（仅前 10） | **10 次** | 逐股 | ELITE_COUNT=10（日限额 10 次） |
+| stk_mins（仅 09:35，Top 20） | **1 次** | 5min 粒度 | 每天 2 次限额，仅用 1 次 |
+| **合计** | **~695 次** | | 含 baostock 335次 + concept 335次 |
 
 **耗时估算：**
 
-| 阶段 | 调用次数 | 耗时（LONG_WAVE=0.8s 顺序） |
-|------|---------|---------------------------|
+| 阶段 | 调用次数 | 耗时 |
+|------|---------|------|
 | 候选池构建 | 3-5 次 | ~4s |
-| popularity | 3 次 | ~4s |
-| capital_flow | 4 次 | ~6s（moneyflow_dc 仅 1 次） |
-| technical | 151 次 | **~120s**（150 次 × 0.8s） |
-| concept | 151 次 | **~120s**（150 次 × 0.8s） |
+| popularity | 3 次（+akshare fallback） | ~6s |
+| capital_flow | 4 次（+akshare fallback） | ~8s |
+| technical - baostock | 335 次 | **~60s**（335 × 0.2s） |
+| concept | 336 次 | **~270s**（335 × 0.8s） |
 | market_context | 3-5 次 | ~6s |
-| institutional | 51 次 | **~40s**（50 次 × 0.8s） |
+| institutional | 11 次 | **~10s**（10 × 0.8s + 1） |
 | 本地评分 | — | ~1s |
-| **总计** | **~365 次** | **~5 分钟** |
+| **总计** | **~695 次** | **~6-7 分钟** |
 
-> 并行方案待 Phase 1 用 Python pip 包实测安全 QPS 后再评估是否引入。当前顺序 ~5 分钟已在盘前窗口内，无需并行复杂度。
+> 并行方案待后续评估。当前顺序 ~6-7 分钟仍在盘前窗口内（08:30→08:37），无需并行复杂度。
 
 **调度策略（最终版）：**
 ```
-08:30:00  run_collectors.py（顺序执行，~5分钟）
-          ├─ stk_nineturn:    跳过（不可用）
-          ├─ stk_factor_pro:  逐股 150 次（batch 不可用）
-          ├─ moneyflow_dc:    1 次全市场（非逐股）
-          ├─ concept_detail:  逐股调用（API 要求必传 ts_code）
-          ├─ limit_cpt_list:  替换为 dc_concept.strength
-          ├─ stk_mins:        不用（留到 09:35）
-          └─ safe_call:       LONG_WAVE=0.8s（Phase 1 实测校准）
+08:30:00  run_collectors.py（顺序执行，~6-7分钟）
+          ├─ baostock:       OHLCV 335 次 (~60s)
+          ├─ concept_detail: 逐股 335 次 (~270s)
+          ├─ stk_nineturn:   已移除（40203 无权限）
+          ├─ limit_cpt_list: 替换为 dc_concept.strength
+          ├─ stk_mins:       不用（留到 09:35）
+          └─ akshare:        backup（tushare 限流时自动接管）
 
-08:35:00  信号处理 + 双轮评分 + 输出 top20_full + top20_claude
+08:37:00  信号处理 + 双轮评分 + 输出 top20_full + top20_claude
 
-08:37:00  Claude Code 读取 top20_claude.json → 生成 top10.json
+08:38:00  Claude Code 读取 top20_claude.json → 生成 top10.json
 
 08:45:00  generate_report.py --phase premarket → 盘前报告
 
@@ -909,13 +907,14 @@ def get_daily_basic(trade_date: str):
 
 ## 十四、双轮评分策略
 
-第一轮（全量 120-150 只）：
-- 热度 + 资金 + 技术 + 题材 + 券商金股 → 初步评分
+第一轮（全量 ~300 只）：
+- 热度 + 资金 + 技术(baostock OHLCV 自算) + 题材 + 券商金股 → 初步评分
 
-第二轮（前 50 名）：
+第二轮（前 10 名，ELITE_COUNT=10）：
 - 补充 report_rc → 机构维度完整评分 → 重新计算总分 → 排序
+- ELITE_COUNT=10 匹配 tushare report_rc 日限额 10 次
 
-其余 70-100 只：机构分 = 券商金股 × 0.5（无研报分）
+其余 ~290 只：机构分 = 券商金股 × 0.5（无研报分）
 
 ---
 
@@ -924,8 +923,9 @@ def get_daily_basic(trade_date: str):
 `agents/collectors/institutional.py` 对 `report_rc` 和 `broker_recommend` 引入本地 JSON 缓存：
 
 - 缓存目录：`.cache/`
-- TTL：24 小时（`.cache/report_rc_YYYYMMDD.json`）
-- 命中则跳过 API 调用，避免每天浪费 50 次额度
+- TTL：24 小时
+- report_rc 仅对前 10 只（ELITE_COUNT=10）调用，匹配日限额 10 次
+- 命中则跳过 API 调用，避免浪费额度
 
 ---
 
@@ -1183,10 +1183,10 @@ Claude Code 推理完毕后，按 TCS 军事化 5 段式输出：
 - [ ] 实现 `agents/supervisor.py`（候选池构建、ST 过滤、pipeline 编排、顺序执行调度）
 - [ ] 实现 `agents/collectors/popularity.py`
 - [ ] 实现 `agents/collectors/capital_flow.py`（注意 prev_date2 参数）
-- [ ] 实现 `agents/collectors/technical.py`（不含九转，不含 cyq_perf；stk_factor_pro 逐股 150 次）
+- [ ] 实现 `agents/collectors/technical.py`（不含九转，不含 cyq_perf；baostock OHLCV 自算指标）
 - [ ] 实现 `agents/collectors/concept.py`（数据源：dc_concept 替代 limit_cpt_list）
 - [ ] 实现 `agents/collectors/market_context.py`（大盘情绪+板块效应+连板梯度）
-- [ ] 实现 `agents/collectors/institutional.py`（前 50 名的 report_rc 调用逻辑）
+- [ ] 实现 `agents/collectors/institutional.py`（前 10 名的 report_rc 调用逻辑）
 
 ### Phase 3: 信号处理与评分
 - [ ] 实现 `agents/processors/signal_processor.py`（按第七节公式，全部标准化）
@@ -1338,7 +1338,7 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | 自适应权重 | 狂热期增热度，冰点期压风险，动态 swap 权重字典 |
 | 同题材熔断 | Top 10 同概念 ≤ 3 只，第 4 只 OVEREXPOSED 降级备选池 |
 | 开盘快照校验 | 9:35 单次快照确认，不重新评分，取代盘中模式 |
-| 机构数据缓存 | JSON 文件缓存 TTL 24h，省 50 次/天 |
+| 机构数据缓存 | JSON 文件缓存 TTL 24h，省 10 次/天 |
 | 接口熔断+重试 | 失败前重试3次×15s，触发后全局标志跳过所有后续调用 |
 | 融资退化处理 | T-1 数据不可用时置0，不中断流程 |
 | 自适应权重平滑 | 3日均值+连续2日确认+80/20动量，防止权重蹦极 |
@@ -1363,12 +1363,12 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | ths_member 删除 | 403 无权限（2000 分账户），已验证不可用 |
 | hk_hold 删除 | 持仓快照预测价值低，与 hsgt_top10 信号重叠，简化评分 |
 | margin 差额自己算 | margin_detail 无 `rzye_chg` 字段，拉两日数据本地做差 |
-| stk_factor_pro 逐股调用 | batch（逗号分隔）返回空数组（API 实测确认），改逐股 150 次 |
-| moneyflow_dc 全市场接口 | 一次返回全部股票资金流向，非逐股调用 |
-| concept_detail 全量拉取 | 1 次全市场拉取 + 本地过滤候选池，非 150 次逐股 |
+| stk_factor_pro → baostock | 日限额 10 次无法覆盖 300+ 只，替换为 baostock OHLCV 自算（详见上） |
+| moneyflow_dc 单日降级 | 日限额 2 次/日，降级为单日数据，不做 3 日滚动 |
+| concept_detail 逐股 | API 要求必传 ts_code，无法全量拉取，改为逐股 335 次 |
 | 概念覆盖改用百分位排名 | 原 /10 * 100 固定值区分度低，改全量候选池百分位排名 |
 | dc_concept.strength 已验证 | 字段存在且为数值（示例值：1333、161、643） |
-| report_rc 仅前 50 只 | 从 200 次降至 50 次调用 |
+| report_rc 仅前 10 只 | ELITE_COUNT=10，匹配日限额 10 次 |
 | north_net 用分位数 | 替代二值 "top10=80/else=0"，区分净买量级 |
 | cyq_perf 延后 | 逐股 200 次调用 + 高积分消耗，边际贡献待验证 |
 | 候选池 Top 50→Top 100/200 | 北交所高换手占 Top 50，去 BJ 后候选不足；API 限流时自动扩大到 Top 200 补偿 |
@@ -1377,7 +1377,7 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | baostock 内置字段替代 daily_basic | baostock 返回换手率(turn)+PE(peTTM)+PB(pbMRQ)，减少 tushare daily_basic 调用 |
 | akshare 低频 backup | 龙虎榜/北向资金/个股资金流备份，只在天首次跑时各调 1 次；tushare 优先，限流时切 akshare |
 | reason_brief 规则模板 | 不用 LLM，快速、可复现、不消耗 token |
-| 双轮评分 | 先全量粗排，再前 50 名精算机构维度 |
+| 双轮评分 | 先全量粗排，再前 10 名精算机构维度 |
 | Phase 1 pip 包 QPS 测试 | MCP 测试结果不能推论到 pip 包（根本上不同 HTTP 通道），需独立测试安全 QPS 后校准 LONG_WAVE |
 
 ---
