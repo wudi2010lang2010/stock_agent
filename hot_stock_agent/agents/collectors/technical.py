@@ -1,4 +1,9 @@
-"""Technical indicator collection: baostock OHLCV → local indicator calculation"""
+"""Technical indicator collection: baostock OHLCV → local indicator calculation.
+
+⚠ tushare stk_factor_pro 已废弃（日限额10次，候选池300+只不可行）。
+  如有技术维度改造需求，请优化 baostock/indicators.py，不要恢复 stk_factor_pro。
+  详见 utils/tushare_client.py:get_stk_factor_pro 注释。
+"""
 import pandas as pd
 from ...utils import tushare_client as tc
 from ...utils.baostock_client import get_kline_batch

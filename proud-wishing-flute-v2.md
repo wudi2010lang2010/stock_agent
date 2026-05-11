@@ -1373,7 +1373,7 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | cyq_perf 延后 | 逐股 200 次调用 + 高积分消耗，边际贡献待验证 |
 | 候选池 Top 50→Top 100/200 | 北交所高换手占 Top 50，去 BJ 后候选不足；API 限流时自动扩大到 Top 200 补偿 |
 | 渐进退化过滤 | 数据源 < 2 个时，成交额阈值降至 1000 万、换手率阈值减半，确保候选池规模 |
-| 技术维度 baostock 替代 | tushare stk_factor_pro 限制 10次/日无法覆盖 300+ 候选股；改用 baostock 拉 OHLCV 本地自算 MACD/KDJ/RSI/MA/BOLL，不限流 0.1s/次 |
+| 技术维度 baostock 替代 | tushare stk_factor_pro 限制 10次/日无法覆盖 300+ 候选股；改用 baostock 拉 OHLCV 本地自算 MACD/KDJ/RSI/MA/BOLL，不限流 0.1s/次。**禁止恢复 stk_factor_pro**，除非先解决日限额问题（升级 tushare 积分或引入新数据源） |
 | baostock 内置字段替代 daily_basic | baostock 返回换手率(turn)+PE(peTTM)+PB(pbMRQ)，减少 tushare daily_basic 调用 |
 | akshare 低频 backup | 龙虎榜/北向资金/个股资金流备份，只在天首次跑时各调 1 次；tushare 优先，限流时切 akshare |
 | reason_brief 规则模板 | 不用 LLM，快速、可复现、不消耗 token |

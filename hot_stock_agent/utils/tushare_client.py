@@ -131,7 +131,13 @@ def get_margin_change(trade_date: str, prev_date: str):
 # ═══════════════════════════════════════════════════
 
 def get_stk_factor_pro(codes: list, trade_date: str) -> pd.DataFrame:
-    """逐股调用 stk_factor_pro（batch 逗号分隔返回空数组，API 实测确认）"""
+    """[DEPRECATED] 逐股调用 stk_factor_pro（batch 逗号分隔返回空数组，API 实测确认）。
+
+    ⚠ 废弃原因（2026-05-11）：
+    2000 分账户 stk_factor_pro 日限额 10 次，候选池 300+ 只需要 300+ 次，
+    根本不可行。已由 baostock OHLCV + indicators.py 本地自算全面替代。
+    保留此函数仅用于独立调试，pipeline 已不再调用。
+    如需恢复此函数，必须先解决日限额问题（升级 tushare 积分或换数据源）。"""
     pro = get_pro()
     results = []
     for code in codes:
