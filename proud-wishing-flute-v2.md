@@ -204,8 +204,9 @@ JSON 报告中每个预测增加 `risk_level` 和 `risk_flags` 字段：
 
 | 数据源 | 用途 | 接入方式 | 限流 |
 |--------|------|---------|------|
-| tushare | 基本面/资金/情绪/题材 | pip token | 部分接口有限额 |
+| tushare | 基本面/情绪/题材 | pip token | 部分接口有限额 |
 | **baostock** | 技术维度 OHLCV → 本地自算指标 | pip 无鉴权 | 无 (100次全过) |
+| **akshare** | 低频 backup（龙虎榜/北向/资金流向） | pip 无鉴权 | 单次调用 0.3-1.4s，加 2s 间隔稳定 |
 | **mootdx** | 盘中实时行情、板块快照(备选) | pip 无鉴权 | 无 (50次全过) |
 
 ### 技术维度：baostock 替代 stk_factor_pro
@@ -219,11 +220,21 @@ baostock.query_history_k_data_plus(code, 'date,open,high,low,close,volume,turn,p
 
 原 tushare stk_factor_pro 降级为 daily_basic 补充（volume_ratio 校准）。
 
+### tushare 限流降级策略
+
+以下 tushare 接口日限额 ≤2 次，akshare 提供低频 backup（每次加 2s 间隔）：
+
+| tushare 接口 | 日限额 | akshare backup | 调用方式 |
+|-------------|--------|---------------|---------|
+| limit_list_d | 1次/日 | stock_lhb_detail_em (龙虎榜) | tushare 优先，失败切 akshare |
+| hsgt_top10 | 不限(偶空) | stock_hsgt_hist_em (北向历史) | tushare 优先，空结果切 akshare |
+| moneyflow_dc | 2次/日 | stock_individual_fund_flow (个股资金) | tushare 优先，采样 10 只切 akshare |
+
 ---
 
 ## 七、五维评分体系
 
-### 6.1 维度与权重
+### 7.1 维度与权重
 
 | 维度 | 权重 | 核心数据源 |
 |------|------|-----------|
@@ -237,7 +248,7 @@ baostock.query_history_k_data_plus(code, 'date,open,high,low,close,volume,turn,p
 
 注意：cyq_perf 延后至 Phase 6，不在当前评分中。
 
-### 6.2 信号标准化公式
+### 7.2 信号标准化公式
 
 **热度维度：**
 
@@ -598,6 +609,7 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "baostock>=0.9.0",
     "mootdx>=1.0.0",
+    "akshare>=1.18.0",
 ]
 ```
 
@@ -1363,6 +1375,7 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | 渐进退化过滤 | 数据源 < 2 个时，成交额阈值降至 1000 万、换手率阈值减半，确保候选池规模 |
 | 技术维度 baostock 替代 | tushare stk_factor_pro 限制 10次/日无法覆盖 300+ 候选股；改用 baostock 拉 OHLCV 本地自算 MACD/KDJ/RSI/MA/BOLL，不限流 0.1s/次 |
 | baostock 内置字段替代 daily_basic | baostock 返回换手率(turn)+PE(peTTM)+PB(pbMRQ)，减少 tushare daily_basic 调用 |
+| akshare 低频 backup | 龙虎榜/北向资金/个股资金流备份，只在天首次跑时各调 1 次；tushare 优先，限流时切 akshare |
 | reason_brief 规则模板 | 不用 LLM，快速、可复现、不消耗 token |
 | 双轮评分 | 先全量粗排，再前 50 名精算机构维度 |
 | Phase 1 pip 包 QPS 测试 | MCP 测试结果不能推论到 pip 包（根本上不同 HTTP 通道），需独立测试安全 QPS 后校准 LONG_WAVE |

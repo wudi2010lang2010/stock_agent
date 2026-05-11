@@ -1,36 +1,48 @@
-"""资金流向采集：moneyflow_dc + hsgt_top10 + margin 变动"""
+"""Capital flow collection: moneyflow_dc + hsgt_top10 + margin (akshare fallbacks)"""
 import pandas as pd
 from ...utils import tushare_client as tc
 
 
 def collect(candidate_pool: list, trade_date: str, prev_date: str, prev_date2: str) -> dict:
-    """采集资金流向数据。moneyflow_dc 每日限 2 次，仅拉当日。"""
     result = {"moneyflow_dc": None, "moneyflow_dc_3d": None, "hsgt_top10": None, "margin_change": None}
 
-    # moneyflow_dc：仅当日（每日限额 2 次，无法做 3 日滚动）
+    # moneyflow_dc with akshare fallback
     df = tc.get_moneyflow_dc(trade_date)
+    if df is None or df.empty:
+        print(f"[capital_flow] tushare moneyflow_dc rate limited, trying akshare...")
+        from ...utils.akshare_client import get_stock_fund_flow
+        parts = []
+        for code in candidate_pool[:10]:  # Sample 10 stocks via akshare (per-stock API)
+            fdf = get_stock_fund_flow(code)
+            if fdf is not None and not fdf.empty:
+                parts.append(fdf)
+        if parts:
+            df = pd.concat(parts, ignore_index=True)
     if df is not None and not df.empty:
-        df = df[df["ts_code"].isin(candidate_pool)]
+        df = df[df["ts_code"].isin(candidate_pool)] if "ts_code" in df.columns else df
         result["moneyflow_dc"] = df
-        # 降级：用当日数据代替 3 日均值
         if "net_amount" in df.columns:
             mf_dup = df[["ts_code", "net_amount"]].copy()
             mf_dup["net_mf_3d"] = mf_dup["net_amount"]
             result["moneyflow_dc_3d"] = mf_dup
-        print(f"[capital_flow] moneyflow_dc: {len(df)} 条")
+        print(f"[capital_flow] moneyflow_dc: {len(df)} rows")
 
-    # 沪深港通 Top 10
+    # hsgt_top10 with akshare fallback
     df = tc.get_hsgt_top10(trade_date)
+    if df is None or df.empty:
+        print(f"[capital_flow] tushare hsgt_top10 rate limited/empty, trying akshare...")
+        from ...utils.akshare_client import get_north_flow
+        df = get_north_flow(trade_date)
     if df is not None and not df.empty:
-        df = df[df["ts_code"].isin(candidate_pool)]
+        df = df[df["ts_code"].isin(candidate_pool)] if "ts_code" in df.columns else df
         result["hsgt_top10"] = df
-        print(f"[capital_flow] hsgt_top10: {len(df)} 条")
+        print(f"[capital_flow] hsgt_top10: {len(df)} rows")
 
-    # 融资余额变动
+    # margin_change
     margin_chg = tc.get_margin_change(prev_date2, prev_date)
     if margin_chg is not None and not margin_chg.empty:
         margin_chg = margin_chg[margin_chg["ts_code"].isin(candidate_pool)]
         result["margin_change"] = margin_chg
-        print(f"[capital_flow] margin_change: {len(margin_chg)} 条")
+        print(f"[capital_flow] margin_change: {len(margin_chg)} rows")
 
     return result

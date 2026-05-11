@@ -12,6 +12,7 @@ dependencies = [
     "python-dotenv>=1.0.0",
     "baostock>=0.9.0",
     "mootdx>=1.0.0",
+    "akshare>=1.18.0",
 ]
 
 [build-system]
