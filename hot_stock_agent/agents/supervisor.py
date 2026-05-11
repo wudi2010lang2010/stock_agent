@@ -111,7 +111,7 @@ def apply_filters(codes: List[str], trade_date: str, degraded: bool = False) -> 
                     row = db_map.loc[c]
                     turnover = float(row.get("turnover_rate", 0))
                     circ_mv = float(row.get("circ_mv", 0))
-                    amount = circ_mv * turnover
+                    amount = circ_mv * turnover / 100  # circ_mv(万) * turnover(%)/100 = 成交额(万)
                     if amount < min_amount:
                         continue
                     if turnover < min_turnover:
