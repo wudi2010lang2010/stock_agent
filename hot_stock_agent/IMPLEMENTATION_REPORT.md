@@ -1,9 +1,10 @@
 # 实施完成报告 — A股热门股票 Top 10 预测 Agent（更新版）
 
-**生成时间**: 2026-05-11（审核修订版）
-**Git 提交数**: 22 次
+**生成时间**: 2026-05-11（baostock+akshare 集成版）
+**Git 提交数**: 27 次
 **测试**: 10/10 通过
-**代码行数**: ~3250 行（不含空行和 `__init__.py`）
+**代码行数**: ~3600 行（不含空行和 `__init__.py`）
+**数据源**: tushare + baostock + akshare + mootdx
 
 ---
 
@@ -18,6 +19,9 @@
 | `utils/tushare_client.py` | 255 | 26 个 API 封装函数 + 全局限流 |
 | `utils/date_utils.py` | 47 | 交易日计算、日期工具 |
 | `utils/formatters.py` | 51 | JSON I/O、NpEncoder、金额格式化 |
+| `utils/baostock_client.py` | 100+ | 批量K线拉取 (300股~60s) |
+| `utils/indicators.py` | 120+ | MACD/KDJ/RSI/MA/BOLL/VR 自算 |
+| `utils/akshare_client.py` | 130+ | 低频backup (龙虎榜/北向/资金流) + 格式转换 |
 | `utils/state_manager.py` | 136 | ledger、blacklist、cycle、reviews |
 | `agents/supervisor.py` | 181 | 候选池构建（含渐进退化策略）、过滤、pipeline 编排 |
 | `main.py` | 140 | CLI 四模式入口（pre_market/opening/intraday/review）|
@@ -76,7 +80,20 @@
 
 ---
 
-## 2. 需求覆盖核查
+## 2. 数据源架构 (v2.1)
+
+| 数据源 | 用途 | 鉴权 | 限流 | 集成状态 |
+|--------|------|------|------|:--:|
+| **tushare** | 基本面/情绪/题材/资金 | token (2000分) | 部分接口 ≤2次/日 | 主数据源 |
+| **baostock** | 技术维度 OHLCV→自算指标 | 无 | 无 | ✅ 已集成 |
+| **akshare** | 低频backup (龙虎榜/北向/资金流) | 无 | 单次+2s间隔 | ✅ 已集成 |
+| **mootdx** | 盘中实时/板块快照 (备选) | 无 | 无 | ✅ 已集成 |
+
+**降级策略**: tushare 优先 → 失败/空返回时自动切 akshare backup。
+
+---
+
+## 3. 需求覆盖核查
 
 ### Phase 1: 基础设施 + 验证 ✅
 

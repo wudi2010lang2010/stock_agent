@@ -613,7 +613,7 @@ dependencies = [
 ]
 ```
 
-共 6 个依赖，无 LangGraph/LangChain。
+共 9 个依赖（tushare/baostock/akshare/mootdx/pandas/numpy/pydantic/rich/python-dotenv），无 LangGraph/LangChain。
 
 ---
 
