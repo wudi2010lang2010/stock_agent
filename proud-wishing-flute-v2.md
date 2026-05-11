@@ -330,7 +330,7 @@ baostock.query_history_k_data_plus(code, 'date,open,high,low,close,volume,turn,p
 
 机构综合分 = `0.5*券商金股 + 0.5*研报覆盖`
 
-重要：机构维度仅对**前三维评分（热度+资金+技术）的前 10 名**计算 report_rc（ELITE_COUNT=10，匹配日限额），其余机构分默认为 0。券商金股仍覆盖全量（一次月度调用）。
+重要：机构维度仅对**前三维评分（热度+资金+技术）的前 50 名**计算 report_rc（东财 reportapi 无限流），其余机构分默认为 0。券商金股仍覆盖全量（一次月度调用）。
 
 ---
 
@@ -868,7 +868,7 @@ def get_daily_basic(trade_date: str):
 | concept（dc_concept + concept_detail） | **~336 次** | 全市场 + 逐股 | dc_concept 1 次；concept_detail 逐股 335 次 |
 | market_context（指数行情） | 3-5 次 | 全市场 | 不变 |
 | institutional - broker_recommend | 1 次 | 月度 | 不变 |
-| institutional - report_rc（仅前 10） | **10 次** | 逐股 | ELITE_COUNT=10（日限额 10 次） |
+| institutional - report_rc（东财前 50） | **50 次** | 逐股 | ELITE_COUNT=50（东财 reportapi 无限流 0.29s/次） |
 | stk_mins（仅 09:35，Top 20） | **1 次** | 5min 粒度 | 每天 2 次限额，仅用 1 次 |
 | **合计** | **~695 次** | | 含 baostock 335次 + concept 335次 |
 
@@ -928,11 +928,11 @@ def get_daily_basic(trade_date: str):
 第一轮（全量 ~300 只）：
 - 热度 + 资金 + 技术(baostock OHLCV 自算) + 题材 + 券商金股 → 初步评分
 
-第二轮（前 10 名，ELITE_COUNT=10）：
-- 补充 report_rc → 机构维度完整评分 → 重新计算总分 → 排序
-- ELITE_COUNT=10 匹配 tushare report_rc 日限额 10 次
+第二轮（前 50 名，ELITE_COUNT=50）：
+- 补充 report_rc（东财 reportapi）→ 机构维度完整评分 → 重新计算总分 → 排序
+- v2.1 曾降至 10（tushare report_rc 日限额），v2.2 恢复 50（东财 reportapi 无限流 0.29s/次）
 
-其余 ~290 只：机构分 = 券商金股 × 0.5（无研报分）
+其余 ~250 只：机构分 = 券商金股 × 0.5（无研报分）
 
 ---
 
@@ -942,7 +942,7 @@ def get_daily_basic(trade_date: str):
 
 - 缓存目录：`.cache/`
 - TTL：24 小时
-- report_rc 仅对前 10 只（ELITE_COUNT=10）调用，匹配日限额 10 次
+- report_rc 对前 50 只（ELITE_COUNT=50）调用，东财 reportapi 无限流 0.29s/次（v2.2 恢复，v2.1 曾因 tushare 限流降至 10）
 - 命中则跳过 API 调用，避免浪费额度
 
 ---
@@ -1398,6 +1398,7 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | 同花顺热点替代 ths_hot | 同花顺热点接口 0.45s 返回 125 只强势股+题材归因 reason tags，独家数据源 |
 | 同花顺北向替代 hsgt_top10 | 同花顺 hsgtApi 262 分钟实时北向累计净买入，0.8s，零鉴权 |
 | 东财 reportapi 替代 report_rc | 东财研报 API 0.29s，无限流，含评级+三年EPS预测 |
+| ELITE_COUNT 10→50 | v2.1 因 tushare report_rc 日限额 10 次降至 10；v2.2 东财 reportapi 无限流后恢复 50 |
 | tushare 6 接口已废弃 | stk_factor_pro/ths_hot/hsgt_top10/daily_basic/report_rc/limit_list_d 被零鉴权源替代，保留概念分类和券商金股两个独有能力 |
 | reason_brief 规则模板 | 不用 LLM，快速、可复现、不消耗 token |
 | 双轮评分 | 先全量粗排，再前 10 名精算机构维度 |

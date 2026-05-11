@@ -44,7 +44,7 @@ def calculate_scores(
     round1_scores.sort(key=lambda x: x[1], reverse=True)
     elite_codes = [c for c, _ in round1_scores[:settings.ELITE_COUNT]]
     print(f"[scoring_engine] Round1 done, Top {settings.ELITE_COUNT}: {elite_codes[:5]}...")
-    # ── 第二轮：前 N 精算机构维度 ──
+    # ── 第二轮：前 50 精算机构维度 ──
     for code in elite_codes:
         if code in signals:
             report_score = signals[code]["raw"].get("report_score", 0)

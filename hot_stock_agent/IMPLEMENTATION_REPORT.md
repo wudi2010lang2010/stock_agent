@@ -37,7 +37,7 @@
 | `agents/collectors/technical.py` | 40+ | baostock OHLCV 自算指标 + daily_basic backup |
 | `agents/collectors/concept.py` | 32 | concept_detail(逐股) + dc_concept + limit_list 聚合 |
 | `agents/collectors/market_context.py` | 81 | 涨跌家数、成交额、连板梯度、最强板块、熔断警告 |
-| `agents/collectors/institutional.py` | 58 | broker_recommend + report_rc(前10只, 限额10次/日)，带本地缓存 |
+| `agents/collectors/institutional.py` | 70+ | broker_recommend + 东财 reportapi(前50只, 无限流)，带本地缓存 |
 
 ### 处理器（4 个文件，~693 行）
 
@@ -297,6 +297,8 @@ def detect_conflicts(signals, candidate_pool, popularity_data,
 | 回测指标 | 涨幅 Top 20 重合率 | 热榜重合率 + 涨幅正向率双轨 | 热门股≠涨幅最高股 |
 | 技术维度数据源 | tushare stk_factor_pro | baostock OHLCV + 自算指标 | stk_factor_pro 日限额 10 次，无法覆盖 300+ 只候选股 |
 | backup 数据源 | 无 | akshare + mootdx | tushare 限流时自动降级，保证 pipeline 可用性 |
+| ELITE_COUNT 10→50 | 前10精算(日限额10次) | 前50精算 | v2.1 因 tushare report_rc 日限额降至 10；v2.2 东财 reportapi 无限流恢复 50 |
+| 零鉴权替代 tushare | tushare 为主力 | 腾讯财经/同花顺/东财为主力 | tushare 6 个接口日限额被零鉴权源替代，保留 dc_concept/broker_recommend |
 
 ---
 
