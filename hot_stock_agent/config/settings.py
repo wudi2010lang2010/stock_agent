@@ -55,7 +55,7 @@ DEFENSE_WIN_RATE_THRESHOLD = 0.40
 DEFENSE_TOP_N = 5
 
 # ── 前 50 精算 ─────────────────────────────────────
-ELITE_COUNT = 50
+ELITE_COUNT = 10           # report_rc 日限额 10 次，前10精算
 
 # ── Top 20 输出 ────────────────────────────────────
 OUTPUT_TOP_N = 20

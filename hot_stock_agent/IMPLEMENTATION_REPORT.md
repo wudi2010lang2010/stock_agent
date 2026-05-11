@@ -333,8 +333,8 @@ $ python -u -c "(pipeline with baostock+akshare)" --date 20260508
 [concept] concept_detail: 2094 rows (per-stock 335 calls)
 [concept] dc_concept: 595 rows
 [institutional] broker_recommend: 155 rows
-[scoring_engine] Round1 Top50: ['000547.SZ', ...]
-[scoring_engine] Round2 done: 335 stocks
+[scoring_engine] Round1 done, Top 10: ['000547.SZ', ...]
+[scoring_engine] Round2 done, 335 stocks
   #1 000547.SZ: total=30.1 pop=0 cap=14 tech=82 concept=68 inst=0
   #2 002334.SZ: total=28.6 pop=0 cap=9 tech=86 concept=61 inst=0
 ```
