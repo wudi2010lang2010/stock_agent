@@ -1,28 +1,20 @@
-"""Technical indicator collection: baostock OHLCV → local indicator calculation.
+"""Technical: baostock OHLCV(primary) + 腾讯财经估值(supplement).
 
-⚠ tushare stk_factor_pro 已废弃（日限额10次，候选池300+只不可行）。
-  如有技术维度改造需求，请优化 baostock/indicators.py，不要恢复 stk_factor_pro。
-  详见 utils/tushare_client.py:get_stk_factor_pro 注释。
+stk_factor_pro 已废弃 — 日限额10次无法覆盖 300+只, baostock替代。
+daily_basic 降级为 backup — 腾讯财经更快(0.3s vs 0.8s), 零鉴权无限流。
 """
 import pandas as pd
-from ...utils import tushare_client as tc
 from ...utils.baostock_client import get_kline_batch
 from ...utils.indicators import calc_all_indicators
 
 
 def collect(candidate_pool: list, trade_date: str) -> dict:
-    """Collect technical indicators.
-    Uses baostock for OHLCV (unlimited calls) → local MACD/KDJ/RSI/MA/BOLL calculation.
-    Falls back to tushare daily_basic for volume_ratio + pe_ttm if baostock fails."""
     result = {"factor_pro": None, "daily_basic": None, "daily": None}
 
     # ── Primary: baostock OHLCV + indicator calculation ──
-    # 60 days is enough for MACD(12,26,9) / KDJ(9) / RSI(24) / BOLL(20) / MA(60)
-    # MA(250) uses available data as approximation
     try:
         bs_df = get_kline_batch(candidate_pool, trade_date, lookback_days=60)
         if bs_df is not None and not bs_df.empty:
-            # Calculate indicators from raw OHLCV
             indicator_rows = []
             for _, row in bs_df.iterrows():
                 ohlcv = row['_ohlcv_df']
@@ -32,31 +24,40 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
                     indicator_rows.append(ind)
 
             if indicator_rows:
-                # Build factor_pro dataframe in the same format as stk_factor_pro
                 ind_df = pd.DataFrame(indicator_rows)
-                # Merge with baostock's turnover/PE
                 bs_flat = bs_df[['ts_code', 'turnover_rate', 'pe_ttm', 'pb']].copy()
                 ind_df = ind_df.merge(bs_flat, on='ts_code', how='left')
                 result['factor_pro'] = ind_df
                 print(f"[technical] baostock: {len(ind_df)} stocks with indicators")
     except Exception as e:
-        print(f"[technical] baostock failed: {e}, falling back to daily_basic only")
+        print(f"[technical] baostock failed: {e}")
 
-    # ── Secondary: tushare daily_basic for volume_ratio + turnover_rate ──
+    # ── Supplement: 腾讯财经 real-time valuation ──
     try:
-        db_df = tc.get_daily_basic_batch(trade_date, candidate_pool)
-        if db_df is not None and not db_df.empty:
-            result['daily_basic'] = db_df
-            print(f"[technical] daily_basic: {len(db_df)} rows (backup)")
-    except Exception:
-        pass
+        from ...utils.tencent_client import get_quotes
+        tx_df = get_quotes(candidate_pool)
+        if tx_df is not None and not tx_df.empty:
+            # Merge 腾讯 valuations into factor_pro
+            if result['factor_pro'] is not None:
+                fp = result['factor_pro']
+                # Fill missing values from 腾讯财经
+                for col in ['pe_ttm', 'pb', 'turnover_rate', 'volume_ratio', 'limit_up', 'limit_down', 'close']:
+                    tx_col = {col: col, 'close': 'close'}.get(col, col)
+                    if col in fp.columns and tx_col in tx_df.columns:
+                        tx_map = tx_df.set_index('ts_code')[tx_col].dropna()
+                        fp[col] = fp[col].fillna(fp['ts_code'].map(tx_map))
+            result['daily_basic'] = tx_df  # 腾讯财经替代 daily_basic
+            print(f"[technical] tencent: {len(tx_df)} stocks (PE/PB/市值)")
+    except Exception as e:
+        print(f"[technical] tencent failed: {e}")
 
-    # ── tushare daily for price data ──
+    # ── Fallback: tushare daily for price data ──
     try:
+        from ...utils import tushare_client as tc
         daily_df = tc.get_daily(trade_date, candidate_pool)
         if daily_df is not None and not daily_df.empty:
             result['daily'] = daily_df
-            print(f"[technical] daily: {len(daily_df)} rows")
+            print(f"[technical] daily: {len(daily_df)} rows (tushare backup)")
     except Exception:
         pass
 

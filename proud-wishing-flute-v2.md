@@ -204,10 +204,14 @@ JSON 报告中每个预测增加 `risk_level` 和 `risk_flags` 字段：
 
 | 数据源 | 用途 | 接入方式 | 限流 |
 |--------|------|---------|------|
-| tushare | 基本面/情绪/题材 | pip token | 部分接口有限额 |
-| **baostock** | 技术维度 OHLCV → 本地自算指标 | pip 无鉴权 | 无 (100次全过) |
-| **akshare** | 低频 backup（龙虎榜/北向/资金流向） | pip 无鉴权 | 单次调用 0.3-1.4s，加 2s 间隔稳定 |
-| **mootdx** | 盘中实时行情、板块快照(备选) | pip 无鉴权 | 无 (50次全过) |
+| tushare | 概念分类(dc_concept)、券商金股(broker_recommend) | pip token | 退役为主力，保留 2 个独有能力 |
+| **baostock** | 技术维度 OHLCV → 本地自算指标 | pip 无鉴权 | 无 |
+| **腾讯财经** | PE/PB/市值/换手率/量比/涨跌停 (替代 daily_basic) | HTTP GET | 无 (10次/2.8s) |
+| **同花顺热点** | 强势股+题材归因 reason tags (替代 ths_hot) | HTTP GET | 无 (0.45s) |
+| **同花顺北向** | 262分钟实时北向资金 (替代 hsgt_top10) | HTTP GET | 无 (0.8s) |
+| **东财 reportapi** | 研报+评级+三年EPS (替代 report_rc) | HTTP GET | 无 (0.29s) |
+| **akshare** | 低频 backup | pip | 稳定 |
+| **mootdx** | 盘中实时 (备选) | TCP | 无 |
 
 ### 技术维度：baostock 替代 stk_factor_pro
 
@@ -220,15 +224,29 @@ baostock.query_history_k_data_plus(code, 'date,open,high,low,close,volume,turn,p
 
 原 tushare stk_factor_pro 降级为 daily_basic 补充（volume_ratio 校准）。
 
-### tushare 限流降级策略
+### 数据源优先级（零鉴权优先）
 
-以下 tushare 接口日限额 ≤2 次，akshare 提供低频 backup（每次加 2s 间隔）：
+| 功能 | 首选 | backup |
+|------|------|--------|
+| 行情/估值(PE/PB/市值/换手率) | 腾讯财经 (0.3s) | tushare daily_basic |
+| 技术指标(MACD/KDJ/RSI) | baostock OHLCV 自算 | — |
+| 涨停题材归因 | 同花顺热点 (0.45s, 含 reason) | efinance 龙虎榜 |
+| 北向资金 | 同花顺北向 (262分钟) | tushare hsgt_top10 |
+| 主力资金流 | pywencai (2.7s) | tushare moneyflow_dc |
+| 研报+评级+EPS | 东财 reportapi (0.29s) | tushare report_rc |
+| 概念分类 | tushare dc_concept (独有) | — |
+| 券商金股 | tushare broker_recommend (独有) | — |
 
-| tushare 接口 | 日限额 | akshare backup | 调用方式 |
-|-------------|--------|---------------|---------|
-| limit_list_d | 1次/日 | stock_lhb_detail_em (龙虎榜) | tushare 优先，失败切 akshare |
-| hsgt_top10 | 不限(偶空) | stock_hsgt_hist_em (北向历史) | tushare 优先，空结果切 akshare |
-| moneyflow_dc | 2次/日 | stock_individual_fund_flow (个股资金) | tushare 优先，采样 10 只切 akshare |
+### 已废弃的 tushare 接口
+
+| 接口 | 废弃原因 | 替代方案 |
+|------|---------|---------|
+| stk_factor_pro | 日限额 10 次，300+ 只不可能 | baostock OHLCV 自算 |
+| ths_hot | 仅返回排名，无 reason | 同花顺热点 (含题材归因) |
+| hsgt_top10 | 仅十大成交，偶空 | 同花顺北向 (262分钟全量) |
+| daily_basic | 功能被腾讯财经完全覆盖 | 腾讯财经 (更快, 无限流) |
+| report_rc | 日限额 10 次 | 东财 reportapi (无限流, 更多字段) |
+| limit_list_d | 日限额 1 次 | efinance + 同花顺热点 |
 
 ---
 
@@ -1376,6 +1394,11 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | 技术维度 baostock 替代 | tushare stk_factor_pro 限制 10次/日无法覆盖 300+ 候选股；改用 baostock 拉 OHLCV 本地自算 MACD/KDJ/RSI/MA/BOLL，不限流 0.1s/次。**禁止恢复 stk_factor_pro**，除非先解决日限额问题（升级 tushare 积分或引入新数据源） |
 | baostock 内置字段替代 daily_basic | baostock 返回换手率(turn)+PE(peTTM)+PB(pbMRQ)，减少 tushare daily_basic 调用 |
 | akshare 低频 backup | 龙虎榜/北向资金/个股资金流备份，只在天首次跑时各调 1 次；tushare 优先，限流时切 akshare |
+| 腾讯财经替代 daily_basic | 腾讯财经 HTTP API 提供 PE/PB/市值/换手率/量比/涨跌停，0.3s/次，无限流，完全覆盖 daily_basic 功能 |
+| 同花顺热点替代 ths_hot | 同花顺热点接口 0.45s 返回 125 只强势股+题材归因 reason tags，独家数据源 |
+| 同花顺北向替代 hsgt_top10 | 同花顺 hsgtApi 262 分钟实时北向累计净买入，0.8s，零鉴权 |
+| 东财 reportapi 替代 report_rc | 东财研报 API 0.29s，无限流，含评级+三年EPS预测 |
+| tushare 6 接口已废弃 | stk_factor_pro/ths_hot/hsgt_top10/daily_basic/report_rc/limit_list_d 被零鉴权源替代，保留概念分类和券商金股两个独有能力 |
 | reason_brief 规则模板 | 不用 LLM，快速、可复现、不消耗 token |
 | 双轮评分 | 先全量粗排，再前 10 名精算机构维度 |
 | Phase 1 pip 包 QPS 测试 | MCP 测试结果不能推论到 pip 包（根本上不同 HTTP 通道），需独立测试安全 QPS 后校准 LONG_WAVE |

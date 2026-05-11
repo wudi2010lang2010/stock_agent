@@ -56,6 +56,7 @@ def safe_call(api_func, **kwargs):
 # ═══════════════════════════════════════════════════
 
 def get_ths_hot(trade_date: str):
+    """[DEPRECATED] 同花顺热榜。已被 ths_client.get_hot_stocks() 替代（同花顺热点接口, 0.45s, 含题材归因reason tags, 无限流）。保留用于backup。"""
     return safe_call(get_pro().ths_hot, trade_date=trade_date, market="A股市场", is_new="Y")
 
 
@@ -97,6 +98,7 @@ def get_moneyflow_dc(trade_date: str):
 
 
 def get_hsgt_top10(trade_date: str):
+    """[DEPRECATED] 北向十大成交。已被 ths_client.get_north_flow() 替代（同花顺北向, 262分钟实时, 0.8s, 零鉴权）。保留用于backup。"""
     return safe_call(get_pro().hsgt_top10, trade_date=trade_date)
 
 

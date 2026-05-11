@@ -1,4 +1,7 @@
-"""机构关注采集：broker_recommend + report_rc（前50只），带本地JSON缓存"""
+"""Institutional: 东财 reportapi(primary) + broker_recommend。
+
+report_rc 已废弃 — 东财 reportapi 无限流, 0.29s, 含评级+三年EPS。
+"""
 import json
 import time
 from pathlib import Path
@@ -9,39 +12,53 @@ from ...utils.date_utils import month_str
 
 
 def collect(candidate_pool: list, trade_date: str) -> dict:
-    """采集机构数据，broker_recommend 覆盖全量，report_rc 仅前 50"""
     result = {"broker_recommend": None, "report_rc": None}
 
+    # 券商金股 (tushare — 月度, 全量)
     month = month_str(trade_date)
     cache_file = settings.CACHE_DIR / f"broker_recommend_{month}.json"
-
     if _cache_valid(cache_file):
         with open(cache_file, "r", encoding="utf-8") as f:
             data = json.load(f)
         result["broker_recommend"] = pd.DataFrame(data) if data else None
-        print(f"[institutional] broker_recommend: 缓存命中, {len(data)} 条")
+        print(f"[institutional] broker_recommend: cache hit, {len(data)} rows")
     else:
         df = tc.get_broker_recommend(month)
         if df is not None and not df.empty:
             result["broker_recommend"] = df
             _save_cache(cache_file, df)
-            print(f"[institutional] broker_recommend: {len(df)} 条")
+            print(f"[institutional] broker_recommend: {len(df)} rows")
 
-    cache_file_rc = settings.CACHE_DIR / f"report_rc_{trade_date}.json"
-    if _cache_valid(cache_file_rc):
-        with open(cache_file_rc, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        result["report_rc"] = pd.DataFrame(data) if data else None
-        print(f"[institutional] report_rc: 缓存命中, {len(data)} 条")
-    else:
-        top50 = candidate_pool[:settings.ELITE_COUNT]
-        df = tc.get_report_rc(top50, trade_date)
+    # 研报覆盖 (东财 reportapi primary — 无限流)
+    from ...utils.eastmoney_client import get_reports
+    elite = candidate_pool[:settings.ELITE_COUNT]
+    report_data = []
+    for code in elite:
+        df = get_reports(code, max_pages=1)
         if df is not None and not df.empty:
-            result["report_rc"] = df
-            _save_cache(cache_file_rc, df)
-            print(f"[institutional] report_rc: {len(df)} 条 (前50只)")
+            df['query_code'] = code
+            report_data.append(df)
+        time.sleep(0.3)  # polite delay
+
+    if report_data:
+        combined = pd.concat(report_data, ignore_index=True)
+        # Map to tushare-compatible format for signal_processor
+        combined['ts_code'] = combined['query_code'].apply(_add_suffix)
+        result["report_rc"] = combined
+        print(f"[institutional] report_rc (eastmoney): {len(combined)} reports, {len(set(combined['ts_code']))} stocks")
+    else:
+        print(f"[institutional] report_rc (eastmoney): 0 reports (may be rate limited)")
 
     return result
+
+
+def _add_suffix(code):
+    code = str(code)[:6]
+    if code.startswith(('6', '9')):
+        return code + '.SH'
+    elif code.startswith('8'):
+        return code + '.BJ'
+    return code + '.SZ'
 
 
 def _cache_valid(path: Path) -> bool:
