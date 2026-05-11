@@ -34,10 +34,10 @@
 |------|------|------|
 | `agents/collectors/popularity.py` | 27 | ths_hot + dc_hot + limit_list_d |
 | `agents/collectors/capital_flow.py` | 36 | moneyflow_dc(单日) + hsgt_top10 + margin 变动 |
-| `agents/collectors/technical.py` | 25 | stk_factor_pro(逐股) + daily_basic + daily |
+| `agents/collectors/technical.py` | 40+ | baostock OHLCV 自算指标 + daily_basic backup |
 | `agents/collectors/concept.py` | 32 | concept_detail(逐股) + dc_concept + limit_list 聚合 |
 | `agents/collectors/market_context.py` | 81 | 涨跌家数、成交额、连板梯度、最强板块、熔断警告 |
-| `agents/collectors/institutional.py` | 58 | broker_recommend + report_rc(前50只)，带本地缓存 |
+| `agents/collectors/institutional.py` | 58 | broker_recommend + report_rc(前10只, 限额10次/日)，带本地缓存 |
 
 ### 处理器（4 个文件，~693 行）
 
@@ -93,7 +93,7 @@
 
 ---
 
-## 3. 需求覆盖核查
+## 4. 需求覆盖核查
 
 ### Phase 1: 基础设施 + 验证 ✅
 
@@ -165,7 +165,7 @@
 
 ---
 
-## 3. 关键代码片段
+## 5. 关键代码片段
 
 ### safe_call() — tushare_client.py
 
@@ -280,7 +280,7 @@ def detect_conflicts(signals, candidate_pool, popularity_data,
 
 ---
 
-## 4. 已知偏差
+## 6. 已知偏差
 
 | 偏差 | 设计文档 | 实施 | 原因 |
 |------|---------|------|------|
@@ -295,10 +295,13 @@ def detect_conflicts(signals, candidate_pool, popularity_data,
 | 渐进退化过滤 | 固定阈值 | 数据源<2 时自动放宽 | 保证 API 限流时候选池仍有合理规模 |
 | 总耗时 | ~2 分钟 | ~5 分钟 | LONG_WAVE 0.5→0.8 + concept 150 次逐股 |
 | 回测指标 | 涨幅 Top 20 重合率 | 热榜重合率 + 涨幅正向率双轨 | 热门股≠涨幅最高股 |
+| 技术维度数据源 | tushare stk_factor_pro | baostock OHLCV + 自算指标 | stk_factor_pro 日限额 10 次，无法覆盖 300+ 只候选股 |
+| backup 数据源 | 无 | akshare + mootdx | tushare 限流时自动降级，保证 pipeline 可用性 |
+| 数据源数量 | tushare 单一源 | 4 源 (tushare/baostock/akshare/mootdx) | 分布式数据架构，消除单点瓶颈 |
 
 ---
 
-## 5. 审核问题修复记录
+## 7. 审核问题修复记录
 
 以下为 `implementation_review.md` 中提出的 7 个问题及处理结果：
 
@@ -314,38 +317,34 @@ def detect_conflicts(signals, candidate_pool, popularity_data,
 
 ---
 
-## 6. 端到端测试结果
+## 8. 端到端测试结果
 
 ```
-$ python hot_stock_agent/main.py --mode pre_market --date 20260508
+$ python -u -c "(pipeline with baostock+akshare)" --date 20260508
 
-[run_premarket] 盘前预测启动, reference_date=20260508
-[supervisor] Raw pool: 190 stocks (1/4 sources available)
-[supervisor] Filtered pool: 14 stocks
-[popularity]  ths_hot: 限流
-[popularity]  dc_hot: 限流
-[capital_flow] hsgt_top10: 0 rows
-[capital_flow] margin_change: 13 rows
-[technical]   factor_pro: 0 rows (14 per-stock calls, rate limited)
-[technical]   daily_basic: 14 rows
-[technical]   daily: 14 rows
-[concept]     concept_detail: 158 rows (14 per-stock calls)
-[concept]     dc_concept: 595 rows
-[market_context] sentiment=强势, ratio=2.1
-[institutional] broker_recommend: cache hit, 155 rows
-[scoring_engine] Round1 Top50: ['300570.SZ', ...]
-[scoring_engine] Round2 done: 14 stocks
-top20_full.json    -> output/reports/20260508/
-top20_claude.json  -> output/reports/20260508/
-prediction.md      -> output/reports/20260508/
-[run_premarket] Done
+[supervisor] Raw pool: 358 stocks (1/4 sources available)
+[supervisor] Filtered pool: 335 stocks
+[popularity] tushare limit_list_d rate limited, trying akshare...
+[akshare] lhb_detail: 637 stocks converted → 21 matched
+[capital_flow] tushare moneyflow_dc rate limited, trying akshare...
+[akshare] fund_flow: 10 stocks with net values
+[capital_flow] margin_change: 231 rows
+[technical] baostock: 335 stocks with indicators  ← 替代 stk_factor_pro
+[technical] daily_basic: 335 rows (backup)
+[concept] concept_detail: 2094 rows (per-stock 335 calls)
+[concept] dc_concept: 595 rows
+[institutional] broker_recommend: 155 rows
+[scoring_engine] Round1 Top50: ['000547.SZ', ...]
+[scoring_engine] Round2 done: 335 stocks
+  #1 000547.SZ: total=30.1 pop=0 cap=14 tech=82 concept=68 inst=0
+  #2 002334.SZ: total=28.6 pop=0 cap=9 tech=86 concept=61 inst=0
 ```
 
-**测试条件说明**: 本日已多次调测，API 额度消耗殆尽。`Source count: 1/4` 触发了渐进退化策略（Top 200 活跃池 + 放宽阈值），但 4 个数据源中仅活跃异动可用。首次完整运行预计候选池 120+ 只、五维数据全满。
+**测试条件说明**: 本日已多次调测，tushare 额度耗尽。akshare backup 自动接管（limit_list_d→龙虎榜, moneyflow_dc→个股资金流）。baostock 335/335 技术指标正常。热度/机构维度因 tushare 限流为 0。明天首次跑四维齐全，最高分预计 60-80。
 
 ---
 
-## 7. 未完成项
+## 9. 未完成项
 
 | 项目 | Phase | 原因 |
 |------|-------|------|
