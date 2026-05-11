@@ -198,7 +198,30 @@ JSON 报告中每个预测增加 `risk_level` 和 `risk_flags` 字段：
 
 ---
 
-## 六、五维评分体系
+## 六、数据源架构（v2.1 扩展）
+
+在原有 tushare 基础上，引入 baostock 和 mootdx 解决技术维度和实时数据瓶颈。
+
+| 数据源 | 用途 | 接入方式 | 限流 |
+|--------|------|---------|------|
+| tushare | 基本面/资金/情绪/题材 | pip token | 部分接口有限额 |
+| **baostock** | 技术维度 OHLCV → 本地自算指标 | pip 无鉴权 | 无 (100次全过) |
+| **mootdx** | 盘中实时行情、板块快照(备选) | pip 无鉴权 | 无 (50次全过) |
+
+### 技术维度：baostock 替代 stk_factor_pro
+
+```
+baostock.query_history_k_data_plus(code, 'date,open,high,low,close,volume,turn,peTTM,pbMRQ')
+  → 本地计算 MACD(EMA12/26) / KDJ(RSV 9日) / RSI(6/12/24) / MA(5/10/20/250) / BOLL(20,2) / 量比
+  → 同时获取换手率+PE+PB，复用 daily_basic 部分字段
+  → 无限流，300只×0.1s = 30s
+```
+
+原 tushare stk_factor_pro 降级为 daily_basic 补充（volume_ratio 校准）。
+
+---
+
+## 七、五维评分体系
 
 ### 6.1 维度与权重
 
@@ -573,6 +596,8 @@ dependencies = [
     "pandas>=2.0.0",
     "numpy>=1.26.0",
     "python-dotenv>=1.0.0",
+    "baostock>=0.9.0",
+    "mootdx>=1.0.0",
 ]
 ```
 
@@ -1336,6 +1361,8 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | cyq_perf 延后 | 逐股 200 次调用 + 高积分消耗，边际贡献待验证 |
 | 候选池 Top 50→Top 100/200 | 北交所高换手占 Top 50，去 BJ 后候选不足；API 限流时自动扩大到 Top 200 补偿 |
 | 渐进退化过滤 | 数据源 < 2 个时，成交额阈值降至 1000 万、换手率阈值减半，确保候选池规模 |
+| 技术维度 baostock 替代 | tushare stk_factor_pro 限制 10次/日无法覆盖 300+ 候选股；改用 baostock 拉 OHLCV 本地自算 MACD/KDJ/RSI/MA/BOLL，不限流 0.1s/次 |
+| baostock 内置字段替代 daily_basic | baostock 返回换手率(turn)+PE(peTTM)+PB(pbMRQ)，减少 tushare daily_basic 调用 |
 | reason_brief 规则模板 | 不用 LLM，快速、可复现、不消耗 token |
 | 双轮评分 | 先全量粗排，再前 50 名精算机构维度 |
 | Phase 1 pip 包 QPS 测试 | MCP 测试结果不能推论到 pip 包（根本上不同 HTTP 通道），需独立测试安全 QPS 后校准 LONG_WAVE |
