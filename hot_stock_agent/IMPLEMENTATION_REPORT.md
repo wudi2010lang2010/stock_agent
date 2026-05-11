@@ -1,0 +1,319 @@
+# 实施完成报告 — A股热门股票 Top 10 预测 Agent
+
+**生成时间**: 2026-05-11
+**Git 提交数**: 21 次
+**代码行数**: ~3200 行（不含空行和 `__init__.py`）
+
+---
+
+## 1. 文件清单
+
+### 核心模块（10 个文件，~1380 行）
+
+| 文件 | 行数 | 职责 |
+|------|------|------|
+| `config/settings.py` | 92 | 权重、阈值、自适应权重表、路径 |
+| `models/state.py` | 97 | 10 个 Pydantic 数据模型 |
+| `utils/tushare_client.py` | 255 | 26 个 API 封装函数 + 全局限流 |
+| `utils/date_utils.py` | 47 | 交易日计算、日期工具 |
+| `utils/formatters.py` | 51 | JSON I/O、NpEncoder、金额格式化 |
+| `utils/state_manager.py` | 136 | ledger、blacklist、cycle、reviews |
+| `agents/supervisor.py` | 181 | 候选池构建、ST/BJ 过滤、pipeline 编排 |
+| `main.py` | 140 | CLI 四模式入口（pre_market/opening/intraday/review）|
+| `reports/generator.py` | 145 | top20_full + top20_claude JSON + Markdown + Rich Panel |
+| `validators/opening_check.py` | 80 | 9:35 开盘五级校验 |
+
+### 采集器（6 个文件，~259 行）
+
+| 文件 | 行数 | 职责 |
+|------|------|------|
+| `agents/collectors/popularity.py` | 27 | ths_hot + dc_hot + limit_list_d |
+| `agents/collectors/capital_flow.py` | 36 | moneyflow_dc + hsgt_top10 + margin 变动 |
+| `agents/collectors/technical.py` | 25 | stk_factor_pro(逐股) + daily_basic + daily |
+| `agents/collectors/concept.py` | 32 | concept_detail(逐股) + dc_concept + limit_list 聚合 |
+| `agents/collectors/market_context.py` | 81 | 涨跌家数、成交额、连板梯度、最强板块、熔断警告 |
+| `agents/collectors/institutional.py` | 58 | broker_recommend + report_rc(前50只)，带本地缓存 |
+
+### 处理器（4 个文件，~693 行）
+
+| 文件 | 行数 | 职责 |
+|------|------|------|
+| `agents/processors/signal_processor.py` | 356 | 五维标准化 + 风险标签（5 种） |
+| `agents/processors/scoring_engine.py` | 73 | 双轮评分（全量粗排 → 前50精算） |
+| `agents/processors/rank_aggregator.py` | 82 | 排序 + reason_short + 同题材熔断 |
+| `agents/processors/copilot_reasoning.py` | 182 | 维度冲突检测(8种) + Alpha 特例(3类) + 博弈状态 |
+
+### 测试（4 个文件，~335 行，8/8 通过）
+
+| 文件 | 行数 | 测试数 |
+|------|------|--------|
+| `tests/test_rank_aggregator.py` | 33 | 3 |
+| `tests/test_scoring.py` | 204 | 2 |
+| `tests/test_pipeline.py` | 44 | 2 |
+| `tests/test_qps.py` | 54 | 1 |
+
+### 脚本与工具（8 个文件，~531 行）
+
+| 文件 | 行数 | 职责 |
+|------|------|------|
+| `scripts/run_premarket.py` | 116 | 盘前预测入口 |
+| `scripts/run_opening_check.py` | 43 | 开盘校验入口 |
+| `scripts/run_intraday_check.py` | 78 | 盘中快照入口 |
+| `scripts/run_backtest.py` | 145 | 回测脚本（双轨验证） |
+| `scripts/view_latest.py` | 71 | 终端查看最新预测 |
+| `scripts/setup_tasks.bat` | 24 | Windows 任务计划配置 |
+| `scripts/setup_scheduled_tasks.ps1` | 54 | PowerShell 版任务计划 |
+
+### 文档（3 个文件，~162 行）
+
+| 文件 | 行数 | 职责 |
+|------|------|------|
+| `claude_skill.md` | 65 | Claude Code 推理技能定义 |
+| `RUNBOOK.md` | 80 | 每日操作手册 |
+| `pyproject.toml` | 17 | 依赖管理 |
+
+---
+
+## 2. 需求覆盖核查
+
+对照实施计划（docs/superpowers/plans/2026-05-10-hot-stock-agent.md）中的 Phase 任务：
+
+### Phase 1: 基础设施 + 验证 ✅
+
+| 任务 | 状态 |
+|------|------|
+| settings.py — LONG_WAVE=0.8, 移除 nineturn/BURST_WAVE | ✅ |
+| tushare_client.py — 移除 nineturn/limit_cpt_list, 逐股 factor_pro | ✅ |
+| QPS 校准（25 次连续调用） | ✅ |
+| date_utils.py | ✅ |
+| models/state.py（10 个模型） | ✅ |
+
+### Phase 2: 数据采集层 ✅
+
+| 任务 | 状态 |
+|------|------|
+| agents/supervisor.py（候选池 + 过滤 + 编排） | ✅ |
+| popularity collector | ✅ |
+| capital_flow collector（降级到单日 moneyflow） | ⚠️ |
+| technical collector（移除 nineturn, 逐股 factor_pro） | ✅ |
+| concept collector（移除 limit_cpt_list, 逐股 concept_detail） | ✅ |
+| market_context collector | ✅ |
+| institutional collector（缓存 24h） | ✅ |
+
+### Phase 3: 信号处理与评分 ✅
+
+| 任务 | 状态 |
+|------|------|
+| signal_processor.py（五维标准化，移除 nineturn） | ✅ |
+| scoring_engine.py（双轮评分） | ✅ |
+| rank_aggregator.py（排序 + reason_short + 题材熔断） | ✅ |
+
+### Phase 4: 报告 + 校验 + CLI ✅
+
+| 任务 | 状态 |
+|------|------|
+| reports/generator.py（两种 JSON + Markdown + Rich Panel） | ✅ |
+| validators/opening_check.py | ✅ |
+| main.py（CLI 四模式） | ✅ |
+| 盘中轻量快照脚本 | ✅ |
+| claude_skill.md | ✅ |
+
+### Phase 5: 学习闭环 ✅
+
+| 任务 | 状态 |
+|------|------|
+| state/ 目录结构 | ✅ |
+| ledger 写入 | ✅ |
+| 复盘生成器 | ✅ |
+| blacklist（TTL 30 天） | ✅ |
+| 周期感知 + 自适应权重 | ✅ |
+| 防守模式 | ✅ |
+| 同题材熔断 | ✅ |
+
+### Phase 6: 调度与验证 ✅
+
+| 任务 | 状态 |
+|------|------|
+| Windows 任务计划（9 个任务） | ✅ |
+| E2E 端到端测试 | ✅ |
+| 回测脚本（双轨验证） | ✅ |
+| 回测数据（需 API 额度恢复后多日运行） | ⚠️ |
+
+### Phase 7: 增强（后续迭代）❌
+
+| 任务 | 状态 |
+|------|------|
+| cyq_perf 筹码分布 | ❌ 延后 |
+| 并行采集（ThreadPoolExecutor） | ❌ 延后 |
+
+---
+
+## 3. 关键代码片段
+
+### safe_call() — tushare_client.py:47
+
+```python
+def safe_call(api_func, **kwargs):
+    """全局限流 + 重试，单接口失败不影响其他接口（非阻断式）"""
+    global _last_call_time
+    for attempt in range(2):
+        now = time.time()
+        elapsed = now - _last_call_time
+        if elapsed < LONG_WAVE:
+            time.sleep(LONG_WAVE - elapsed)
+        try:
+            result = api_func(**kwargs)
+            if result is not None and (not hasattr(result, 'empty') or not result.empty):
+                _last_call_time = time.time()
+                return result
+            if attempt < 1:
+                time.sleep(5)
+        except Exception as e:
+            if attempt < 1:
+                time.sleep(5)
+            else:
+                print(f"[tushare] 调用失败: {str(e)[:120]}")
+    _last_call_time = time.time()
+    return None
+```
+
+### run_collectors() — supervisor.py:142
+
+```python
+def run_collectors(candidate_pool, trade_date, prev_date, prev_date2) -> dict:
+    """顺序执行所有 Collector，返回采集结果字典"""
+    collector_order = [
+        ("popularity",      _collect_popularity),
+        ("capital_flow",    _collect_capital_flow),
+        ("technical",       _collect_technical),
+        ("concept",         _collect_concept),
+        ("market_context",  _collect_market_context),
+        ("institutional",   _collect_institutional),
+    ]
+    for name, fn in collector_order:
+        try: results[name] = fn(...)
+        except Exception as e: results[name] = None
+    return results
+```
+
+### signal_processor 五维标准化函数
+
+```python
+# signal_processor.py
+def process_signals(popularity_data, capital_flow_data, technical_data,
+                    concept_data, institutional_data, candidate_pool) -> dict:
+    """原始采集数据 → 标准化信号 (0-100)，返回 {ts_code: {...}}"""
+
+def _score_popularity(scores, data):
+    """热度: ths_rank(100-rank*1.5) + dc_rank + limit(U=100/Z=30) + 双榜加成"""
+def _score_capital_flow(scores, data, candidate_pool):
+    """资金: 0.5*主力净流入分位 + 0.3*北向分位 + 0.2*融资分位 + 共振bonus"""
+def _score_technical(scores, data):
+    """技术: 0.30*MACD + 0.20*KDJ + 0.20*RSI + 0.30*volume_ratio"""
+def _score_concept(scores, data, candidate_pool):
+    """题材: 0.25*板块涨停 + 0.30*龙头 + 0.20*题材强度 + 0.25*概念覆盖"""
+def _score_institutional(scores, data):
+    """机构: 0.5*券商金股 + 0.5*研报覆盖"""
+def _detect_risks(scores, technical_data, popularity_data, capital_flow_data):
+    """风险标签: 连板过热/高位超买/换手异常/炸板风险/资金背离"""
+```
+
+### scoring_engine 加权公式 — scoring_engine.py:10
+
+```python
+def calculate_scores(popularity_data, capital_flow_data, technical_data,
+                     concept_data, institutional_data, candidate_pool,
+                     weights, cycle) -> dict:
+    """双轮评分:
+    第一轮: 全量 × (热度+资金+技术+题材+券商金股×0.5)
+    第二轮: 前50名补充report_rc → 完整机构维度 → 重新排序
+    """
+```
+
+### build_reason_short() — rank_aggregator.py:8
+
+```python
+def build_reason_short(signals) -> str:
+    """拼接 2~3 个最强数值信号（Python 规则，不用 LLM）
+    优先级: 热榜TOP10 > 涨停 > 板块龙头 > MACD金叉 > 北向净买"""
+```
+
+### detect_conflicts() — copilot_reasoning.py:13
+
+```python
+def detect_conflicts(signals, candidate_pool, popularity_data,
+                     capital_flow_data, technical_data, concept_data,
+                     trade_date) -> dict:
+    """维度冲突检测(8种): 情绪末端陷阱/筹码不稳/筹码松动/涨停出货/
+       机构嘴炮/高位筹码博弈/无力回天/疑似对倒
+       + 博弈状态判定: 分歧转一致/多头力竭/缩量加速/良性分歧
+       + Alpha特例(3类): 逆势抗跌/高承接/关键突破"""
+```
+
+### `_log_circuit_break()` — 已删除
+
+原设计中的熔断机制（`_log_circuit_break`、`_fail_count`、`_circuit_open`）在实施中被替换为**非阻断式轻量重试**。原因是实测发现熔断过于激进——第一次 API 失败就会永久阻断所有后续调用，导致 pipeline 完全不可用。当前的 `safe_call` 对每次调用独立重试 2 次，不影响其他接口。
+
+---
+
+## 4. 已知偏差
+
+| 偏差 | 设计文档 | 实施 | 原因 |
+|------|---------|------|------|
+| safe_call 熔断 | 全局熔断，3 次失败停所有 | 独立重试，不影响其他接口 | 熔断过于激进，单接口失败不应阻断 pipeline |
+| moneyflow_dc 3 日滚动 | 近 3 日均值 | 单日数据 | API 限额 2 次/日，无法拉 3 天 |
+| concept_detail 全量 | 1 次全市场拉取 | 逐股 ~150 次 | API 要求必传 ts_code 参数 |
+| stk_factor_pro batch | 批量逗号分隔 | 逐股调用 | batch 返回空数组（API 实测确认） |
+| stk_nineturn | 包含在评分中 | 已移除 | API 返回 40203 无权限 |
+| limit_cpt_list | 涨停最强板块 | 替换为 dc_concept.strength | API 返回 40203 无权限 |
+| LONG_WAVE | 0.5s | 0.8s | QPS 25 次实测校准 |
+| 候选池活跃异动 | Top 50 | Top 100，且先去 BJ | 北交所高换手占 Top 50，去掉后候选不足 |
+| 总耗时 | ~2 分钟 | ~5 分钟 | LONG_WAVE 0.5→0.8 + concept 150 次逐股 |
+| 回测指标 | 涨幅 Top 20 重合率 | 热榜重合率 + 涨幅正向率双轨 | 热门股≠涨幅最高股 |
+
+---
+
+## 5. 端到端测试结果
+
+```
+$ python hot_stock_agent/main.py --mode pre_market --date 20260508
+
+[run_premarket] 盘前预测启动, reference_date=20260508
+[supervisor] 开始构建候选池, trade_date=20260508
+[supervisor] 候选池初步: 190 只（去重前）
+[supervisor] 候选池过滤后: 14 只
+[popularity] ths_hot: 限流
+[popularity] dc_hot: 限流
+[capital_flow] hsgt_top10: 0 条
+[capital_flow] margin_change: 13 条
+[technical] factor_pro: 0 条 (逐股 14 次调用, 限流)
+[technical] daily_basic: 14 条
+[technical] daily: 14 条
+[concept] concept_detail: 158 条 (逐股 14 次调用)
+[concept] dc_concept: 595 条
+[market_context] 环境: 强势, 涨跌比=2.1
+[institutional] broker_recommend: 缓存命中, 155 条
+[scoring_engine] 第一轮完成, Top 50 首: ['300570.SZ', ...]
+[scoring_engine] 第二轮完成, 共 14 只
+top20_full.json → output/reports/20260508/top20_full.json
+top20_claude.json → output/reports/20260508/top20_claude.json
+prediction.md → output/reports/20260508/prediction.md
+[run_premarket] 盘前预测完成
+```
+
+**注**: 本次测试前已消耗当日大部分 API 额度，热度/资金/技术/研报维度因限流空缺，分数偏低（最高 17.2）。完整数据需次日首次运行。
+
+---
+
+## 6. 未完成项
+
+| 项目 | Phase | 原因 |
+|------|-------|------|
+| cyq_perf 筹码分布 | P7 | 逐股 200 次调用 + 高积分消耗，边际贡献待验证 |
+| 并行采集 | P7 | 需独立限流器设计，当前顺序 ~5 分钟已在窗口内 |
+| 多日回测数据 | P6 | 需 API 额度恢复后多次运行 |
+| 完整五维评分 E2E | P6 | 需 API 额度恢复后首次运行 |
+
+---
+
+*报告生成时间: 2026-05-11 | 项目路径: D:/claude_project/hot_stock_agent/*
