@@ -27,10 +27,10 @@ def collect(candidate_pool: list, trade_date: str, prev_date: str, prev_date2: s
             result["moneyflow_dc_3d"] = mf_dup
         print(f"[capital_flow] moneyflow_dc: {len(df)} rows")
 
-    # hsgt_top10 with akshare fallback
+    # hsgt_top10 with akshare fallback (trigger on None OR empty)
     df = tc.get_hsgt_top10(trade_date)
-    if df is None or df.empty:
-        print(f"[capital_flow] tushare hsgt_top10 rate limited/empty, trying akshare...")
+    if df is None or (hasattr(df, 'empty') and df.empty):
+        print(f"[capital_flow] tushare hsgt_top10 unavailable, trying akshare...")
         from ...utils.akshare_client import get_north_flow
         df = get_north_flow(trade_date)
     if df is not None and not df.empty:

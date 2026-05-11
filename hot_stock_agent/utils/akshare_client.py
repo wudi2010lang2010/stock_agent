@@ -22,11 +22,8 @@ def get_lhb_detail(date: str = None) -> pd.DataFrame:
     date format: '20260508' → '2026-05-08' or None for latest."""
     _wait()
     try:
-        if date:
-            date_str = f"{date[:4]}-{date[4:6]}-{date[6:8]}"
-        else:
-            date_str = None
-        df = ak.stock_lhb_detail_em(date=date_str) if date_str else ak.stock_lhb_detail_em()
+        # stock_lhb_detail_em() returns latest data, no date parameter
+        df = ak.stock_lhb_detail_em()
         _last_call = time.time()
         if df is not None and not df.empty:
             # Map to tushare-compatible format
