@@ -6,7 +6,7 @@
 
 **架构原则：**
 - MCP 工具是 Claude Code 的感知器官，Python 代码**不能**直接调用。改由 Python 通过 tushare pip 包批量获取数据，Claude Code 负责驱动流程和生成自然语言报告。
-- 使用顺序执行管线。tushare pip 包限流未知，safe_call 设全局限流间隔 0.5 秒保守值（Phase 1 实测后校准）。
+- 使用顺序执行管线。tushare pip 包限流未知，safe_call 设全局限流间隔 0.8 秒（Phase 1 实测校准）（Phase 1 实测后校准）。
 
 系统定位为 **"盘前预测 + 开盘校验 + 盘中轻量监控"系统**：
 - **盘前预测**：交易日上午 8:30 前运行，基于前一交易日数据预测当日热门股 Top 10
