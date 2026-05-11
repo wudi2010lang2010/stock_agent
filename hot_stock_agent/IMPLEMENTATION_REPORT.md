@@ -93,7 +93,7 @@
 
 ---
 
-## 4. 需求覆盖核查
+## 3. 需求覆盖核查
 
 ### Phase 1: 基础设施 + 验证 ✅
 
@@ -161,11 +161,11 @@
 | 任务 | 状态 | 备注 |
 |------|------|------|
 | cyq_perf 筹码分布 | ❌ | 逐股 200 次调用 + 高积分消耗 |
-| 并行采集 | ❌ | 需独立限流器设计，当前 ~5 分钟已在窗口内 |
+| 并行采集 | ❌ | 需独立限流器设计，当前 ~6-7 分钟已在窗口内 |
 
 ---
 
-## 5. 关键代码片段
+## 4. 关键代码片段
 
 ### safe_call() — tushare_client.py
 
@@ -251,7 +251,7 @@ def calculate_scores(popularity_data, capital_flow_data, technical_data,
                      weights, cycle) -> dict:
     """双轮评分:
     Round1: total = wp*pop + wc*cap + wt*tech + wc2*concept + wi*broker*0.5
-    Round2: Top50补充report_rc → 完整机构维度 → 重新计算总分"""
+    Round2: Top10补充report_rc → 完整机构维度 → 重新计算总分"""
 ```
 
 ### build_reason_short()
@@ -280,28 +280,27 @@ def detect_conflicts(signals, candidate_pool, popularity_data,
 
 ---
 
-## 6. 已知偏差
+## 5. 已知偏差
 
 | 偏差 | 设计文档 | 实施 | 原因 |
 |------|---------|------|------|
 | safe_call 熔断 | 全局熔断，3 次失败停所有 | 独立重试，不影响其他接口 | 熔断过于激进，单接口失败不应阻断 pipeline |
 | moneyflow_dc 3 日滚动 | 近 3 日均值 | 单日数据 | API 限额 2 次/日，无法拉 3 天 |
 | concept_detail 全量 | 1 次全市场拉取 | 逐股 ~150 次 | API 要求必传 ts_code 参数 |
-| stk_factor_pro batch | 批量逗号分隔 | 逐股调用 | batch 返回空数组（API 实测确认） |
+| stk_factor_pro | tushare 技术因子 | 替换为 baostock OHLCV 自算 | 日限额 10 次无法覆盖 300+ 只 |
 | stk_nineturn | 包含在评分中 | 已移除 | API 返回 40203 无权限 |
 | limit_cpt_list | 涨停最强板块 | 替换为 dc_concept.strength | API 返回 40203 无权限 |
 | LONG_WAVE | 0.5s | 0.8s | QPS 25 次实测校准 |
 | 候选池活跃异动 | Top 50 | Top 100/200 自适应 | 北交所高换手占 Top 50，去 BJ 后候选不足 |
 | 渐进退化过滤 | 固定阈值 | 数据源<2 时自动放宽 | 保证 API 限流时候选池仍有合理规模 |
-| 总耗时 | ~2 分钟 | ~5 分钟 | LONG_WAVE 0.5→0.8 + concept 150 次逐股 |
+| 总耗时 | ~2 分钟 | ~6-7 分钟 | baostock 60s + concept 335次/268s + 其余 40s |
 | 回测指标 | 涨幅 Top 20 重合率 | 热榜重合率 + 涨幅正向率双轨 | 热门股≠涨幅最高股 |
 | 技术维度数据源 | tushare stk_factor_pro | baostock OHLCV + 自算指标 | stk_factor_pro 日限额 10 次，无法覆盖 300+ 只候选股 |
 | backup 数据源 | 无 | akshare + mootdx | tushare 限流时自动降级，保证 pipeline 可用性 |
-| 数据源数量 | tushare 单一源 | 4 源 (tushare/baostock/akshare/mootdx) | 分布式数据架构，消除单点瓶颈 |
 
 ---
 
-## 7. 审核问题修复记录
+## 6. 审核问题修复记录
 
 以下为 `implementation_review.md` 中提出的 7 个问题及处理结果：
 
@@ -317,7 +316,7 @@ def detect_conflicts(signals, candidate_pool, popularity_data,
 
 ---
 
-## 8. 端到端测试结果
+## 7. 端到端测试结果
 
 ```
 $ python -u -c "(pipeline with baostock+akshare)" --date 20260508
@@ -344,12 +343,12 @@ $ python -u -c "(pipeline with baostock+akshare)" --date 20260508
 
 ---
 
-## 9. 未完成项
+## 8. 未完成项
 
 | 项目 | Phase | 原因 |
 |------|-------|------|
 | cyq_perf 筹码分布 | P7(后续) | 逐股 200 次调用 + 高积分消耗，边际贡献待验证 |
-| 并行采集 | P7(后续) | 需独立限流器设计，当前顺序 ~5 分钟已在窗口内 |
+| 并行采集 | P7(后续) | 需独立限流器设计，当前顺序 ~6-7 分钟已在窗口内 |
 | 多日回测数据 | P6 | 需 API 额度恢复后多次运行 |
 | 完整五维评分 E2E | P6 | 需 API 额度恢复后首次运行 |
 
