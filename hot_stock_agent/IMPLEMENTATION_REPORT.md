@@ -44,7 +44,7 @@
 | 文件 | 行数 | 职责 |
 |------|------|------|
 | `agents/processors/signal_processor.py` | 356 | 五维标准化 + 风险标签（5 种） |
-| `agents/processors/scoring_engine.py` | 73 | 双轮评分（全量粗排 → 前50精算） |
+| `agents/processors/scoring_engine.py` | 73 | 双轮评分（全量粗排 → 前10精算） |
 | `agents/processors/rank_aggregator.py` | 82 | 排序 + reason_short + 同题材熔断 |
 | `agents/processors/copilot_reasoning.py` | 182 | 维度冲突检测(8种) + Alpha 特例(3类) + 博弈状态 |
 
@@ -122,7 +122,7 @@
 | 任务 | 状态 | 备注 |
 |------|------|------|
 | signal_processor.py（五维标准化） | ✅ | 移除 nineturn，概念覆盖率改为百分位 |
-| scoring_engine.py（双轮评分） | ✅ | 全量粗排 → 前50精算 |
+| scoring_engine.py（双轮评分） | ✅ | 全量粗排 → 前10精算 |
 | rank_aggregator.py（排序 + reason_short + 题材熔断） | ✅ | |
 
 ### Phase 4: 报告 + 校验 + CLI ✅
