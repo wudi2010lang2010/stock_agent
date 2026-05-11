@@ -1334,6 +1334,8 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | report_rc 仅前 50 只 | 从 200 次降至 50 次调用 |
 | north_net 用分位数 | 替代二值 "top10=80/else=0"，区分净买量级 |
 | cyq_perf 延后 | 逐股 200 次调用 + 高积分消耗，边际贡献待验证 |
+| 候选池 Top 50→Top 100/200 | 北交所高换手占 Top 50，去 BJ 后候选不足；API 限流时自动扩大到 Top 200 补偿 |
+| 渐进退化过滤 | 数据源 < 2 个时，成交额阈值降至 1000 万、换手率阈值减半，确保候选池规模 |
 | reason_brief 规则模板 | 不用 LLM，快速、可复现、不消耗 token |
 | 双轮评分 | 先全量粗排，再前 50 名精算机构维度 |
 | Phase 1 pip 包 QPS 测试 | MCP 测试结果不能推论到 pip 包（根本上不同 HTTP 通道），需独立测试安全 QPS 后校准 LONG_WAVE |

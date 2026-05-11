@@ -199,6 +199,49 @@ def test_risk_detection():
     print(f"[PASS] risk detection: 4 risk flags triggered {flags}")
 
 
+def test_signal_processor_boundary():
+    """Verify boundary cases: empty data, zero scores, max scores"""
+    codes = ["000001.SZ"]
+    empty_data = {"ths_hot": None, "dc_hot": None, "limit_list": None}
+    empty_capital = {"moneyflow_dc_3d": None, "hsgt_top10": None, "margin_change": None, "moneyflow_dc": None}
+    empty_tech = {"factor_pro": None, "daily_basic": None, "daily": None}
+    empty_concept = {"concept_detail": None, "dc_concept": None, "limit_list_d_all": None}
+    empty_inst = {"broker_recommend": None, "report_rc": None}
+
+    signals = process_signals(empty_data, empty_capital, empty_tech, empty_concept, empty_inst, codes)
+    s = signals["000001.SZ"]
+
+    # With no data, all dimensions should be 0
+    assert s["popularity"] == 0.0, f"popularity should be 0, got {s['popularity']}"
+    assert s["capital_flow"] == 0.0, f"capital_flow should be 0, got {s['capital_flow']}"
+    assert s["risk_flags"] == [], f"no risk flags expected, got {s['risk_flags']}"
+    print("[PASS] boundary: empty data produces zero scores")
+
+
+def test_scoring_engine_consistency():
+    """Verify scoring engine produces consistent rankings"""
+    codes = ["000001.SZ", "000002.SZ"]
+    popularity = {
+        "ths_hot": pd.DataFrame([{"ts_code": "000001.SZ", "rank": 5}]),
+        "dc_hot": pd.DataFrame([{"ts_code": "000001.SZ", "rank": 10}]),
+        "limit_list": None,
+    }
+    capital_flow = {
+        "moneyflow_dc_3d": pd.DataFrame([{"ts_code": "000001.SZ", "net_mf_3d": 1e8}, {"ts_code": "000002.SZ", "net_mf_3d": -1e8}]),
+        "hsgt_top10": None, "margin_change": None, "moneyflow_dc": None,
+    }
+    technical = {"factor_pro": None, "daily_basic": None, "daily": None}
+    concept = {"concept_detail": None, "dc_concept": None, "limit_list_d_all": None}
+    institutional = {"broker_recommend": None, "report_rc": None}
+
+    sorted_signals = calculate_scores(popularity, capital_flow, technical, concept, institutional, codes)
+    ranked = list(sorted_signals.keys())
+    assert ranked[0] == "000001.SZ", f"stock with positive signals should rank first, got {ranked[0]}"
+    print(f"[PASS] scoring consistency: rank order correct {ranked}")
+
+
 if __name__ == "__main__":
     test_scoring_pipeline()
     test_risk_detection()
+    test_signal_processor_boundary()
+    test_scoring_engine_consistency()

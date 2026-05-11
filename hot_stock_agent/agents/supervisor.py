@@ -1,4 +1,4 @@
-"""候选池构建：连板+双热榜+活跃异动 → 并集去重"""
+"""Candidate pool builder: ladder boards + dual hot-lists + active anomalies -> union dedup"""
 import pandas as pd
 from typing import List
 from ..utils import tushare_client as tc
@@ -6,25 +6,26 @@ from ..config import settings
 
 
 def build_candidate_pool(trade_date: str) -> List[str]:
-    """
-    构建候选池，返回 ~120-150 只去重股票列表
-    来源：连板池 + 同花顺热榜 Top 50 + 东财热榜 Top 50 + 换手率 Top 50 ∪ 量比 Top 50
-    """
+    """Build candidate pool (~120-150 stocks).
+    Sources: limit_list + ths_hot Top50 + dc_hot Top50 + turnover Top200 U vol_ratio Top200.
+    When API sources are unavailable (rate limited), expands active pool to compensate."""
     candidates = set()
-    print(f"[supervisor] 开始构建候选池, trade_date={trade_date}")
+    source_count = 0
+    print(f"[supervisor] Building candidate pool, trade_date={trade_date}")
 
-    # 1. 连板池（涨停数 ≥ 2）
+    # 1. Limit-up ladder (>= 2 consecutive)
     try:
         limit_df = tc.get_limit_list_d(trade_date)
         if limit_df is not None and not limit_df.empty:
             ladder = limit_df.groupby("ts_code").size().reset_index(name="count")
             ladder_codes = ladder[ladder["count"] >= 2]["ts_code"].tolist()
             candidates.update(ladder_codes)
-            print(f"[supervisor] 连板池: {len(ladder_codes)} 只")
+            source_count += 1
+            print(f"[supervisor] Ladder pool: {len(ladder_codes)} stocks")
     except Exception as e:
-        print(f"[supervisor] 连板池获取失败: {e}")
+        print(f"[supervisor] Ladder pool failed: {e}")
 
-    # 2. 同花顺热榜 Top 50
+    # 2. THS hot list Top 50
     try:
         ths_df = tc.get_ths_hot(trade_date)
         if ths_df is not None and not ths_df.empty:
@@ -32,11 +33,12 @@ def build_candidate_pool(trade_date: str) -> List[str]:
                 ths_df = ths_df[ths_df["rank"] <= 50]
             ths_codes = ths_df["ts_code"].tolist()
             candidates.update(ths_codes)
-            print(f"[supervisor] 同花顺热榜: {len(ths_codes)} 只")
+            source_count += 1
+            print(f"[supervisor] THS hot: {len(ths_codes)} stocks")
     except Exception as e:
-        print(f"[supervisor] 同花顺热榜获取失败: {e}")
+        print(f"[supervisor] THS hot failed: {e}")
 
-    # 3. 东财热榜 Top 50
+    # 3. DC hot list Top 50
     try:
         dc_hot_df = tc.get_dc_hot(trade_date)
         if dc_hot_df is not None and not dc_hot_df.empty:
@@ -44,33 +46,38 @@ def build_candidate_pool(trade_date: str) -> List[str]:
                 dc_hot_df = dc_hot_df[dc_hot_df["rank"] <= 50]
             dc_codes = dc_hot_df["ts_code"].tolist()
             candidates.update(dc_codes)
-            print(f"[supervisor] 东财热榜: {len(dc_codes)} 只")
+            source_count += 1
+            print(f"[supervisor] DC hot: {len(dc_codes)} stocks")
     except Exception as e:
-        print(f"[supervisor] 东财热榜获取失败: {e}")
+        print(f"[supervisor] DC hot failed: {e}")
 
-    # 4. 活跃异动：换手率 Top 50 + 量比 Top 50
+    # 4. Active anomalies: turnover + vol_ratio. Expand range when other sources are down.
+    top_n = 200 if source_count < 2 else 100
     try:
         db_df = tc.get_daily_basic(trade_date)
         if db_df is not None and not db_df.empty:
             db_df = db_df[~db_df["ts_code"].str.endswith(".BJ")]
-            turnover_top = db_df.nlargest(100, "turnover_rate")["ts_code"].tolist()
+            turnover_top = db_df.nlargest(top_n, "turnover_rate")["ts_code"].tolist()
             candidates.update(turnover_top)
-            vr_top = db_df.nlargest(100, "volume_ratio")["ts_code"].tolist()
+            vr_top = db_df.nlargest(top_n, "volume_ratio")["ts_code"].tolist()
             candidates.update(vr_top)
-            print(f"[supervisor] 活跃异动: 换手 {len(turnover_top)} + 量比 {len(vr_top)} (已去BJ)")
+            source_count += 1
+            print(f"[supervisor] Active (Top{top_n}): turnover {len(turnover_top)} + vr {len(vr_top)} (ex-BJ)")
     except Exception as e:
-        print(f"[supervisor] 活跃异动获取失败: {e}")
+        print(f"[supervisor] Active pool failed: {e}")
 
-    print(f"[supervisor] 候选池初步: {len(candidates)} 只（去重前）")
+    print(f"[supervisor] Raw pool: {len(candidates)} stocks ({source_count}/4 sources available)")
 
-    candidates = apply_filters(list(candidates), trade_date)
-    print(f"[supervisor] 候选池过滤后: {len(candidates)} 只")
+    degraded = source_count < 2
+    candidates = apply_filters(list(candidates), trade_date, degraded=degraded)
+    print(f"[supervisor] Filtered pool: {len(candidates)} stocks")
 
     return candidates
 
 
-def apply_filters(codes: List[str], trade_date: str) -> List[str]:
-    """过滤：剔除 ST、北交所、停牌、低流动性"""
+def apply_filters(codes: List[str], trade_date: str, degraded: bool = False) -> List[str]:
+    """Filter: remove ST, BJ, suspended, low-liquidity.
+    When degraded=True (few API sources), lower thresholds to keep more candidates."""
     if not codes:
         return []
 
@@ -85,8 +92,14 @@ def apply_filters(codes: List[str], trade_date: str) -> List[str]:
     basic_df = basic_df[basic_df["ts_code"].isin(codes)]
     basic_map = basic_df.set_index("ts_code").to_dict("index")
 
+    # Remove BJ
     filtered = [c for c in codes if not c.endswith(".BJ")]
+    # Remove ST (name contains ST or *ST)
     filtered = [c for c in filtered if "ST" not in basic_map.get(c, {}).get("name", "")]
+
+    # Dynamic liquidity filter
+    min_amount = settings.CANDIDATE_MIN_AMOUNT / 5 if degraded else settings.CANDIDATE_MIN_AMOUNT  # 1000w when degraded
+    min_turnover = settings.CANDIDATE_MIN_TURNOVER / 2 if degraded else settings.CANDIDATE_MIN_TURNOVER
 
     try:
         db_df = tc.get_daily_basic_batch(trade_date, filtered)
@@ -99,21 +112,21 @@ def apply_filters(codes: List[str], trade_date: str) -> List[str]:
                     turnover = float(row.get("turnover_rate", 0))
                     circ_mv = float(row.get("circ_mv", 0))
                     amount = circ_mv * turnover
-                    if amount < settings.CANDIDATE_MIN_AMOUNT:
+                    if amount < min_amount:
                         continue
-                    if turnover < settings.CANDIDATE_MIN_TURNOVER:
+                    if turnover < min_turnover:
                         continue
                 result.append(c)
             filtered = result
-    except Exception as e:
-        print(f"[supervisor] 流动性过滤异常: {e}")
+    except Exception:
+        pass
 
     filtered = _filter_blacklist(filtered)
     return filtered
 
 
 def _filter_blacklist(codes: List[str]) -> List[str]:
-    """剔除黑名单中的股票"""
+    """Remove blacklisted stocks"""
     from ..utils.formatters import load_json
     bl = load_json(settings.BLACKLIST_FILE)
     if not bl:
@@ -134,10 +147,8 @@ def _filter_blacklist(codes: List[str]) -> List[str]:
     return [c for c in codes if c not in blacklisted]
 
 
-# ── Pipeline 编排 ──
-
 def run_collectors(candidate_pool: list, trade_date: str, prev_date: str, prev_date2: str) -> dict:
-    """顺序执行所有 Collector，返回采集结果字典"""
+    """Sequential collector execution"""
     results = {}
     collector_order = [
         ("popularity",      _collect_popularity),
@@ -151,7 +162,7 @@ def run_collectors(candidate_pool: list, trade_date: str, prev_date: str, prev_d
         try:
             results[name] = fn(candidate_pool, trade_date, prev_date, prev_date2)
         except Exception as e:
-            print(f"[{name}] 采集失败: {e}")
+            print(f"[{name}] Collector failed: {e}")
             results[name] = None
     return results
 
