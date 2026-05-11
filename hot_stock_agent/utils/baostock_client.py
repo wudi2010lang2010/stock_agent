@@ -22,7 +22,7 @@ def _bs_logout():
         pass
 
 
-def get_kline_batch(codes: list, trade_date: str, lookback_days: int = 260) -> pd.DataFrame:
+def get_kline_batch(codes: list, trade_date: str, lookback_days: int = 60) -> pd.DataFrame:
     """Batch pull K-line data for multiple stocks from baostock.
     Returns DataFrame with columns: ts_code, close, open, high, low, volume,
     amount, turnover_rate, pe_ttm, pb, plus raw OHLCV for indicator calc.

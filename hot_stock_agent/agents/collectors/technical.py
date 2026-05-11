@@ -12,8 +12,10 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
     result = {"factor_pro": None, "daily_basic": None, "daily": None}
 
     # ── Primary: baostock OHLCV + indicator calculation ──
+    # 60 days is enough for MACD(12,26,9) / KDJ(9) / RSI(24) / BOLL(20) / MA(60)
+    # MA(250) uses available data as approximation
     try:
-        bs_df = get_kline_batch(candidate_pool, trade_date, lookback_days=260)
+        bs_df = get_kline_batch(candidate_pool, trade_date, lookback_days=60)
         if bs_df is not None and not bs_df.empty:
             # Calculate indicators from raw OHLCV
             indicator_rows = []
