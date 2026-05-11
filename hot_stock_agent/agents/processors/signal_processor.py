@@ -114,7 +114,7 @@ def _score_capital_flow(scores: dict, data: dict, candidate_pool: list):
             for _, row in hsgt.iterrows():
                 code = row["ts_code"]
                 if code in scores:
-                    net_amt = float(row.get("net_amount", 0))
+                    net_amt = float(row.get("net_amount") or 0)
                     scores[code]["raw"]["north_net_amount"] = net_amt
                     scores[code]["raw"]["north_net_rank"] = (all_net < net_amt).mean() * 100 if len(all_net) > 0 else 0
 
