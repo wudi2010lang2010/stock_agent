@@ -49,10 +49,10 @@ def get_hot_stocks(date: str = None) -> pd.DataFrame:
         # Map to tushare-compatible format
         df['ts_code'] = df['code'].apply(_add_suffix)
         df['name'] = df['name']
-        df['pct_chg'] = pd.to_numeric(df['zhangfu'], errors='coerce')
-        df['turnover_rate'] = pd.to_numeric(df['huanshou'], errors='coerce')
-        df['amount'] = pd.to_numeric(df['chengjiaoe'], errors='coerce')
-        df['reason'] = df['reason']  # 题材归因 — 独有字段
+        df['pct_chg'] = pd.to_numeric(df.get('zhangfu', 0), errors='coerce')
+        df['turnover_rate'] = pd.to_numeric(df.get('huanshou', 0), errors='coerce')
+        df['amount'] = pd.to_numeric(df.get('chengjiaoe', 0), errors='coerce')
+        df['reason'] = df.get('reason', '')
         df['rank'] = range(1, len(df) + 1)
         print(f'[ths] hot: {len(df)} stocks with reason tags')
         return df

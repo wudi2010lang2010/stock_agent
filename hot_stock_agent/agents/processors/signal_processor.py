@@ -312,7 +312,9 @@ def _detect_risks(scores: dict, technical_data: dict, popularity_data: dict, cap
 
     limit_map = {}
     if limit_list is not None and not limit_list.empty:
-        limit_map = limit_list.set_index("ts_code").to_dict("index")
+        # Deduplicate — akshare lhb_detail may have multiple entries per stock
+        limit_dedup = limit_list.drop_duplicates(subset='ts_code', keep='first')
+        limit_map = limit_dedup.set_index("ts_code").to_dict("index")
 
     db_map = {}
     if db is not None and not db.empty:
