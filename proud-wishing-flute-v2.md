@@ -305,7 +305,7 @@ baostock.query_history_k_data_plus(code, 'date,open,high,low,close,volume,turn,p
 
 ---
 
-## 七、理由生成（两层输出）
+## 八、理由生成（两层输出）
 
 ### 第一层：规则快照 (Python)
 
@@ -350,7 +350,7 @@ Python 端输出两份 JSON，实现 LLM 输入过滤：
 
 ---
 
-## 八、副驾驶对抗性研判 (copilot_reasoning.py)
+## 九、副驾驶对抗性研判 (copilot_reasoning.py)
 
 新增 `agents/processors/copilot_reasoning.py`，在评分之后运行，检测维度间的"不一致性"。这是副驾驶的核心价值——不是筛选工具，是指出你看不到的风险。
 
@@ -495,7 +495,7 @@ Claude Code 推理 prompt 中加入：
 
 ---
 
-## 九、项目结构
+## 十、项目结构
 
 ```
 D:/claude_project/hot_stock_agent/
@@ -581,7 +581,7 @@ D:/claude_project/hot_stock_agent/
 
 ---
 
-## 十、依赖 (pyproject.toml)
+## 十一、依赖 (pyproject.toml)
 
 ```toml
 [project]
@@ -605,7 +605,7 @@ dependencies = [
 
 ---
 
-## 十一、tushare_client.py 实现规范
+## 十二、tushare_client.py 实现规范
 
 ```python
 """tushare pip 包封装，全局限流 + 错误处理"""
@@ -825,7 +825,7 @@ def get_daily_basic(trade_date: str):
 
 ---
 
-## 十二、API 调用量估算（修正后）
+## 十三、API 调用量估算（修正后）
 
 基于 API 实测结果（2026-05-10），以下为修正后的调用量：
 
@@ -895,7 +895,7 @@ def get_daily_basic(trade_date: str):
 
 ---
 
-## 十三、双轮评分策略
+## 十四、双轮评分策略
 
 第一轮（全量 120-150 只）：
 - 热度 + 资金 + 技术 + 题材 + 券商金股 → 初步评分
@@ -907,7 +907,7 @@ def get_daily_basic(trade_date: str):
 
 ---
 
-## 十四、机构数据缓存
+## 十五、机构数据缓存
 
 `agents/collectors/institutional.py` 对 `report_rc` 和 `broker_recommend` 引入本地 JSON 缓存：
 
@@ -917,7 +917,7 @@ def get_daily_basic(trade_date: str):
 
 ---
 
-## 十五、开盘快照校验 (Opening Validator)
+## 十六、开盘快照校验 (Opening Validator)
 
 新增 `validators/opening_check.py`。盘前预测产出 Top 20 JSON 后，9:35 独立运行。
 
@@ -982,7 +982,7 @@ stk_mins 用 1 次（批量 Top 20，5min 粒度，每天 2 次限额，预留 1
 
 ---
 
-## 十六、学习闭环 (Feedback Loop)
+## 十七、学习闭环 (Feedback Loop)
 
 ### 逻辑持久化
 
@@ -1118,7 +1118,7 @@ def apply_sector_limit(top_candidates: list, concept_detail: dict) -> list:
 
 ---
 
-## 十七、终端输出模板 (CLI Style)
+## 十八、终端输出模板 (CLI Style)
 
 Claude Code 推理完毕后，按 TCS 军事化 5 段式输出：
 
@@ -1154,7 +1154,7 @@ Claude Code 推理完毕后，按 TCS 军事化 5 段式输出：
 
 ---
 
-## 十八、实现步骤
+## 十九、实现步骤
 
 ### Phase 1: 基础设施 + 验证
 - [ ] 创建项目目录结构
@@ -1162,7 +1162,7 @@ Claude Code 推理完毕后，按 TCS 军事化 5 段式输出：
 - [ ] 创建 `.env`，填入 TUSHARE_TOKEN
 - [ ] **验证 stk_factor_pro 逐股调用**（测试 `ts_code="000858.SZ"`，确认返回非空，记录单次耗时）
 - [ ] **用 Python pip 包测试安全 QPS**（连续调用 25 次不限流，轮换 5 只股票，记录首次失败位置，校准 LONG_WAVE 值）
-- [ ] 实现 `utils/tushare_client.py`（按第十一节规范）
+- [ ] 实现 `utils/tushare_client.py`（按第十二节规范）
 - [ ] 实现 `utils/date_utils.py`（交易日判断、模式自动检测、取前第二个交易日函数）
 - [ ] 实现 `config/settings.py`（权重、阈值、load_dotenv）
 - [ ] 实现 `models/state.py`（Signal/Prediction/ScoredStock pydantic 模型）
@@ -1177,7 +1177,7 @@ Claude Code 推理完毕后，按 TCS 军事化 5 段式输出：
 - [ ] 实现 `agents/collectors/institutional.py`（前 50 名的 report_rc 调用逻辑）
 
 ### Phase 3: 信号处理与评分
-- [ ] 实现 `agents/processors/signal_processor.py`（按第六节公式，全部标准化）
+- [ ] 实现 `agents/processors/signal_processor.py`（按第七节公式，全部标准化）
 - [ ] 实现 `agents/processors/scoring_engine.py`（双轮评分逻辑）
 - [ ] 实现 `agents/processors/rank_aggregator.py`（排序 + reason_brief 规则引擎）
 
@@ -1213,7 +1213,7 @@ Claude Code 推理完毕后，按 TCS 军事化 5 段式输出：
 
 ---
 
-## 十九、验证方法
+## 二十、验证方法
 
 | 验证项 | 方法 |
 |--------|------|
@@ -1228,7 +1228,7 @@ Claude Code 推理完毕后，按 TCS 军事化 5 段式输出：
 
 ---
 
-## 二十、输出格式
+## 二十一、输出格式
 
 Python 端输出两份 JSON 到 `output/reports/{date}/`：
 
@@ -1300,7 +1300,7 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 
 ---
 
-## 二十一、关键技术决策
+## 二十二、关键技术决策
 
 | 决策 | 理由 |
 |------|------|
