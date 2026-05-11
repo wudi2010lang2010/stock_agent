@@ -49,8 +49,6 @@ def test_qps():
     elif first_fail_at and first_fail_at > 10:
         print(f"第 {first_fail_at} 次才失败 — 限流阈值约 {first_fail_at}次/分钟")
 
-    return results
-
 
 if __name__ == "__main__":
     test_qps()
