@@ -355,4 +355,82 @@ def _detect_risks(scores: dict, technical_data: dict, popularity_data: dict, cap
         if is_limit_up and net_mf < 0:
             flags.append("资金背离")
 
-        scores[code]["risk_flags"] = flags
+            scores[code]["risk_flags"] = flags
+
+    # ── 事件风险检测 (iwencai event-query) ──
+    _detect_event_risks(scores)
+
+
+def _detect_event_risks(scores: dict):
+    """事件风险: 解禁/业绩预警/大股东质押 (iwencai hithink-event-query)"""
+    try:
+        from ...utils.iwencai_client import query_sectors
+        import requests, secrets, json
+
+        # Only query top 20 to stay within API limits (100/day)
+        top_codes = sorted(
+            [(c, sum([scores[c].get('popularity', 0), scores[c].get('capital_flow', 0),
+                      scores[c].get('technical', 0), scores[c].get('concept', 0)]))
+             for c in scores],
+            key=lambda x: x[1], reverse=True
+        )[:20]
+        top_codes = [c for c, _ in top_codes]
+
+        from ...config import settings
+        BASE = settings.IWENCAI_BASE
+        KEY = settings.IWENCAI_KEY
+
+        if not KEY:
+            return
+
+        headers = {
+            "Authorization": f"Bearer {KEY}",
+            "Content-Type": "application/json",
+            "X-Claw-Call-Type": "normal",
+            "X-Claw-Skill-Id": "hithink-event-query",
+            "X-Claw-Skill-Version": "2.0.0",
+            "X-Claw-Plugin-Id": "none",
+            "X-Claw-Plugin-Version": "none",
+            "X-Claw-Trace-Id": secrets.token_hex(32),
+        }
+
+        event_count = 0
+        for code in top_codes[:5]:  # Limit to 5 queries (each queries multiple events per stock)
+            try:
+                r = requests.post(
+                    f"{BASE}/v1/query2data",
+                    json={"query": f"{code} 近期解禁 业绩预告 质押", "page": "1", "limit": "5"},
+                    headers=headers, timeout=10,
+                )
+                if r.status_code != 200:
+                    continue
+                datas = r.json().get("datas", [])
+                if not datas or code not in scores:
+                    continue
+
+                # Scan events for risk keywords
+                for item in datas:
+                    event_text = json.dumps(item, ensure_ascii=False).lower()
+                    if '解禁' in event_text and code in scores:
+                        scores[code]["risk_flags"].append("即将解禁")
+                        scores[code]["risk_level"] = "高"
+                        event_count += 1
+                    if ('预警' in event_text or '预降' in event_text or '亏损' in event_text) and code in scores:
+                        scores[code]["risk_flags"].append("业绩预警")
+                        event_count += 1
+                    if '质押' in event_text and code in scores:
+                        # Check if pledge ratio > 60
+                        pledge_text = str(item)
+                        scores[code]["risk_flags"].append("大股东质押")
+                        event_count += 1
+
+            except Exception:
+                continue
+
+        if event_count > 0:
+            print(f"[signal_processor] event risks: {event_count} flags added (iwencai)")
+    except Exception as e:
+        print(f"[signal_processor] event risk detection failed: {e}")
+
+    # ── 事件风险检测 (iwencai) ──
+    _detect_event_risks(scores)

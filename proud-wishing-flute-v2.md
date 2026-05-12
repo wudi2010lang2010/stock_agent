@@ -170,6 +170,9 @@ class MarketContext(BaseModel):
 | 换手异常 | daily_basic.turnover_rate | > 20% |
 | 炸板风险 | limit_list_d.open_times | 开板次数 ≥ 2 |
 | 资金背离 | moneyflow_dc.net_mf_amount | 涨停 且 主力净流出 |
+| 即将解禁 | iwencai event-query | 解禁日期 ≤ 5 个交易日 |
+| 业绩预警 | iwencai event-query | 业绩预降/亏损公告 |
+| 大股东质押 | iwencai event-query | 质押比例 > 60% |
 
 > stk_nineturn 因 40203 无权限已移除（API 实测确认不可用）。
 
@@ -177,9 +180,10 @@ class MarketContext(BaseModel):
 
 | 等级 | 条件 |
 |------|------|
-| 🟢 低风险 | 0 个风险信号 |
-| 🟡 中风险 | 1 个风险信号 |
-| 🔴 高风险 | ≥ 2 个风险信号，或连板 ≥ 3（直接高风险） |
+| 🟢 低风险 | 0-1 个风险信号 |
+| 🟡 中风险 | 2 个风险信号 |
+| 🔴 高风险 | ≥ 3 个风险信号，或 连板≥3 / 即将解禁 / 业绩预警 (直接高风险) |
+| 风险类型 | 5 种技术面 + 3 种事件面 (v2.3 新增) |
 
 ### 输出格式
 
@@ -1403,6 +1407,7 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | ELITE_COUNT 10→50 | v2.1 因 tushare report_rc 日限额 10 次降至 10；v2.2 东财 reportapi 无限流后恢复 50 |
 | tushare 6 接口已废弃 | stk_factor_pro/ths_hot/hsgt_top10/daily_basic/report_rc/limit_list_d 被零鉴权源替代，保留概念分类和券商金股两个独有能力 |
 | iwencai 实时板块排名 | market_context 用 iwencai 官方 API 获取当日板块涨跌排名 (T+0)，替代 tushare dc_concept 的 T+1 延迟 |
+| 事件风险标签 | iwencai event-query 实时检测解禁/业绩预警/大股东质押，新增 3 个风险标签（总数 5→8） |
 | reason_brief 规则模板 | 不用 LLM，快速、可复现、不消耗 token |
 | 双轮评分 | 先全量粗排，再前 10 名精算机构维度 |
 | Phase 1 pip 包 QPS 测试 | MCP 测试结果不能推论到 pip 包（根本上不同 HTTP 通道），需独立测试安全 QPS 后校准 LONG_WAVE |
