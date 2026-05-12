@@ -64,6 +64,18 @@ def collect(candidate_pool: list, trade_date: str) -> MarketContext:
     except Exception as e:
         print(f"[market_context] 最强板块 获取失败: {e}")
 
+    # ── iwencai 实时板块排名（主数据源）──
+    try:
+        from ...utils.iwencai_client import get_top_sectors
+        top_sectors = get_top_sectors(3)
+        if top_sectors:
+            ctx.top_sector_name = top_sectors[0]["name"]
+            ctx.top_sector_pct = top_sectors[0]["pct_change"]
+            ts = [(s['name'], s['pct_change']) for s in top_sectors]
+            print(f"[market_context] iwencai Top3: {ts}")
+    except Exception as e:
+        print(f"[market_context] iwencai failed: {e}")
+
     try:
         sh_idx = tc.get_index_daily("000001.SH", trade_date)
         if sh_idx is not None and not sh_idx.empty:

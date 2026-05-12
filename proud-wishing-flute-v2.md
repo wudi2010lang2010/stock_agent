@@ -210,6 +210,7 @@ JSON 报告中每个预测增加 `risk_level` 和 `risk_flags` 字段：
 | **同花顺热点** | 强势股+题材归因 reason tags (替代 ths_hot) | HTTP GET | 无 (0.45s) |
 | **同花顺北向** | 262分钟实时北向资金 (替代 hsgt_top10) | HTTP GET | 无 (0.8s) |
 | **东财 reportapi** | 研报+评级+三年EPS (替代 report_rc) | HTTP GET | 无 (0.29s) |
+| **iwencai 官方 API** | 实时板块排名 (替代 dc_concept T+1) | HTTP SK | 100次/天 |
 | **akshare** | 低频 backup | pip | 稳定 |
 | **mootdx** | 盘中实时 (备选) | TCP | 无 |
 
@@ -234,6 +235,7 @@ baostock.query_history_k_data_plus(code, 'date,open,high,low,close,volume,turn,p
 | 北向资金 | 同花顺北向 (262分钟) | tushare hsgt_top10 |
 | 主力资金流 | pywencai (2.7s) | tushare moneyflow_dc |
 | 研报+评级+EPS | 东财 reportapi (0.29s) | tushare report_rc |
+| 实时板块排名 | iwencai 官方 API (T+0) | tushare dc_concept (T+1) |
 | 概念分类 | tushare dc_concept (独有) | — |
 | 券商金股 | tushare broker_recommend (独有) | — |
 
@@ -1400,6 +1402,7 @@ Python 端输出两份 JSON 到 `output/reports/{date}/`：
 | 东财 reportapi 替代 report_rc | 东财研报 API 0.29s，无限流，含评级+三年EPS预测 |
 | ELITE_COUNT 10→50 | v2.1 因 tushare report_rc 日限额 10 次降至 10；v2.2 东财 reportapi 无限流后恢复 50 |
 | tushare 6 接口已废弃 | stk_factor_pro/ths_hot/hsgt_top10/daily_basic/report_rc/limit_list_d 被零鉴权源替代，保留概念分类和券商金股两个独有能力 |
+| iwencai 实时板块排名 | market_context 用 iwencai 官方 API 获取当日板块涨跌排名 (T+0)，替代 tushare dc_concept 的 T+1 延迟 |
 | reason_brief 规则模板 | 不用 LLM，快速、可复现、不消耗 token |
 | 双轮评分 | 先全量粗排，再前 10 名精算机构维度 |
 | Phase 1 pip 包 QPS 测试 | MCP 测试结果不能推论到 pip 包（根本上不同 HTTP 通道），需独立测试安全 QPS 后校准 LONG_WAVE |
