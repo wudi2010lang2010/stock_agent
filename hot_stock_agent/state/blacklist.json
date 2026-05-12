@@ -1,0 +1,31 @@
+{
+  "entries": [
+    {
+      "ts_code": "002640.SZ",
+      "name": "跨境通",
+      "fail_reason": "跌幅超-2%",
+      "added_date": "20260512",
+      "released": false,
+      "released_reason": "",
+      "released_date": ""
+    },
+    {
+      "ts_code": "002185.SZ",
+      "name": "华天科技",
+      "fail_reason": "跌幅超-2%",
+      "added_date": "20260512",
+      "released": false,
+      "released_reason": "",
+      "released_date": ""
+    },
+    {
+      "ts_code": "000062.SZ",
+      "name": "深圳华强",
+      "fail_reason": "跌幅超-2%",
+      "added_date": "20260512",
+      "released": false,
+      "released_reason": "",
+      "released_date": ""
+    }
+  ]
+}
