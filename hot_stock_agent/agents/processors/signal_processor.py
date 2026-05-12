@@ -355,7 +355,7 @@ def _detect_risks(scores: dict, technical_data: dict, popularity_data: dict, cap
         if is_limit_up and net_mf < 0:
             flags.append("资金背离")
 
-            scores[code]["risk_flags"] = flags
+        scores[code]["risk_flags"] = flags
 
     # ── 事件风险检测 (iwencai event-query) ──
     _detect_event_risks(scores)
