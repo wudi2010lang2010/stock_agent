@@ -98,27 +98,19 @@ def generate_outputs(
 
 def print_risk_panels(predictions: list):
     """终端输出高风险 + Alpha 特例的 Rich Panel"""
+    import re
+    def _strip_emoji(text):
+        return re.sub(r'[^\w\u4e00-\u9fff\s,./;:\[\]()（）\-\+=]', '?', str(text))
+
     for p in predictions:
         if p.get("risk_level") == "高" or p.get("conflict_alerts"):
             flags = ", ".join(p.get("risk_flags", []))
-            conflicts = ", ".join(p.get("conflict_alerts", []))
+            conflicts = _strip_emoji(", ".join(p.get("conflict_alerts", [])))
             body = f"风险标签: [{flags}]\n维度冲突: {conflicts}" if conflicts else f"风险标签: [{flags}]"
-            panel = Panel(
-                body,
-                title=f"高风险管理: {p.get('ts_code')} {p.get('name')}",
-                border_style="red",
-                padding=(0, 1),
-            )
-            console.print(panel)
+            print(f"[RISK] {p.get('ts_code')} {p.get('name')} | 风险标签: [{flags}] | 维度冲突: {conflicts}")
 
         if p.get("is_alpha"):
-            panel = Panel(
-                f"[GOLDEN ALPHA] 类型 {p.get('alpha_type')}",
-                title=f"{p.get('ts_code')} {p.get('name')}",
-                border_style="yellow",
-                padding=(0, 1),
-            )
-            console.print(panel)
+            print(f"[ALPHA] {p.get('ts_code')} {p.get('name')} | type={p.get('alpha_type')}")
 
 
 def _write_markdown_report(predictions, market_context, reference_date, mode, cycle, defense_mode, path):

@@ -20,7 +20,7 @@ def detect_conflicts(signals: dict, candidate_pool: list, popularity_data: dict,
     limit_df = popularity_data.get("limit_list")
     limit_map = {}
     if limit_df is not None and not limit_df.empty:
-        limit_map = limit_df.set_index("ts_code").to_dict("index")
+        limit_map = limit_df.drop_duplicates(subset="ts_code").set_index("ts_code").to_dict("index")
 
     factor_df = technical_data.get("factor_pro")
     factor_map = {}

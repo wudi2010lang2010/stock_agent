@@ -33,30 +33,32 @@ def main():
 
     top20_codes = [p["ts_code"] for p in data.get("predictions", [])[:20]]
 
+    # 实时行情：腾讯财经（零鉴权，盘中实时更新）
+    from hot_stock_agent.utils.tencent_client import get_quotes
+    tx_df = get_quotes(top20_codes + ["000001.SH", "399006.SZ"])
+    tx_map = {}
     idx_snapshot = {}
-    for idx_code in ["000001.SH", "399006.SZ"]:
-        df = tc.safe_call(tc.get_pro().index_daily, ts_code=idx_code, trade_date=args.date)
-        if df is not None and not df.empty:
-            idx_snapshot[idx_code] = {
-                "close": float(df.iloc[0].get("close", 0)),
-                "pct_chg": float(df.iloc[0].get("pct_chg", 0)),
-            }
-
     stock_snapshot = []
-    code_str = ",".join(top20_codes)
-    rt_df = tc.safe_call(tc.get_pro().rt_k, ts_code=code_str)
-    if rt_df is not None and not rt_df.empty:
-        for _, row in rt_df.iterrows():
-            stock_snapshot.append({
-                "ts_code": row.get("ts_code", ""),
+    if tx_df is not None and not tx_df.empty:
+        for _, row in tx_df.iterrows():
+            code = row["ts_code"]
+            entry = {
+                "ts_code": code,
                 "name": row.get("name", ""),
-                "close": float(row.get("close", row.get("price", 0))),
-                "pct_chg": float(row.get("pct_chg", 0)),
-            })
+                "close": float(row.get("close", 0)),
+                "pct_chg": float(row.get("pct_chg", 0) if row.get("pct_chg") is not None else 0),
+            }
+            if code in ("000001.SH", "399006.SZ"):
+                idx_snapshot[code] = entry
+            else:
+                stock_snapshot.append(entry)
+        stock_snapshot.sort(key=lambda x: top20_codes.index(x["ts_code"]) if x["ts_code"] in top20_codes else 999)
 
     console.print(f"\n[bold]盘中快照 {args.date} {args.time}[/bold]")
-    console.print(f"上证: {idx_snapshot.get('000001.SH', {}).get('pct_chg', 'N/A')}%")
-    console.print(f"创业板: {idx_snapshot.get('399006.SZ', {}).get('pct_chg', 'N/A')}%")
+    sh = idx_snapshot.get("000001.SH", {})
+    cy = idx_snapshot.get("399006.SZ", {})
+    console.print(f"上证: {sh.get('close', 'N/A')} ({sh.get('pct_chg', 0):+.2f}%)")
+    console.print(f"创业板: {cy.get('close', 'N/A')} ({cy.get('pct_chg', 0):+.2f}%)")
 
     table = Table(box=None, padding=(0, 1))
     table.add_column("代码")

@@ -33,7 +33,7 @@ def main():
     prev_date2 = get_prev_trade_date(trade_date, 2)
     print(f"[run_premarket] 前一交易日: {prev_date}, 前二交易日: {prev_date2}")
 
-    candidates = build_candidate_pool(trade_date)
+    candidates = build_candidate_pool(prev_date)  # 用前一日收盘数据构建候选池
     if not candidates:
         print("[run_premarket] 候选池为空，退出")
         return
@@ -101,6 +101,11 @@ def main():
         sig = signals[code]
         sig["reason_short"] = build_reason_short(sig.get("raw", {}))
         sig["name"] = name_map.get(code, "")
+
+    # sorted_signals 是 calculate_scores 内部重新创建的，需要同步 name
+    for code in sorted_signals:
+        if code in name_map:
+            sorted_signals[code]["name"] = name_map[code]
 
     predictions = rank_aggregator.aggregate_ranks(sorted_signals, conflict_results, concept_map)
 

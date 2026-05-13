@@ -3,52 +3,47 @@ import baostock as bs
 import pandas as pd
 import time
 from datetime import datetime, timedelta
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FuturesTimeoutError
+
+BAOSTOCK_TIMEOUT = 3.0         # 单次查询超时
+BAOSTOCK_LOGIN_TIMEOUT = 5.0   # 登录超时
 
 
-_last_call_time = 0.0
-LONG_WAVE = 0.0  # baostock has no rate limit (100/100 OK without wait)
-
-
-def _bs_login():
-    """Lazy login"""
-    bs.login()
-
-
-def _bs_logout():
-    """Cleanup"""
-    try:
-        bs.logout()
-    except Exception:
-        pass
+def _run_with_timeout(fn, timeout: float, *args, **kwargs):
+    """在线程中执行 fn(*args, **kwargs)，超时抛出 FuturesTimeoutError"""
+    with ThreadPoolExecutor(max_workers=1) as ex:
+        future = ex.submit(fn, *args, **kwargs)
+        return future.result(timeout=timeout)
 
 
 def get_kline_batch(codes: list, trade_date: str, lookback_days: int = 60) -> pd.DataFrame:
-    """Batch pull K-line data for multiple stocks from baostock.
+    """Batch pull K-line data for multiple stocks from baostock (with per-stock timeout).
     Returns DataFrame with columns: ts_code, close, open, high, low, volume,
     amount, turnover_rate, pe_ttm, pb, plus raw OHLCV for indicator calc.
 
     Codes: tushare format '000858.SZ' → baostock format 'sz.000858'
     """
-    global _last_call_time
 
-    # Convert date range
     end_date = trade_date[:4] + '-' + trade_date[4:6] + '-' + trade_date[6:8]
     start_dt = datetime.strptime(trade_date, '%Y%m%d') - timedelta(days=lookback_days + 30)
     start_date = start_dt.strftime('%Y-%m-%d')
 
-    _bs_login()
+    # ── login with timeout ──
+    try:
+        _run_with_timeout(bs.login, BAOSTOCK_LOGIN_TIMEOUT)
+        print("[baostock] login ok")
+    except FuturesTimeoutError:
+        print("[baostock] login timeout — baostock unavailable, skip")
+        return None
+    except Exception as e:
+        print(f"[baostock] login error: {e}")
+        return None
 
     try:
         results = []
+        fail_count = 0
 
         for code in codes:
-            # Rate limit
-            now = time.time()
-            elapsed = now - _last_call_time
-            if elapsed < LONG_WAVE:
-                time.sleep(LONG_WAVE - elapsed)
-
-            # Convert code format: 000858.SZ → sz.000858
             if code.endswith('.SZ'):
                 bs_code = 'sz.' + code[:6]
             elif code.endswith('.SH'):
@@ -57,32 +52,29 @@ def get_kline_batch(codes: list, trade_date: str, lookback_days: int = 60) -> pd
                 continue
 
             try:
-                rs = bs.query_history_k_data_plus(
+                rs = _run_with_timeout(
+                    bs.query_history_k_data_plus,
+                    BAOSTOCK_TIMEOUT,
                     bs_code,
                     'date,open,high,low,close,volume,amount,turn,peTTM,pbMRQ',
                     start_date=start_date, end_date=end_date,
-                    frequency='d', adjustflag='2'
+                    frequency='d', adjustflag='2',
                 )
-                if rs.error_code != '0':
-                    _last_call_time = time.time()
+                if rs is None or rs.error_code != '0':
+                    fail_count += 1
                     continue
 
                 rows = []
                 while (rs.error_code == '0') & rs.next():
                     rows.append(rs.get_row_data())
 
-                _last_call_time = time.time()
-
                 if not rows:
                     continue
 
                 df = pd.DataFrame(rows, columns=rs.fields)
-
-                # Convert to numeric
                 for col in ['open', 'high', 'low', 'close', 'volume', 'amount', 'turn', 'peTTM', 'pbMRQ']:
                     df[col] = pd.to_numeric(df[col], errors='coerce')
 
-                # Pick latest row for summary
                 latest = df.iloc[-1]
                 results.append({
                     'ts_code': code,
@@ -93,25 +85,27 @@ def get_kline_batch(codes: list, trade_date: str, lookback_days: int = 60) -> pd
                     'turnover_rate': float(latest['turn']) if pd.notna(latest['turn']) else 0.0,
                     'pe_ttm': float(latest['peTTM']) if pd.notna(latest['peTTM']) else 0.0,
                     'pb': float(latest['pbMRQ']) if pd.notna(latest['pbMRQ']) else 0.0,
-                    'volume_ratio': None,  # calculated later by indicators
-                    'ma_bfq_250': None,   # calculated later
-                    'macd_dif': None,
-                    'macd_dea': None,
-                    'macd': None,
-                    'kdj_k': None,
-                    'kdj_d': None,
-                    'kdj_j': None,
-                    'rsi_6': None,
-                    'rsi_12': None,
-                    'rsi_24': None,
-                    '_ohlcv_df': df,  # raw OHLCV for indicator calculation
+                    'volume_ratio': None,
+                    'ma_bfq_250': None,
+                    'macd_dif': None, 'macd_dea': None, 'macd': None,
+                    'kdj_k': None, 'kdj_d': None, 'kdj_j': None,
+                    'rsi_6': None, 'rsi_12': None, 'rsi_24': None,
+                    '_ohlcv_df': df,
                 })
+            except FuturesTimeoutError:
+                fail_count += 1
+                continue
             except Exception as e:
                 print(f'[baostock] {code} failed: {str(e)[:80]}')
-                _last_call_time = time.time()
+                fail_count += 1
                 continue
 
+        if fail_count:
+            print(f"[baostock] {fail_count}/{len(codes)} timed out")
         return pd.DataFrame(results) if results else None
 
     finally:
-        _bs_logout()
+        try:
+            _run_with_timeout(bs.logout, 2.0)
+        except Exception:
+            pass

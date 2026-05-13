@@ -83,6 +83,13 @@ def _run_review(trade_date: str):
     daily_map = {}
     if daily_df is not None and not daily_df.empty:
         daily_map = daily_df.set_index("ts_code")["pct_chg"].to_dict()
+    else:
+        # tushare daily 可能尚未更新，用腾讯财经实时价兜底
+        from hot_stock_agent.utils.tencent_client import get_quotes
+        tx_df = get_quotes(top10_codes)
+        if tx_df is not None and not tx_df.empty:
+            daily_map = tx_df.set_index("ts_code")["pct_chg"].to_dict()
+            print("[review] 使用腾讯财经实时价")
 
     confirmed, falsified, uncertain = [], [], []
 

@@ -25,15 +25,20 @@ def get_quotes(codes: list) -> pd.DataFrame:
           volume_ratio, total_mv, circ_mv, limit_up, limit_down, pct_chg, amount
     """
     _wait()
-    # Build prefixed codes
+    # Build prefixed codes (respect market suffix for SH/SZ disambiguation)
     prefixed = []
     for c in codes:
-        if c.startswith(('6', '9')):
-            prefixed.append(f'sh{c[:6]}')
-        elif c.startswith('8'):
-            prefixed.append(f'bj{c[:6]}')
+        num = c[:6]
+        if c.endswith('.SH'):
+            prefixed.append(f'sh{num}')
+        elif c.endswith('.SZ'):
+            prefixed.append(f'sz{num}')
+        elif c.endswith('.BJ'):
+            prefixed.append(f'bj{num}')
+        elif c.startswith(('6', '9')):
+            prefixed.append(f'sh{num}')
         else:
-            prefixed.append(f'sz{c[:6]}')
+            prefixed.append(f'sz{num}')
 
     url = 'https://qt.gtimg.cn/q=' + ','.join(prefixed)
     req = urllib.request.Request(url)
@@ -56,14 +61,11 @@ def get_quotes(codes: list) -> pd.DataFrame:
         if len(vals) < 53:
             continue
         try:
-            code = line.split('=')[0].split('_')[-1][2:]
-            # Add market suffix
-            if code.startswith(('6', '9')):
-                ts_code = code + '.SH'
-            elif code.startswith('8'):
-                ts_code = code + '.BJ'
-            else:
-                ts_code = code + '.SZ'
+            raw = line.split('=')[0].split('_')[-1]  # e.g. 'sh000001' or 'sz000001'
+            market = raw[:2]  # 'sh' or 'sz' or 'bj'
+            code = raw[2:]
+            suffix_map = {'sh': '.SH', 'sz': '.SZ', 'bj': '.BJ'}
+            ts_code = code + suffix_map.get(market, '.SZ')
 
             results.append({
                 'ts_code': ts_code,
