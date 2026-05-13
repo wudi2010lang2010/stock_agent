@@ -11,14 +11,22 @@ def main():
     parser = argparse.ArgumentParser(description="盘前预测 Pipeline")
     parser.add_argument("--date", type=str, default=None, help="数据基准日期 YYYYMMDD")
     parser.add_argument("--interactive", action="store_true", help="交互模式")
+    parser.add_argument("--force", action="store_true", help="强制覆盖已有报告")
     args = parser.parse_args()
 
     from hot_stock_agent.utils.date_utils import get_prev_trade_date, today_str
+    from hot_stock_agent.config import settings
 
     if args.date:
         trade_date = args.date
     else:
         trade_date = get_prev_trade_date(today_str(), 1)
+
+    # 保护已有报告不被意外覆盖
+    claude_json = settings.REPORTS_DIR / trade_date / "top20_claude.json"
+    if claude_json.exists() and not args.force:
+        print(f"[run_premarket] 报告已存在 {claude_json}，跳过 (--force 可强制覆盖)")
+        return
 
     print(f"[run_premarket] 盘前预测启动, reference_date={trade_date}")
 
@@ -26,7 +34,6 @@ def main():
     from hot_stock_agent.agents.processors import signal_processor, scoring_engine, rank_aggregator
     from hot_stock_agent.agents.processors import copilot_reasoning
     from hot_stock_agent.reports.generator import generate_outputs, print_risk_panels
-    from hot_stock_agent.config import settings
     from hot_stock_agent.utils.formatters import load_json
 
     prev_date = get_prev_trade_date(trade_date, 1)

@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--date", type=str, default=None, help="数据基准日期 YYYYMMDD")
     parser.add_argument("--time", type=str, default=None, help="盘中时间点 HHMM (仅 intraday 模式)")
     parser.add_argument("--interactive", action="store_true", help="交互模式 (高风险标的暂停确认)")
+    parser.add_argument("--force", action="store_true", help="强制覆盖已有报告 (pre_market)")
     args = parser.parse_args()
 
     if args.mode == "pre_market":
@@ -27,6 +28,8 @@ def main():
             _sys.argv.append(args.date)
         if args.interactive:
             _sys.argv.append("--interactive")
+        if args.force:
+            _sys.argv.append("--force")
         from hot_stock_agent.scripts.run_premarket import main as premarket_main
         premarket_main()
 
