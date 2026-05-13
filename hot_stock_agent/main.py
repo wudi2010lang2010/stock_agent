@@ -55,10 +55,8 @@ def main():
         intraday_main()
 
     elif args.mode == "review":
-        if not args.date:
-            print("错误: review 模式需要 --date 参数")
-            sys.exit(1)
-        _run_review(args.date)
+        trade_date = args.date or datetime.now().strftime("%Y%m%d")
+        _run_review(trade_date)
 
     print(f"[main] {args.mode} 模式完成")
 
