@@ -1,0 +1,565 @@
+{
+  "generated_at": "2026-05-13T12:13:12",
+  "mode": "pre_market",
+  "reference_date": "20260513",
+  "market_context": {
+    "trade_date": "20260513",
+    "up_count": 0,
+    "down_count": 0,
+    "up_down_ratio": 0.0,
+    "total_amount": 0.0,
+    "sentiment": "弱势",
+    "max_ladder": 0,
+    "ladder_healthy": true,
+    "top_sector_name": "培育钻石",
+    "top_sector_pct": 3.2691,
+    "market_volatility_warning": false,
+    "market_volatility_detail": ""
+  },
+  "cycle": "冰点",
+  "defense_mode": true,
+  "weights_used": {
+    "popularity": 0.15,
+    "capital_flow": 0.3,
+    "technical": 0.25,
+    "concept": 0.15,
+    "institutional": 0.15
+  },
+  "predictions": [
+    {
+      "rank": 1,
+      "ts_code": "000591.SZ",
+      "name": "太阳能",
+      "total_score": 43.5,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 49.0,
+        "technical": 70.0,
+        "concept": 25.4,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 2,
+      "ts_code": "002637.SZ",
+      "name": "赞宇科技",
+      "total_score": 41.3,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 40.0,
+        "technical": 76.0,
+        "concept": 18.9,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 3,
+      "ts_code": "600644.SH",
+      "name": "乐山电力",
+      "total_score": 39.0,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 42.1,
+        "technical": 86.0,
+        "concept": 17.3,
+        "institutional": 15.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 4,
+      "ts_code": "002108.SZ",
+      "name": "沧州明珠",
+      "total_score": 37.9,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 14.9,
+        "technical": 86.0,
+        "concept": 29.4,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 5,
+      "ts_code": "002129.SZ",
+      "name": "TCL中环",
+      "total_score": 37.3,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 19.5,
+        "technical": 76.0,
+        "concept": 33.2,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 6,
+      "ts_code": "603439.SH",
+      "name": "三力制药",
+      "total_score": 36.0,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 25.0,
+        "technical": 76.0,
+        "concept": 13.5,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 7,
+      "ts_code": "600172.SH",
+      "name": "黄河旋风",
+      "total_score": 34.6,
+      "dimensions": {
+        "popularity": 41.8,
+        "capital_flow": 18.4,
+        "technical": 76.0,
+        "concept": 25.4,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 8,
+      "ts_code": "002254.SZ",
+      "name": "泰和新材",
+      "total_score": 33.7,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 12.8,
+        "technical": 70.0,
+        "concept": 32.5,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 9,
+      "ts_code": "688332.SH",
+      "name": "中科蓝讯",
+      "total_score": 33.7,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 33.2,
+        "technical": 59.0,
+        "concept": 10.0,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "多维度综合领先",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 10,
+      "ts_code": "002623.SZ",
+      "name": "亚玛顿",
+      "total_score": 33.4,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 14.3,
+        "technical": 76.0,
+        "concept": 17.3,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 11,
+      "ts_code": "002115.SZ",
+      "name": "三维通信",
+      "total_score": 33.1,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 2.4,
+        "technical": 80.0,
+        "concept": 32.5,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 12,
+      "ts_code": "300142.SZ",
+      "name": "沃森生物",
+      "total_score": 33.0,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 11.2,
+        "technical": 70.0,
+        "concept": 30.6,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 13,
+      "ts_code": "002897.SZ",
+      "name": "意华股份",
+      "total_score": 32.7,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 17.9,
+        "technical": 70.0,
+        "concept": 15.4,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 14,
+      "ts_code": "600667.SH",
+      "name": "太极实业",
+      "total_score": 32.3,
+      "dimensions": {
+        "popularity": 30.0,
+        "capital_flow": 19.7,
+        "technical": 70.0,
+        "concept": 29.4,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "涨停，MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 15,
+      "ts_code": "601606.SH",
+      "name": "长城军工",
+      "total_score": 32.1,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 11.6,
+        "technical": 76.0,
+        "concept": 18.9,
+        "institutional": 45.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 16,
+      "ts_code": "603045.SH",
+      "name": "福达合金",
+      "total_score": 31.9,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 19.4,
+        "technical": 76.0,
+        "concept": 17.3,
+        "institutional": 30.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 17,
+      "ts_code": "002297.SZ",
+      "name": "博云新材",
+      "total_score": 31.9,
+      "dimensions": {
+        "popularity": 27.5,
+        "capital_flow": 18.1,
+        "technical": 71.0,
+        "concept": 30.6,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 18,
+      "ts_code": "300900.SZ",
+      "name": "广联航空",
+      "total_score": 30.9,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 14.6,
+        "technical": 61.0,
+        "concept": 25.4,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 19,
+      "ts_code": "600056.SH",
+      "name": "中国医药",
+      "total_score": 30.6,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 9.8,
+        "technical": 61.0,
+        "concept": 32.5,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "多维度综合领先",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 20,
+      "ts_code": "300570.SZ",
+      "name": "太辰光",
+      "total_score": 30.4,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 17.6,
+        "technical": 64.0,
+        "concept": 10.6,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    }
+  ]
+}

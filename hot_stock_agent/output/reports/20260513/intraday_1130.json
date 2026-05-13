@@ -1,0 +1,140 @@
+{
+  "date": "20260513",
+  "time": "1130",
+  "indices": {
+    "000001.SH": {
+      "ts_code": "000001.SH",
+      "name": "上证指数",
+      "close": 4220.18,
+      "pct_chg": 0.14
+    },
+    "399006.SZ": {
+      "ts_code": "399006.SZ",
+      "name": "创业板指",
+      "close": 3945.73,
+      "pct_chg": 0.28
+    }
+  },
+  "stocks": [
+    {
+      "ts_code": "002498.SZ",
+      "name": "汉缆股份",
+      "close": 11.01,
+      "pct_chg": 9.99
+    },
+    {
+      "ts_code": "600667.SH",
+      "name": "太极实业",
+      "close": 13.15,
+      "pct_chg": 7.17
+    },
+    {
+      "ts_code": "301421.SZ",
+      "name": "波长光电",
+      "close": 107.69,
+      "pct_chg": -2.27
+    },
+    {
+      "ts_code": "600172.SH",
+      "name": "黄河旋风",
+      "close": 11.84,
+      "pct_chg": 10.04
+    },
+    {
+      "ts_code": "002522.SZ",
+      "name": "浙江众成",
+      "close": 7.57,
+      "pct_chg": -2.07
+    },
+    {
+      "ts_code": "300228.SZ",
+      "name": "富瑞特装",
+      "close": 10.13,
+      "pct_chg": 2.01
+    },
+    {
+      "ts_code": "002396.SZ",
+      "name": "星网锐捷",
+      "close": 31.88,
+      "pct_chg": -0.69
+    },
+    {
+      "ts_code": "000993.SZ",
+      "name": "闽东电力",
+      "close": 14.61,
+      "pct_chg": 10.02
+    },
+    {
+      "ts_code": "002115.SZ",
+      "name": "三维通信",
+      "close": 15.01,
+      "pct_chg": 0.07
+    },
+    {
+      "ts_code": "600967.SH",
+      "name": "内蒙一机",
+      "close": 14.42,
+      "pct_chg": -2.17
+    },
+    {
+      "ts_code": "300287.SZ",
+      "name": "飞利信",
+      "close": 4.87,
+      "pct_chg": -1.42
+    },
+    {
+      "ts_code": "300042.SZ",
+      "name": "朗科科技",
+      "close": 68.2,
+      "pct_chg": 4.76
+    },
+    {
+      "ts_code": "600379.SH",
+      "name": "宝光股份",
+      "close": 18.91,
+      "pct_chg": 10.01
+    },
+    {
+      "ts_code": "300308.SZ",
+      "name": "中际旭创",
+      "close": 1003.68,
+      "pct_chg": -1.41
+    },
+    {
+      "ts_code": "000767.SZ",
+      "name": "晋控电力",
+      "close": 5.12,
+      "pct_chg": 10.11
+    },
+    {
+      "ts_code": "002015.SZ",
+      "name": "协鑫能科",
+      "close": 23.39,
+      "pct_chg": 10.02
+    },
+    {
+      "ts_code": "002358.SZ",
+      "name": "森源电气",
+      "close": 7.96,
+      "pct_chg": 2.71
+    },
+    {
+      "ts_code": "002865.SZ",
+      "name": "钧达股份",
+      "close": 103.89,
+      "pct_chg": -0.03
+    },
+    {
+      "ts_code": "301609.SZ",
+      "name": "山大电力",
+      "close": 52.68,
+      "pct_chg": 6.3
+    },
+    {
+      "ts_code": "002334.SZ",
+      "name": "英威腾",
+      "close": 9.06,
+      "pct_chg": -0.22
+    }
+  ]
+}

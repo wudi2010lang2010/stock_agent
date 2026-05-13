@@ -1,0 +1,69 @@
+{
+  "date": "20260513",
+  "confirmed": [
+    {
+      "ts_code": "000591.SZ",
+      "name": "太阳能",
+      "actual_pct": 5.13,
+      "match": true
+    },
+    {
+      "ts_code": "002637.SZ",
+      "name": "赞宇科技",
+      "actual_pct": 1.32,
+      "match": true
+    },
+    {
+      "ts_code": "600644.SH",
+      "name": "乐山电力",
+      "actual_pct": 0.98,
+      "match": true
+    },
+    {
+      "ts_code": "002129.SZ",
+      "name": "TCL中环",
+      "actual_pct": 5.93,
+      "match": true
+    },
+    {
+      "ts_code": "600172.SH",
+      "name": "黄河旋风",
+      "actual_pct": 10.04,
+      "match": true
+    },
+    {
+      "ts_code": "002254.SZ",
+      "name": "泰和新材",
+      "actual_pct": 2.34,
+      "match": true
+    },
+    {
+      "ts_code": "688332.SH",
+      "name": "中科蓝讯",
+      "actual_pct": 5.5,
+      "match": true
+    }
+  ],
+  "falsified": [
+    {
+      "ts_code": "002108.SZ",
+      "name": "沧州明珠",
+      "actual_pct": -2.29,
+      "fail_reason": "收盘下跌"
+    },
+    {
+      "ts_code": "603439.SH",
+      "name": "三力制药",
+      "actual_pct": -0.89,
+      "fail_reason": "收盘下跌"
+    },
+    {
+      "ts_code": "002623.SZ",
+      "name": "亚玛顿",
+      "actual_pct": -1.79,
+      "fail_reason": "收盘下跌"
+    }
+  ],
+  "uncertain": [],
+  "win_rate": 0.7
+}

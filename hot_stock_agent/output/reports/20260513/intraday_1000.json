@@ -1,0 +1,140 @@
+{
+  "date": "20260513",
+  "time": "1000",
+  "indices": {
+    "000001.SH": {
+      "ts_code": "000001.SH",
+      "name": "上证指数",
+      "close": 4207.0,
+      "pct_chg": -0.18
+    },
+    "399006.SZ": {
+      "ts_code": "399006.SZ",
+      "name": "创业板指",
+      "close": 3904.3,
+      "pct_chg": -0.78
+    }
+  },
+  "stocks": [
+    {
+      "ts_code": "000066.SZ",
+      "name": "中国长城",
+      "close": 24.15,
+      "pct_chg": -4.77
+    },
+    {
+      "ts_code": "603126.SH",
+      "name": "中材节能",
+      "close": 9.91,
+      "pct_chg": 9.99
+    },
+    {
+      "ts_code": "300427.SZ",
+      "name": "红相股份",
+      "close": 12.02,
+      "pct_chg": 2.47
+    },
+    {
+      "ts_code": "600667.SH",
+      "name": "太极实业",
+      "close": 12.76,
+      "pct_chg": 3.99
+    },
+    {
+      "ts_code": "600825.SH",
+      "name": "新华传媒",
+      "close": 5.91,
+      "pct_chg": -0.34
+    },
+    {
+      "ts_code": "300335.SZ",
+      "name": "迪森股份",
+      "close": 7.12,
+      "pct_chg": 2.45
+    },
+    {
+      "ts_code": "002222.SZ",
+      "name": "福晶科技",
+      "close": 112.13,
+      "pct_chg": -1.09
+    },
+    {
+      "ts_code": "688213.SH",
+      "name": "思特威-W",
+      "close": 97.4,
+      "pct_chg": -2.11
+    },
+    {
+      "ts_code": "600839.SH",
+      "name": "四川长虹",
+      "close": 8.75,
+      "pct_chg": -1.8
+    },
+    {
+      "ts_code": "603007.SH",
+      "name": "花王股份",
+      "close": 8.42,
+      "pct_chg": 10.07
+    },
+    {
+      "ts_code": "688300.SH",
+      "name": "联瑞新材",
+      "close": 121.72,
+      "pct_chg": 8.68
+    },
+    {
+      "ts_code": "300317.SZ",
+      "name": "珈伟新能",
+      "close": 6.09,
+      "pct_chg": 5.18
+    },
+    {
+      "ts_code": "002903.SZ",
+      "name": "宇环数控",
+      "close": 49.76,
+      "pct_chg": 2.39
+    },
+    {
+      "ts_code": "300042.SZ",
+      "name": "朗科科技",
+      "close": 62.63,
+      "pct_chg": -3.79
+    },
+    {
+      "ts_code": "600780.SH",
+      "name": "通宝能源",
+      "close": 7.55,
+      "pct_chg": 2.72
+    },
+    {
+      "ts_code": "603339.SH",
+      "name": "四方科技",
+      "close": 13.83,
+      "pct_chg": -2.88
+    },
+    {
+      "ts_code": "301373.SZ",
+      "name": "凌玮科技",
+      "close": 147.99,
+      "pct_chg": 0.03
+    },
+    {
+      "ts_code": "301183.SZ",
+      "name": "东田微",
+      "close": 264.8,
+      "pct_chg": 4.26
+    },
+    {
+      "ts_code": "300964.SZ",
+      "name": "本川智能",
+      "close": 86.19,
+      "pct_chg": 7.94
+    },
+    {
+      "ts_code": "000837.SZ",
+      "name": "秦川机床",
+      "close": 12.14,
+      "pct_chg": -0.65
+    }
+  ]
+}

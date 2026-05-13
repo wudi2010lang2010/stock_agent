@@ -1,0 +1,140 @@
+{
+  "date": "20260513",
+  "time": "1330",
+  "indices": {
+    "000001.SH": {
+      "ts_code": "000001.SH",
+      "name": "上证指数",
+      "close": 4229.42,
+      "pct_chg": 0.35
+    },
+    "399006.SZ": {
+      "ts_code": "399006.SZ",
+      "name": "创业板指",
+      "close": 3996.83,
+      "pct_chg": 1.57
+    }
+  },
+  "stocks": [
+    {
+      "ts_code": "000591.SZ",
+      "name": "太阳能",
+      "close": 6.13,
+      "pct_chg": 4.79
+    },
+    {
+      "ts_code": "002637.SZ",
+      "name": "赞宇科技",
+      "close": 12.52,
+      "pct_chg": -2.8
+    },
+    {
+      "ts_code": "600644.SH",
+      "name": "乐山电力",
+      "close": 12.34,
+      "pct_chg": 0.73
+    },
+    {
+      "ts_code": "002108.SZ",
+      "name": "沧州明珠",
+      "close": 6.02,
+      "pct_chg": -1.63
+    },
+    {
+      "ts_code": "002129.SZ",
+      "name": "TCL中环",
+      "close": 10.17,
+      "pct_chg": 5.72
+    },
+    {
+      "ts_code": "603439.SH",
+      "name": "三力制药",
+      "close": 12.04,
+      "pct_chg": -2.19
+    },
+    {
+      "ts_code": "600172.SH",
+      "name": "黄河旋风",
+      "close": 11.84,
+      "pct_chg": 10.04
+    },
+    {
+      "ts_code": "002254.SZ",
+      "name": "泰和新材",
+      "close": 13.35,
+      "pct_chg": 0.91
+    },
+    {
+      "ts_code": "688332.SH",
+      "name": "中科蓝讯",
+      "close": 129.58,
+      "pct_chg": 1.88
+    },
+    {
+      "ts_code": "002623.SZ",
+      "name": "亚玛顿",
+      "close": 23.66,
+      "pct_chg": -1.5
+    },
+    {
+      "ts_code": "002115.SZ",
+      "name": "三维通信",
+      "close": 15.0,
+      "pct_chg": 0.0
+    },
+    {
+      "ts_code": "300142.SZ",
+      "name": "沃森生物",
+      "close": 14.92,
+      "pct_chg": -4.05
+    },
+    {
+      "ts_code": "002897.SZ",
+      "name": "意华股份",
+      "close": 74.61,
+      "pct_chg": 3.05
+    },
+    {
+      "ts_code": "600667.SH",
+      "name": "太极实业",
+      "close": 13.15,
+      "pct_chg": 7.17
+    },
+    {
+      "ts_code": "601606.SH",
+      "name": "长城军工",
+      "close": 39.62,
+      "pct_chg": -3.08
+    },
+    {
+      "ts_code": "603045.SH",
+      "name": "福达合金",
+      "close": 76.9,
+      "pct_chg": 4.47
+    },
+    {
+      "ts_code": "002297.SZ",
+      "name": "博云新材",
+      "close": 26.29,
+      "pct_chg": 9.09
+    },
+    {
+      "ts_code": "300900.SZ",
+      "name": "广联航空",
+      "close": 48.33,
+      "pct_chg": 1.92
+    },
+    {
+      "ts_code": "600056.SH",
+      "name": "中国医药",
+      "close": 10.46,
+      "pct_chg": -1.88
+    },
+    {
+      "ts_code": "300570.SZ",
+      "name": "太辰光",
+      "close": 176.46,
+      "pct_chg": -0.14
+    }
+  ]
+}

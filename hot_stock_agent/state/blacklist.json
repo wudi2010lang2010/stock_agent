@@ -26,6 +26,78 @@
       "released": false,
       "released_reason": "",
       "released_date": ""
+    },
+    {
+      "ts_code": "000066.SZ",
+      "name": "",
+      "fail_reason": "收盘下跌",
+      "added_date": "20260513",
+      "released": false,
+      "released_reason": "",
+      "released_date": ""
+    },
+    {
+      "ts_code": "600825.SH",
+      "name": "",
+      "fail_reason": "收盘下跌",
+      "added_date": "20260513",
+      "released": false,
+      "released_reason": "",
+      "released_date": ""
+    },
+    {
+      "ts_code": "002222.SZ",
+      "name": "",
+      "fail_reason": "收盘下跌",
+      "added_date": "20260513",
+      "released": false,
+      "released_reason": "",
+      "released_date": ""
+    },
+    {
+      "ts_code": "688213.SH",
+      "name": "",
+      "fail_reason": "收盘下跌",
+      "added_date": "20260513",
+      "released": false,
+      "released_reason": "",
+      "released_date": ""
+    },
+    {
+      "ts_code": "600839.SH",
+      "name": "",
+      "fail_reason": "收盘下跌",
+      "added_date": "20260513",
+      "released": false,
+      "released_reason": "",
+      "released_date": ""
+    },
+    {
+      "ts_code": "002108.SZ",
+      "name": "沧州明珠",
+      "fail_reason": "收盘下跌",
+      "added_date": "20260513",
+      "released": false,
+      "released_reason": "",
+      "released_date": ""
+    },
+    {
+      "ts_code": "603439.SH",
+      "name": "三力制药",
+      "fail_reason": "收盘下跌",
+      "added_date": "20260513",
+      "released": false,
+      "released_reason": "",
+      "released_date": ""
+    },
+    {
+      "ts_code": "002623.SZ",
+      "name": "亚玛顿",
+      "fail_reason": "收盘下跌",
+      "added_date": "20260513",
+      "released": false,
+      "released_reason": "",
+      "released_date": ""
     }
   ]
 }

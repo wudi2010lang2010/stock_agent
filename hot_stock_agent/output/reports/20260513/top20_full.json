@@ -1,0 +1,943 @@
+{
+  "generated_at": "2026-05-13T12:13:12",
+  "mode": "pre_market",
+  "reference_date": "20260513",
+  "market_context": {
+    "trade_date": "20260513",
+    "up_count": 0,
+    "down_count": 0,
+    "up_down_ratio": 0.0,
+    "total_amount": 0.0,
+    "sentiment": "弱势",
+    "max_ladder": 0,
+    "ladder_healthy": true,
+    "top_sector_name": "培育钻石",
+    "top_sector_pct": 3.2691,
+    "market_volatility_warning": false,
+    "market_volatility_detail": ""
+  },
+  "cycle": "冰点",
+  "defense_mode": true,
+  "weights_used": {
+    "popularity": 0.15,
+    "capital_flow": 0.3,
+    "technical": 0.25,
+    "concept": 0.15,
+    "institutional": 0.15
+  },
+  "predictions": [
+    {
+      "rank": 1,
+      "ts_code": "000591.SZ",
+      "name": "太阳能",
+      "total_score": 43.5,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 49.0,
+        "technical": 70.0,
+        "concept": 25.4,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "net_mf_3d": 513918709.0,
+        "net_mf_rank": 90.0,
+        "margin_chg": -9988810.0,
+        "margin_chg_rank": 19.90950226244344,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 85.14851485148519,
+        "volume_ratio": 2.519794798808576,
+        "kdj_j": 97.15026829676978,
+        "close": 5.85,
+        "open": 5.33,
+        "high": 5.85,
+        "low": 5.23,
+        "ma_250": 0.0,
+        "concept_count": 10,
+        "concept_coverage": 61.53846153846154,
+        "report_count": 19,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 2,
+      "ts_code": "002637.SZ",
+      "name": "赞宇科技",
+      "total_score": 41.3,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 40.0,
+        "technical": 76.0,
+        "concept": 18.9,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "net_mf_3d": 87491046.0,
+        "net_mf_rank": 80.0,
+        "macd_score": 80,
+        "kdj_score": 40,
+        "rsi_score": 100,
+        "vol_ratio_score": 80,
+        "rsi_6": 54.02298850574714,
+        "volume_ratio": 2.157883041330766,
+        "kdj_j": 42.70571543797209,
+        "close": 12.88,
+        "open": 12.0,
+        "high": 13.18,
+        "low": 12.0,
+        "ma_250": 0.0,
+        "concept_count": 7,
+        "concept_coverage": 35.47008547008547,
+        "report_count": 27,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 3,
+      "ts_code": "600644.SH",
+      "name": "乐山电力",
+      "total_score": 39.0,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 42.1,
+        "technical": 86.0,
+        "concept": 17.3,
+        "institutional": 15.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "net_mf_3d": 60221356.0,
+        "net_mf_rank": 70.0,
+        "margin_chg": -824592.0,
+        "margin_chg_rank": 35.294117647058826,
+        "macd_score": 80,
+        "kdj_score": 90,
+        "rsi_score": 100,
+        "vol_ratio_score": 80,
+        "rsi_6": 67.71653543307085,
+        "volume_ratio": 2.2821094259037116,
+        "kdj_j": 61.06310219059853,
+        "close": 12.25,
+        "open": 11.77,
+        "high": 12.47,
+        "low": 11.48,
+        "ma_250": 0.0,
+        "concept_count": 6,
+        "concept_coverage": 29.059829059829063,
+        "report_count": 2,
+        "report_score": 30
+      }
+    },
+    {
+      "rank": 4,
+      "ts_code": "002108.SZ",
+      "name": "沧州明珠",
+      "total_score": 37.9,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 14.9,
+        "technical": 86.0,
+        "concept": 29.4,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": 33634846.0,
+        "margin_chg_rank": 74.6606334841629,
+        "macd_score": 80,
+        "kdj_score": 90,
+        "rsi_score": 100,
+        "vol_ratio_score": 80,
+        "rsi_6": 62.12121212121213,
+        "volume_ratio": 2.2554244931945515,
+        "kdj_j": 76.10228514211843,
+        "close": 6.12,
+        "open": 6.43,
+        "high": 6.43,
+        "low": 6.08,
+        "ma_250": 0.0,
+        "concept_count": 13,
+        "concept_coverage": 77.77777777777779,
+        "report_count": 26,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 5,
+      "ts_code": "002129.SZ",
+      "name": "TCL中环",
+      "total_score": 37.3,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 19.5,
+        "technical": 76.0,
+        "concept": 33.2,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": 175926781.0,
+        "margin_chg_rank": 97.28506787330316,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 100,
+        "rsi_6": 96.29629629629622,
+        "volume_ratio": 4.518280463436949,
+        "kdj_j": 94.32601166983483,
+        "close": 9.62,
+        "open": 9.09,
+        "high": 10.0,
+        "low": 8.93,
+        "ma_250": 0.0,
+        "concept_count": 18,
+        "concept_coverage": 92.73504273504274,
+        "report_count": 100,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 6,
+      "ts_code": "603439.SH",
+      "name": "三力制药",
+      "total_score": 36.0,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 25.0,
+        "technical": 76.0,
+        "concept": 13.5,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "net_mf_3d": 20847876.0,
+        "net_mf_rank": 50.0,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 100,
+        "rsi_6": 85.53459119496854,
+        "volume_ratio": 4.790107334613408,
+        "kdj_j": 88.31454028917803,
+        "close": 12.31,
+        "open": 11.9,
+        "high": 12.55,
+        "low": 11.8,
+        "ma_250": 0.0,
+        "concept_count": 4,
+        "concept_coverage": 14.102564102564102,
+        "report_count": 29,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 7,
+      "ts_code": "600172.SH",
+      "name": "黄河旋风",
+      "total_score": 34.6,
+      "dimensions": {
+        "popularity": 41.8,
+        "capital_flow": 18.4,
+        "technical": 76.0,
+        "concept": 25.4,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "ths_rank": 11.0,
+        "ths_rank_score": 83.5,
+        "margin_chg": 117754837.0,
+        "margin_chg_rank": 91.8552036199095,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 100,
+        "rsi_6": 100.0,
+        "volume_ratio": 3.4620355327600136,
+        "kdj_j": 116.74986150364379,
+        "close": 10.76,
+        "open": 10.33,
+        "high": 10.76,
+        "low": 9.9,
+        "ma_250": 0.0,
+        "concept_count": 10,
+        "concept_coverage": 61.53846153846154
+      }
+    },
+    {
+      "rank": 8,
+      "ts_code": "002254.SZ",
+      "name": "泰和新材",
+      "total_score": 33.7,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 12.8,
+        "technical": 70.0,
+        "concept": 32.5,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "margin_chg": 14832832.0,
+        "margin_chg_rank": 63.80090497737556,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 97.89915966386552,
+        "volume_ratio": 2.078851850165475,
+        "kdj_j": 105.89683795812897,
+        "close": 13.23,
+        "open": 12.04,
+        "high": 13.23,
+        "low": 11.95,
+        "ma_250": 0.0,
+        "concept_count": 17,
+        "concept_coverage": 90.17094017094017,
+        "report_count": 67,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 9,
+      "ts_code": "688332.SH",
+      "name": "中科蓝讯",
+      "total_score": 33.7,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 33.2,
+        "technical": 59.0,
+        "concept": 10.0,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "多维度综合领先",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "net_mf_3d": 47995223.0,
+        "net_mf_rank": 60.0,
+        "margin_chg": -15542914.0,
+        "margin_chg_rank": 15.837104072398189,
+        "macd_score": 30,
+        "kdj_score": 90,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 92.33532934131736,
+        "volume_ratio": 2.1748607096027865,
+        "kdj_j": 70.88277060431918,
+        "close": 127.19,
+        "open": 123.0,
+        "high": 132.86,
+        "low": 122.0,
+        "ma_250": 0.0,
+        "report_count": 32,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 10,
+      "ts_code": "002623.SZ",
+      "name": "亚玛顿",
+      "total_score": 33.4,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 14.3,
+        "technical": 76.0,
+        "concept": 17.3,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "margin_chg": 23791076.0,
+        "margin_chg_rank": 71.49321266968326,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 100,
+        "rsi_6": 91.88481675392673,
+        "volume_ratio": 5.130244789266398,
+        "kdj_j": 88.52706525178172,
+        "close": 24.02,
+        "open": 25.49,
+        "high": 25.99,
+        "low": 23.26,
+        "ma_250": 0.0,
+        "concept_count": 6,
+        "concept_coverage": 29.059829059829063,
+        "report_count": 11,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 11,
+      "ts_code": "002115.SZ",
+      "name": "三维通信",
+      "total_score": 33.1,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 2.4,
+        "technical": 80.0,
+        "concept": 32.5,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "margin_chg": -21785793.0,
+        "margin_chg_rank": 12.217194570135746,
+        "macd_score": 80,
+        "kdj_score": 90,
+        "rsi_score": 100,
+        "vol_ratio_score": 60,
+        "rsi_6": 55.442176870748305,
+        "volume_ratio": 1.0546646585085615,
+        "kdj_j": 78.82372734177059,
+        "close": 15.0,
+        "open": 15.28,
+        "high": 15.98,
+        "low": 14.83,
+        "ma_250": 0.0,
+        "concept_count": 17,
+        "concept_coverage": 90.17094017094017,
+        "report_count": 9,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 12,
+      "ts_code": "300142.SZ",
+      "name": "沃森生物",
+      "total_score": 33.0,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 11.2,
+        "technical": 70.0,
+        "concept": 30.6,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "margin_chg": 9191912.0,
+        "margin_chg_rank": 56.10859728506787,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 85.75268817204302,
+        "volume_ratio": 2.053282094188849,
+        "kdj_j": 103.96644678323136,
+        "close": 15.55,
+        "open": 15.52,
+        "high": 16.23,
+        "low": 15.37,
+        "ma_250": 0.0,
+        "concept_count": 14,
+        "concept_coverage": 82.47863247863248,
+        "report_count": 48,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 13,
+      "ts_code": "002897.SZ",
+      "name": "意华股份",
+      "total_score": 32.7,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 17.9,
+        "technical": 70.0,
+        "concept": 15.4,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "margin_chg": 89607584.0,
+        "margin_chg_rank": 89.59276018099548,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 89.81110475100171,
+        "volume_ratio": 2.0344940151144755,
+        "kdj_j": 95.35390504256625,
+        "close": 72.4,
+        "open": 68.67,
+        "high": 74.92,
+        "low": 66.06,
+        "ma_250": 0.0,
+        "concept_count": 5,
+        "concept_coverage": 21.794871794871796,
+        "report_count": 25,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 14,
+      "ts_code": "600667.SH",
+      "name": "太极实业",
+      "total_score": 32.3,
+      "dimensions": {
+        "popularity": 30.0,
+        "capital_flow": 19.7,
+        "technical": 70.0,
+        "concept": 29.4,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "涨停，MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "limit_score": 100.0,
+        "is_limit_up": true,
+        "margin_chg": 240619545.0,
+        "margin_chg_rank": 98.64253393665159,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 94.29530201342281,
+        "volume_ratio": 2.01569729229354,
+        "kdj_j": 115.64117788143818,
+        "close": 12.27,
+        "open": 11.21,
+        "high": 12.27,
+        "low": 11.06,
+        "ma_250": 0.0,
+        "concept_count": 13,
+        "concept_coverage": 77.77777777777779
+      }
+    },
+    {
+      "rank": 15,
+      "ts_code": "601606.SH",
+      "name": "长城军工",
+      "total_score": 32.1,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 11.6,
+        "technical": 76.0,
+        "concept": 18.9,
+        "institutional": 45.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "margin_chg": 9995243.0,
+        "margin_chg_rank": 57.9185520361991,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 100,
+        "rsi_6": 90.16393442622947,
+        "volume_ratio": 3.120080254724055,
+        "kdj_j": 93.4715481986339,
+        "close": 40.88,
+        "open": 38.53,
+        "high": 42.08,
+        "low": 37.74,
+        "ma_250": 0.0,
+        "concept_count": 7,
+        "concept_coverage": 35.47008547008547,
+        "report_count": 6,
+        "report_score": 90
+      }
+    },
+    {
+      "rank": 16,
+      "ts_code": "603045.SH",
+      "name": "福达合金",
+      "total_score": 31.9,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 19.4,
+        "technical": 76.0,
+        "concept": 17.3,
+        "institutional": 30.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "margin_chg": 175248817.0,
+        "margin_chg_rank": 96.83257918552036,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 100,
+        "rsi_6": 100.0,
+        "volume_ratio": 10.548315723526642,
+        "kdj_j": 99.5486213708071,
+        "close": 73.61,
+        "open": 75.19,
+        "high": 75.19,
+        "low": 69.8,
+        "ma_250": 0.0,
+        "concept_count": 6,
+        "concept_coverage": 29.059829059829063,
+        "report_count": 4,
+        "report_score": 60
+      }
+    },
+    {
+      "rank": 17,
+      "ts_code": "002297.SZ",
+      "name": "博云新材",
+      "total_score": 31.9,
+      "dimensions": {
+        "popularity": 27.5,
+        "capital_flow": 18.1,
+        "technical": 71.0,
+        "concept": 30.6,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "ths_rank": 30.0,
+        "ths_rank_score": 55.0,
+        "margin_chg": 95958897.0,
+        "margin_chg_rank": 90.49773755656109,
+        "macd_score": 80,
+        "kdj_score": 90,
+        "rsi_score": 100,
+        "vol_ratio_score": 30,
+        "rsi_6": 58.74263261296662,
+        "volume_ratio": 0.7260598015504703,
+        "kdj_j": 66.62198008884076,
+        "close": 24.1,
+        "open": 24.78,
+        "high": 25.11,
+        "low": 23.3,
+        "ma_250": 0.0,
+        "concept_count": 14,
+        "concept_coverage": 82.47863247863248
+      }
+    },
+    {
+      "rank": 18,
+      "ts_code": "300900.SZ",
+      "name": "广联航空",
+      "total_score": 30.9,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 14.6,
+        "technical": 61.0,
+        "concept": 25.4,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "net_mf_3d": -170968855.0,
+        "net_mf_rank": 10.0,
+        "margin_chg": 5224522.0,
+        "margin_chg_rank": 47.963800904977376,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 70,
+        "vol_ratio_score": 30,
+        "rsi_6": 75.26652452025587,
+        "volume_ratio": 0.8644603818283995,
+        "kdj_j": 88.13991598353753,
+        "close": 47.42,
+        "open": 48.43,
+        "high": 49.18,
+        "low": 45.95,
+        "ma_250": 0.0,
+        "concept_count": 10,
+        "concept_coverage": 61.53846153846154,
+        "report_count": 12,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 19,
+      "ts_code": "600056.SH",
+      "name": "中国医药",
+      "total_score": 30.6,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 9.8,
+        "technical": 61.0,
+        "concept": 32.5,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "多维度综合领先",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "margin_chg": 5655321.0,
+        "margin_chg_rank": 48.86877828054298,
+        "macd_score": 30,
+        "kdj_score": 70,
+        "rsi_score": 70,
+        "vol_ratio_score": 80,
+        "rsi_6": 79.54545454545432,
+        "volume_ratio": 2.084623937945234,
+        "kdj_j": 107.66153170680919,
+        "close": 10.66,
+        "open": 10.45,
+        "high": 10.68,
+        "low": 10.43,
+        "ma_250": 0.0,
+        "concept_count": 17,
+        "concept_coverage": 90.17094017094017,
+        "report_count": 16,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 20,
+      "ts_code": "300570.SZ",
+      "name": "太辰光",
+      "total_score": 30.4,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 17.6,
+        "technical": 64.0,
+        "concept": 10.6,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "MACD金叉",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "margin_chg": 74815266.0,
+        "margin_chg_rank": 87.78280542986425,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 60,
+        "rsi_6": 90.6170752324598,
+        "volume_ratio": 1.0031445711879743,
+        "kdj_j": 86.46450660260811,
+        "close": 176.71,
+        "open": 182.46,
+        "high": 192.0,
+        "low": 175.13,
+        "ma_250": 0.0,
+        "concept_count": 2,
+        "concept_coverage": 2.564102564102564,
+        "report_count": 29,
+        "report_score": 100
+      }
+    }
+  ]
+}

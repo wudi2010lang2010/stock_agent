@@ -1,0 +1,571 @@
+{
+  "generated_at": "2026-05-13T08:45:05",
+  "mode": "pre_market",
+  "reference_date": "20260512",
+  "market_context": {
+    "trade_date": "20260512",
+    "up_count": 1379,
+    "down_count": 4048,
+    "up_down_ratio": 0.34,
+    "total_amount": 0.0007202028000000001,
+    "sentiment": "弱势",
+    "max_ladder": 0,
+    "ladder_healthy": true,
+    "top_sector_name": "兵装重组概念",
+    "top_sector_pct": 2.0063999999999997,
+    "market_volatility_warning": false,
+    "market_volatility_detail": ""
+  },
+  "cycle": "混沌",
+  "defense_mode": false,
+  "weights_used": {
+    "popularity": 0.3,
+    "capital_flow": 0.25,
+    "technical": 0.2,
+    "concept": 0.15,
+    "institutional": 0.1
+  },
+  "predictions": [
+    {
+      "rank": 1,
+      "ts_code": "600667.SH",
+      "name": "",
+      "total_score": 51.6,
+      "dimensions": {
+        "popularity": 78.5,
+        "capital_flow": 16.1,
+        "technical": 70.0,
+        "concept": 66.8,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警",
+        "🔴 情绪末端/无力回天"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 2,
+      "ts_code": "002300.SZ",
+      "name": "",
+      "total_score": 40.8,
+      "dimensions": {
+        "popularity": 14.8,
+        "capital_flow": 53.1,
+        "technical": 80.0,
+        "concept": 47.6,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 3,
+      "ts_code": "002428.SZ",
+      "name": "",
+      "total_score": 40.5,
+      "dimensions": {
+        "popularity": 47.0,
+        "capital_flow": 19.0,
+        "technical": 64.0,
+        "concept": 59.2,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 4,
+      "ts_code": "002081.SZ",
+      "name": "",
+      "total_score": 38.6,
+      "dimensions": {
+        "popularity": 41.0,
+        "capital_flow": 18.0,
+        "technical": 64.0,
+        "concept": 60.4,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 5,
+      "ts_code": "002903.SZ",
+      "name": "",
+      "total_score": 37.8,
+      "dimensions": {
+        "popularity": 30.0,
+        "capital_flow": 12.6,
+        "technical": 64.0,
+        "concept": 52.2,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 6,
+      "ts_code": "002254.SZ",
+      "name": "",
+      "total_score": 37.6,
+      "dimensions": {
+        "popularity": 35.8,
+        "capital_flow": 13.3,
+        "technical": 70.0,
+        "concept": 63.7,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 7,
+      "ts_code": "600172.SH",
+      "name": "",
+      "total_score": 37.4,
+      "dimensions": {
+        "popularity": 45.5,
+        "capital_flow": 1.8,
+        "technical": 76.0,
+        "concept": 53.8,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警",
+        "🔴 疑似对倒/资金撤离"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 8,
+      "ts_code": "301196.SZ",
+      "name": "",
+      "total_score": 36.6,
+      "dimensions": {
+        "popularity": 34.2,
+        "capital_flow": 11.6,
+        "technical": 70.0,
+        "concept": 37.8,
+        "institutional": 37.5
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 9,
+      "ts_code": "002552.SZ",
+      "name": "",
+      "total_score": 36.0,
+      "dimensions": {
+        "popularity": 44.0,
+        "capital_flow": 0.0,
+        "technical": 70.0,
+        "concept": 58.7,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 10,
+      "ts_code": "603203.SH",
+      "name": "",
+      "total_score": 35.8,
+      "dimensions": {
+        "popularity": 49.2,
+        "capital_flow": 0.0,
+        "technical": 70.0,
+        "concept": 13.5,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 11,
+      "ts_code": "300004.SZ",
+      "name": "",
+      "total_score": 35.6,
+      "dimensions": {
+        "popularity": 44.8,
+        "capital_flow": 0.0,
+        "technical": 76.0,
+        "concept": 46.4,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警",
+        "🔴 疑似对倒/资金撤离"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 12,
+      "ts_code": "000068.SZ",
+      "name": "",
+      "total_score": 35.2,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 40.0,
+        "technical": 86.0,
+        "concept": 53.5,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "🔴 多头力竭",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 13,
+      "ts_code": "002929.SZ",
+      "name": "",
+      "total_score": 35.0,
+      "dimensions": {
+        "popularity": 30.0,
+        "capital_flow": 17.6,
+        "technical": 64.0,
+        "concept": 25.1,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 14,
+      "ts_code": "300133.SZ",
+      "name": "",
+      "total_score": 34.5,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 17.8,
+        "technical": 80.0,
+        "concept": 60.6,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 15,
+      "ts_code": "600683.SH",
+      "name": "",
+      "total_score": 33.4,
+      "dimensions": {
+        "popularity": 38.8,
+        "capital_flow": 0.0,
+        "technical": 70.0,
+        "concept": 51.8,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 16,
+      "ts_code": "301183.SZ",
+      "name": "",
+      "total_score": 32.6,
+      "dimensions": {
+        "popularity": 30.0,
+        "capital_flow": 15.7,
+        "technical": 64.0,
+        "concept": 45.9,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    },
+    {
+      "rank": 17,
+      "ts_code": "002190.SZ",
+      "name": "",
+      "total_score": 32.3,
+      "dimensions": {
+        "popularity": 39.5,
+        "capital_flow": 7.0,
+        "technical": 76.0,
+        "concept": 23.4,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警",
+        "🔴 疑似对倒/资金撤离"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 18,
+      "ts_code": "000950.SZ",
+      "name": "",
+      "total_score": 32.1,
+      "dimensions": {
+        "popularity": 24.5,
+        "capital_flow": 7.8,
+        "technical": 70.0,
+        "concept": 58.8,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 19,
+      "ts_code": "600839.SH",
+      "name": "",
+      "total_score": 32.0,
+      "dimensions": {
+        "popularity": 30.0,
+        "capital_flow": 11.2,
+        "technical": 65.0,
+        "concept": 33.0,
+        "institutional": 22.5
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": "OVEREXPOSED"
+    },
+    {
+      "rank": 20,
+      "ts_code": "300736.SZ",
+      "name": "",
+      "total_score": 31.9,
+      "dimensions": {
+        "popularity": 30.0,
+        "capital_flow": 0.0,
+        "technical": 70.0,
+        "concept": 54.4,
+        "institutional": 7.5
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "资金背离"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警",
+        "🔴 涨停出货"
+      ],
+      "game_state": "🔴 多头力竭",
+      "is_alpha": false,
+      "alpha_type": "",
+      "sector_name": "",
+      "tag": ""
+    }
+  ]
+}

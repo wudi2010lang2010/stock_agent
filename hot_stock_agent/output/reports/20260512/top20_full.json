@@ -1,0 +1,1004 @@
+{
+  "generated_at": "2026-05-13T08:45:05",
+  "mode": "pre_market",
+  "reference_date": "20260512",
+  "market_context": {
+    "trade_date": "20260512",
+    "up_count": 1379,
+    "down_count": 4048,
+    "up_down_ratio": 0.34,
+    "total_amount": 0.0007202028000000001,
+    "sentiment": "弱势",
+    "max_ladder": 0,
+    "ladder_healthy": true,
+    "top_sector_name": "兵装重组概念",
+    "top_sector_pct": 2.0063999999999997,
+    "market_volatility_warning": false,
+    "market_volatility_detail": ""
+  },
+  "cycle": "混沌",
+  "defense_mode": false,
+  "weights_used": {
+    "popularity": 0.3,
+    "capital_flow": 0.25,
+    "technical": 0.2,
+    "concept": 0.15,
+    "institutional": 0.1
+  },
+  "predictions": [
+    {
+      "rank": 1,
+      "ts_code": "600667.SH",
+      "name": "",
+      "total_score": 51.6,
+      "dimensions": {
+        "popularity": 78.5,
+        "capital_flow": 16.1,
+        "technical": 70.0,
+        "concept": 66.8,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警",
+        "🔴 情绪末端/无力回天"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "ths_rank": 2.0,
+        "ths_rank_score": 97.0,
+        "limit_score": 100.0,
+        "is_limit_up": true,
+        "margin_chg": 42844106.0,
+        "margin_chg_rank": 80.53097345132744,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 94.29530201342281,
+        "volume_ratio": 2.01569729229354,
+        "kdj_j": 115.64118035216546,
+        "close": 12.27,
+        "open": 11.21,
+        "high": 12.27,
+        "low": 11.06,
+        "ma_250": 0.0,
+        "concept_count": 13,
+        "concept_coverage": 77.31092436974791,
+        "is_sector_leader": true,
+        "sector_name": "光伏建筑一体化",
+        "sector_strength": 1819.0,
+        "strength_rank": 87.37541528239203
+      }
+    },
+    {
+      "rank": 2,
+      "ts_code": "002300.SZ",
+      "name": "",
+      "total_score": 40.8,
+      "dimensions": {
+        "popularity": 14.8,
+        "capital_flow": 53.1,
+        "technical": 80.0,
+        "concept": 47.6,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "ths_rank": 47.0,
+        "ths_rank_score": 29.5,
+        "net_mf_3d": 323515713.0,
+        "net_mf_rank": 90.0,
+        "margin_chg": 2077715.0,
+        "margin_chg_rank": 40.26548672566372,
+        "macd_score": 80,
+        "kdj_score": 90,
+        "rsi_score": 70,
+        "vol_ratio_score": 80,
+        "rsi_6": 73.78640776699028,
+        "volume_ratio": 2.0544083279046403,
+        "kdj_j": 79.5054071219206,
+        "close": 10.67,
+        "open": 9.71,
+        "high": 10.67,
+        "low": 9.5,
+        "ma_250": 0.0,
+        "concept_count": 4,
+        "concept_coverage": 13.865546218487395,
+        "is_sector_leader": true,
+        "sector_name": "海峡两岸",
+        "sector_strength": 967.0,
+        "strength_rank": 70.59800664451828
+      }
+    },
+    {
+      "rank": 3,
+      "ts_code": "002428.SZ",
+      "name": "",
+      "total_score": 40.5,
+      "dimensions": {
+        "popularity": 47.0,
+        "capital_flow": 19.0,
+        "technical": 64.0,
+        "concept": 59.2,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "ths_rank": 4.0,
+        "ths_rank_score": 94.0,
+        "margin_chg": 100586484.0,
+        "margin_chg_rank": 95.13274336283186,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 60,
+        "rsi_6": 100.0,
+        "volume_ratio": 1.0187893460992432,
+        "kdj_j": 109.68628722487779,
+        "close": 101.42,
+        "open": 91.28,
+        "high": 101.42,
+        "low": 88.99,
+        "ma_250": 0.0,
+        "concept_count": 9,
+        "concept_coverage": 53.78151260504202,
+        "is_sector_leader": true,
+        "sector_name": "磷化铟",
+        "sector_strength": 1269.0,
+        "strength_rank": 78.57142857142857
+      }
+    },
+    {
+      "rank": 4,
+      "ts_code": "002081.SZ",
+      "name": "",
+      "total_score": 38.6,
+      "dimensions": {
+        "popularity": 41.0,
+        "capital_flow": 18.0,
+        "technical": 64.0,
+        "concept": 60.4,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "ths_rank": 12.0,
+        "ths_rank_score": 82.0,
+        "margin_chg": 66034706.0,
+        "margin_chg_rank": 89.82300884955751,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 60,
+        "rsi_6": 89.6969696969697,
+        "volume_ratio": 1.1318926545702996,
+        "kdj_j": 100.18092318137721,
+        "close": 7.98,
+        "open": 7.43,
+        "high": 7.98,
+        "low": 7.25,
+        "ma_250": 0.0,
+        "concept_count": 12,
+        "concept_coverage": 72.68907563025209,
+        "is_sector_leader": true,
+        "sector_name": "洁净室概念",
+        "sector_strength": 773.0,
+        "strength_rank": 60.96345514950167
+      }
+    },
+    {
+      "rank": 5,
+      "ts_code": "002903.SZ",
+      "name": "",
+      "total_score": 37.8,
+      "dimensions": {
+        "popularity": 30.0,
+        "capital_flow": 12.6,
+        "technical": 64.0,
+        "concept": 52.2,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "limit_score": 100.0,
+        "is_limit_up": true,
+        "margin_chg": 11291293.0,
+        "margin_chg_rank": 62.83185840707964,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 60,
+        "rsi_6": 94.16543574593793,
+        "volume_ratio": 1.301095743909274,
+        "kdj_j": 98.11443518328105,
+        "close": 48.6,
+        "open": 45.92,
+        "high": 50.11,
+        "low": 45.92,
+        "ma_250": 0.0,
+        "concept_count": 7,
+        "concept_coverage": 34.87394957983193,
+        "is_sector_leader": true,
+        "sector_name": "设备更新",
+        "sector_strength": 918.0,
+        "strength_rank": 67.27574750830566,
+        "report_count": 8,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 6,
+      "ts_code": "002254.SZ",
+      "name": "",
+      "total_score": 37.6,
+      "dimensions": {
+        "popularity": 35.8,
+        "capital_flow": 13.3,
+        "technical": 70.0,
+        "concept": 63.7,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "ths_rank": 19.0,
+        "ths_rank_score": 71.5,
+        "margin_chg": 12986941.0,
+        "margin_chg_rank": 66.3716814159292,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 97.89915966386552,
+        "volume_ratio": 2.078851850165475,
+        "kdj_j": 105.8968414322375,
+        "close": 13.23,
+        "open": 12.04,
+        "high": 13.23,
+        "low": 11.95,
+        "ma_250": 0.0,
+        "concept_count": 17,
+        "concept_coverage": 89.49579831932773,
+        "is_sector_leader": true,
+        "sector_name": "化纤行业",
+        "sector_strength": 731.0,
+        "strength_rank": 56.810631229235874
+      }
+    },
+    {
+      "rank": 7,
+      "ts_code": "600172.SH",
+      "name": "",
+      "total_score": 37.4,
+      "dimensions": {
+        "popularity": 45.5,
+        "capital_flow": 1.8,
+        "technical": 76.0,
+        "concept": 53.8,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警",
+        "🔴 疑似对倒/资金撤离"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "ths_rank": 6.0,
+        "ths_rank_score": 91.0,
+        "margin_chg": -15932723.0,
+        "margin_chg_rank": 8.849557522123893,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 100,
+        "rsi_6": 100.0,
+        "volume_ratio": 3.4620355327600136,
+        "kdj_j": 116.74986039908251,
+        "close": 10.76,
+        "open": 10.33,
+        "high": 10.76,
+        "low": 9.9,
+        "ma_250": 0.0,
+        "concept_count": 10,
+        "concept_coverage": 60.50420168067227,
+        "is_sector_leader": true,
+        "sector_name": "深地概念",
+        "sector_strength": 611.0,
+        "strength_rank": 43.18936877076412
+      }
+    },
+    {
+      "rank": 8,
+      "ts_code": "301196.SZ",
+      "name": "",
+      "total_score": 36.6,
+      "dimensions": {
+        "popularity": 34.2,
+        "capital_flow": 11.6,
+        "technical": 70.0,
+        "concept": 37.8,
+        "institutional": 37.5
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "ths_rank": 21.0,
+        "ths_rank_score": 68.5,
+        "margin_chg": 8765235.0,
+        "margin_chg_rank": 57.9646017699115,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 94.05130473241928,
+        "volume_ratio": 2.881375552425221,
+        "kdj_j": 109.15426567141492,
+        "close": 152.69,
+        "open": 129.8,
+        "high": 152.69,
+        "low": 127.01,
+        "ma_250": 0.0,
+        "is_sector_leader": true,
+        "sector_name": "PEEK轻量化材料",
+        "sector_strength": 586.0,
+        "strength_rank": 39.202657807308974,
+        "report_count": 5,
+        "report_score": 75
+      }
+    },
+    {
+      "rank": 9,
+      "ts_code": "002552.SZ",
+      "name": "",
+      "total_score": 36.0,
+      "dimensions": {
+        "popularity": 44.0,
+        "capital_flow": 0.0,
+        "technical": 70.0,
+        "concept": 58.7,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "ths_rank": 8.0,
+        "ths_rank_score": 88.0,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 97.01873935264054,
+        "volume_ratio": 2.996044282136195,
+        "kdj_j": 107.89030577017286,
+        "close": 33.46,
+        "open": 31.62,
+        "high": 33.46,
+        "low": 30.3,
+        "ma_250": 0.0,
+        "concept_count": 8,
+        "concept_coverage": 44.537815126050425,
+        "is_sector_leader": true,
+        "sector_name": "铜箔",
+        "sector_strength": 1900.0,
+        "strength_rank": 88.03986710963456
+      }
+    },
+    {
+      "rank": 10,
+      "ts_code": "603203.SH",
+      "name": "",
+      "total_score": 35.8,
+      "dimensions": {
+        "popularity": 49.2,
+        "capital_flow": 0.0,
+        "technical": 70.0,
+        "concept": 13.5,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "ths_rank": 1.0,
+        "ths_rank_score": 98.5,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 97.89251844046362,
+        "volume_ratio": 2.0293431092336505,
+        "kdj_j": 105.45447465363637,
+        "close": 55.94,
+        "open": 51.42,
+        "high": 55.94,
+        "low": 49.04,
+        "ma_250": 0.0,
+        "concept_count": 4,
+        "concept_coverage": 13.865546218487395,
+        "report_count": 56,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 11,
+      "ts_code": "300004.SZ",
+      "name": "",
+      "total_score": 35.6,
+      "dimensions": {
+        "popularity": 44.8,
+        "capital_flow": 0.0,
+        "technical": 76.0,
+        "concept": 46.4,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警",
+        "🔴 疑似对倒/资金撤离"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "ths_rank": 7.0,
+        "ths_rank_score": 89.5,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 100,
+        "rsi_6": 89.64646464646464,
+        "volume_ratio": 5.444306341721944,
+        "kdj_j": 102.55323795751907,
+        "close": 16.22,
+        "open": 13.45,
+        "high": 16.22,
+        "low": 13.44,
+        "ma_250": 0.0,
+        "concept_count": 4,
+        "concept_coverage": 13.865546218487395,
+        "is_sector_leader": true,
+        "sector_name": "3D打印",
+        "sector_strength": 862.0,
+        "strength_rank": 64.61794019933555
+      }
+    },
+    {
+      "rank": 12,
+      "ts_code": "000068.SZ",
+      "name": "",
+      "total_score": 35.2,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 40.0,
+        "technical": 86.0,
+        "concept": 53.5,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "🔴 多头力竭",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "net_mf_3d": 13642928.0,
+        "net_mf_rank": 80.0,
+        "macd_score": 80,
+        "kdj_score": 90,
+        "rsi_score": 100,
+        "vol_ratio_score": 80,
+        "rsi_6": 68.75000000000006,
+        "volume_ratio": 2.535625001582963,
+        "kdj_j": 69.72978947578687,
+        "close": 3.34,
+        "open": 3.24,
+        "high": 3.45,
+        "low": 3.2,
+        "ma_250": 0.0,
+        "concept_count": 9,
+        "concept_coverage": 53.78151260504202,
+        "is_sector_leader": true,
+        "sector_name": "海绵城市",
+        "sector_strength": 667.0,
+        "strength_rank": 50.16611295681063
+      }
+    },
+    {
+      "rank": 13,
+      "ts_code": "002929.SZ",
+      "name": "",
+      "total_score": 35.0,
+      "dimensions": {
+        "popularity": 30.0,
+        "capital_flow": 17.6,
+        "technical": 64.0,
+        "concept": 25.1,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "limit_score": 100.0,
+        "is_limit_up": true,
+        "margin_chg": 60493200.0,
+        "margin_chg_rank": 88.05309734513274,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 60,
+        "rsi_6": 97.82852864095845,
+        "volume_ratio": 1.3028571349654205,
+        "kdj_j": 112.1794232530236,
+        "close": 79.8,
+        "open": 77.4,
+        "high": 81.5,
+        "low": 75.88,
+        "ma_250": 0.0,
+        "concept_count": 10,
+        "concept_coverage": 60.50420168067227,
+        "report_count": 15,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 14,
+      "ts_code": "300133.SZ",
+      "name": "",
+      "total_score": 34.5,
+      "dimensions": {
+        "popularity": 0.0,
+        "capital_flow": 17.8,
+        "technical": 80.0,
+        "concept": 60.6,
+        "institutional": 50.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "margin_chg": 63467726.0,
+        "margin_chg_rank": 88.93805309734513,
+        "macd_score": 80,
+        "kdj_score": 90,
+        "rsi_score": 70,
+        "vol_ratio_score": 80,
+        "rsi_6": 70.81967213114753,
+        "volume_ratio": 2.300555508752002,
+        "kdj_j": 70.90433153994695,
+        "close": 10.07,
+        "open": 8.95,
+        "high": 10.33,
+        "low": 8.94,
+        "ma_250": 0.0,
+        "concept_count": 18,
+        "concept_coverage": 92.01680672268907,
+        "is_sector_leader": true,
+        "sector_name": "AI漫剧",
+        "sector_strength": 583.0,
+        "strength_rank": 38.205980066445186,
+        "report_count": 100,
+        "report_score": 100
+      }
+    },
+    {
+      "rank": 15,
+      "ts_code": "600683.SH",
+      "name": "",
+      "total_score": 33.4,
+      "dimensions": {
+        "popularity": 38.8,
+        "capital_flow": 0.0,
+        "technical": 70.0,
+        "concept": 51.8,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "ths_rank": 15.0,
+        "ths_rank_score": 77.5,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 100.0,
+        "volume_ratio": 2.085348905136006,
+        "kdj_j": 105.0002132016113,
+        "close": 20.85,
+        "open": 20.8,
+        "high": 20.85,
+        "low": 18.39,
+        "ma_250": 0.0,
+        "concept_count": 8,
+        "concept_coverage": 44.537815126050425,
+        "is_sector_leader": true,
+        "sector_name": "物业管理",
+        "sector_strength": 700.0,
+        "strength_rank": 53.32225913621262
+      }
+    },
+    {
+      "rank": 16,
+      "ts_code": "301183.SZ",
+      "name": "",
+      "total_score": 32.6,
+      "dimensions": {
+        "popularity": 30.0,
+        "capital_flow": 15.7,
+        "technical": 64.0,
+        "concept": 45.9,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "limit_score": 100.0,
+        "is_limit_up": true,
+        "margin_chg": 34659418.0,
+        "margin_chg_rank": 78.31858407079646,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 60,
+        "rsi_6": 89.48884089272858,
+        "volume_ratio": 1.5971859116581641,
+        "kdj_j": 100.73576657793963,
+        "close": 253.98,
+        "open": 233.99,
+        "high": 270.83,
+        "low": 223.02,
+        "ma_250": 0.0,
+        "is_sector_leader": true,
+        "sector_name": "华为手机",
+        "sector_strength": 1289.0,
+        "strength_rank": 79.40199335548172
+      }
+    },
+    {
+      "rank": 17,
+      "ts_code": "002190.SZ",
+      "name": "",
+      "total_score": 32.3,
+      "dimensions": {
+        "popularity": 39.5,
+        "capital_flow": 7.0,
+        "technical": 76.0,
+        "concept": 23.4,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警",
+        "🔴 疑似对倒/资金撤离"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "ths_rank": 14.0,
+        "ths_rank_score": 79.0,
+        "margin_chg": 219055.0,
+        "margin_chg_rank": 34.95575221238938,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 100,
+        "rsi_6": 92.87257019438442,
+        "volume_ratio": 4.232924567257888,
+        "kdj_j": 104.87448588150318,
+        "close": 33.2,
+        "open": 30.18,
+        "high": 33.2,
+        "low": 29.54,
+        "ma_250": 0.0,
+        "concept_count": 9,
+        "concept_coverage": 53.78151260504202
+      }
+    },
+    {
+      "rank": 18,
+      "ts_code": "000950.SZ",
+      "name": "",
+      "total_score": 32.1,
+      "dimensions": {
+        "popularity": 24.5,
+        "capital_flow": 7.8,
+        "technical": 70.0,
+        "concept": 58.8,
+        "institutional": 0.0
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警"
+      ],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "ths_rank": 34.0,
+        "ths_rank_score": 49.0,
+        "margin_chg": 1787542.0,
+        "margin_chg_rank": 38.93805309734513,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 90.99099099099095,
+        "volume_ratio": 2.1999550263169416,
+        "kdj_j": 112.43964734135724,
+        "close": 6.81,
+        "open": 6.2,
+        "high": 6.81,
+        "low": 6.11,
+        "ma_250": 0.0,
+        "concept_count": 14,
+        "concept_coverage": 81.9327731092437,
+        "is_sector_leader": true,
+        "sector_name": "医药商业",
+        "sector_strength": 597.0,
+        "strength_rank": 41.36212624584717
+      }
+    },
+    {
+      "rank": 19,
+      "ts_code": "600839.SH",
+      "name": "",
+      "total_score": 32.0,
+      "dimensions": {
+        "popularity": 30.0,
+        "capital_flow": 11.2,
+        "technical": 65.0,
+        "concept": 33.0,
+        "institutional": 22.5
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "换手异常",
+        "题材熔断"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [],
+      "game_state": "",
+      "is_alpha": false,
+      "alpha_type": "",
+      "tag": "OVEREXPOSED",
+      "dimension_scores_raw": {
+        "limit_score": 100.0,
+        "is_limit_up": true,
+        "margin_chg": 8060328.0,
+        "margin_chg_rank": 56.19469026548673,
+        "macd_score": 30,
+        "kdj_score": 90,
+        "rsi_score": 70,
+        "vol_ratio_score": 80,
+        "rsi_6": 73.99999999999994,
+        "volume_ratio": 2.084971920923332,
+        "kdj_j": 54.29609887936362,
+        "close": 8.91,
+        "open": 8.78,
+        "high": 9.02,
+        "low": 8.62,
+        "ma_250": 0.0,
+        "concept_count": 18,
+        "concept_coverage": 92.01680672268907,
+        "report_count": 3,
+        "report_score": 45
+      }
+    },
+    {
+      "rank": 20,
+      "ts_code": "300736.SZ",
+      "name": "",
+      "total_score": 31.9,
+      "dimensions": {
+        "popularity": 30.0,
+        "capital_flow": 0.0,
+        "technical": 70.0,
+        "concept": 54.4,
+        "institutional": 7.5
+      },
+      "risk_level": "低",
+      "risk_flags": [
+        "高位超买",
+        "换手异常",
+        "资金背离"
+      ],
+      "reason_short": "",
+      "conflict_alerts": [
+        "🟡 情绪末端预警",
+        "🔴 涨停出货"
+      ],
+      "game_state": "🔴 多头力竭",
+      "is_alpha": false,
+      "alpha_type": "",
+      "dimension_scores_raw": {
+        "limit_score": 100.0,
+        "is_limit_up": true,
+        "net_mf_3d": -257764432.0,
+        "net_mf_rank": 0.0,
+        "macd_score": 80,
+        "kdj_score": 70,
+        "rsi_score": 40,
+        "vol_ratio_score": 80,
+        "rsi_6": 98.49498327759197,
+        "volume_ratio": 2.8695458068008413,
+        "kdj_j": 94.89589976962125,
+        "close": 45.27,
+        "open": 48.08,
+        "high": 48.19,
+        "low": 44.8,
+        "ma_250": 0.0,
+        "concept_count": 5,
+        "concept_coverage": 21.428571428571427,
+        "is_sector_leader": true,
+        "sector_name": "苹果概念",
+        "sector_strength": 3121.0,
+        "strength_rank": 95.01661129568106,
+        "report_count": 1,
+        "report_score": 15
+      }
+    }
+  ]
+}
