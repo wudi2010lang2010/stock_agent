@@ -143,6 +143,74 @@ def _run_review(trade_date: str):
         f.write("\n".join(lines))
     print(f"[review] review.md → {report_dir / 'review.md'}")
 
+    # ── 生成每日综合报告 ──
+    _generate_daily_report(report_dir, trade_date, predictions, confirmed, falsified, win_rate)
+
+    print(f"[review] daily_report.md → {report_dir / 'daily_report.md'}")
+
+
+def _generate_daily_report(report_dir, trade_date, predictions, confirmed, falsified, win_rate):
+    """汇总盘前预测 + 盘中快照 + 复盘 → daily_report.md"""
+    import json, glob
+
+    lines = [
+        f"# 每日综合报告 — {trade_date}",
+        "",
+        "## 1. 盘前预测 Top 10",
+        "",
+        "| # | 代码 | 名称 | 总分 | 核心理由 | 风险 |",
+        "|---|------|------|------|---------|------|",
+    ]
+    for p in predictions[:10]:
+        name = p.get("name", "")
+        reason = p.get("reason_short", "")
+        risk = ", ".join(p.get("risk_flags", [])) or "低"
+        lines.append(
+            f"| {p['rank']} | {p['ts_code']} | {name} | {p['total_score']} | {reason} | {risk} |"
+        )
+    lines.append("")
+
+    # 盘中快照
+    snapshots = sorted(glob.glob(str(report_dir / "intraday_*.json")))
+    if snapshots:
+        lines.extend(["## 2. 盘中快照", ""])
+        for s in snapshots:
+            import re
+            time_m = re.search(r'intraday_(\d{4})', s)
+            time_label = time_m.group(1) if time_m else ""
+            with open(s, "r", encoding="utf-8") as f:
+                snap = json.load(f)
+            idx = snap.get("indices", {})
+            sh_pct = idx.get("000001.SH", {}).get("pct_chg", 0)
+            cy_pct = idx.get("399006.SZ", {}).get("pct_chg", 0)
+
+            lines.append(f"### {time_label[:2]}:{time_label[2:]} — 上证 {sh_pct:+.2f}% 创业板 {cy_pct:+.2f}%")
+            lines.append("")
+            lines.append("| # | 代码 | 名称 | 现价 | 涨跌幅 |")
+            lines.append("|---|------|------|------|--------|")
+            for st in snap.get("stocks", [])[:10]:
+                lines.append(
+                    f"| - | {st['ts_code']} | {st.get('name','')} | {st['close']:.2f} | {st.get('pct_chg',0):+.2f}% |"
+                )
+            lines.append("")
+
+    # 复盘
+    lines.extend([
+        "## 3. 复盘结果",
+        "",
+        f"**胜率**: {win_rate:.0%} ({len(confirmed)}/{len(predictions)})",
+        "",
+        "### 确认（上涨）",
+    ])
+    for c in confirmed:
+        lines.append(f"- {c['ts_code']} {c['name']} 实际涨幅 {c['actual_pct']:+.1f}%")
+    lines.extend(["", "### 证伪（下跌）"])
+    for f_item in falsified:
+        lines.append(f"- {f_item['ts_code']} {f_item['name']} 实际涨幅 {f_item['actual_pct']:+.1f}%")
+
+    with open(report_dir / "daily_report.md", "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
 
 if __name__ == "__main__":
     main()
