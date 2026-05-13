@@ -102,10 +102,12 @@ def main():
         sig["reason_short"] = build_reason_short(sig.get("raw", {}))
         sig["name"] = name_map.get(code, "")
 
-    # sorted_signals 是 calculate_scores 内部重新创建的，需要同步 name
+    # sorted_signals 是 calculate_scores 内部重新创建的，需要同步 name + reason_short
     for code in sorted_signals:
         if code in name_map:
             sorted_signals[code]["name"] = name_map[code]
+        if code in signals:
+            sorted_signals[code]["reason_short"] = signals[code].get("reason_short", "")
 
     predictions = rank_aggregator.aggregate_ranks(sorted_signals, conflict_results, concept_map)
 
