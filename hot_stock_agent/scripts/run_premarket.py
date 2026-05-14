@@ -20,7 +20,7 @@ def main():
     if args.date:
         trade_date = args.date
     else:
-        trade_date = get_prev_trade_date(today_str(), 1)
+        trade_date = today_str()  # 默认今天：预测日期 = 输出目录
 
     # 保护已有报告不被意外覆盖
     claude_json = settings.REPORTS_DIR / trade_date / "top20_claude.json"
