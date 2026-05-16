@@ -5,6 +5,21 @@ from typing import Optional
 from ...config import settings
 
 
+CRITICAL_RISK_FLAGS = {"连板过热", "即将解禁", "业绩预警"}
+
+
+def calculate_risk_level(flags: list) -> str:
+    """Map deterministic risk flags to low/medium/high risk level."""
+    unique_flags = set(flags or [])
+    if unique_flags & CRITICAL_RISK_FLAGS:
+        return "高"
+    if len(unique_flags) >= 3:
+        return "高"
+    if len(unique_flags) == 2:
+        return "中"
+    return "低"
+
+
 def process_signals(
     popularity_data: dict,
     capital_flow_data: dict,
@@ -12,6 +27,7 @@ def process_signals(
     concept_data: dict,
     institutional_data: dict,
     candidate_pool: list,
+    overnight_context: dict = None,
 ) -> dict:
     """
     将原始采集数据转换为标准化信号 (0-100)。
@@ -21,6 +37,13 @@ def process_signals(
         "popularity": 0.0, "capital_flow": 0.0, "technical": 0.0,
         "concept": 0.0, "institutional": 0.0,
         "risk_flags": [], "raw": {},
+        "data_quality": {
+            "popularity": "missing",
+            "capital_flow": "missing",
+            "technical": "missing",
+            "concept": "missing",
+            "institutional": "missing",
+        },
     } for code in candidate_pool}
 
     _score_popularity(scores, popularity_data)
@@ -38,10 +61,90 @@ def process_signals(
     _score_institutional(scores, institutional_data)
     print(f"[signal_processor] 机构评分完成")
 
+    apply_context_scores(scores, overnight_context)
+    print("[signal_processor] premarket context scoring done")
+
     _detect_risks(scores, technical_data, popularity_data, capital_flow_data)
     print(f"[signal_processor] 风险检测完成")
 
     return scores
+
+
+def apply_context_scores(scores: dict, overnight_context: dict = None):
+    context = overnight_context or {}
+    tide = context.get("capital_tide", {})
+    tide_phase = tide.get("phase", "")
+    themes = context.get("themes", [])
+    for theme in themes:
+        related = theme.get("related_stocks", [])
+        strength = float(theme.get("strength", 0) or 0)
+        continuation = float(theme.get("continuation", 0) or 0)
+        crowding = float(theme.get("crowding_risk", 0) or 0)
+        retreat = float(theme.get("retreat_risk", 0) or 0)
+        for code in related:
+            if code not in scores:
+                continue
+            raw = scores[code].setdefault("raw", {})
+            raw["news_catalyst_score"] = max(raw.get("news_catalyst_score", 0), round(strength * 100, 1))
+            raw["sector_continuation_score"] = max(raw.get("sector_continuation_score", 0), round(continuation * 100, 1))
+            raw["theme_crowding_penalty"] = max(raw.get("theme_crowding_penalty", 0), round(crowding * 30, 1))
+            raw["retreat_penalty"] = max(raw.get("retreat_penalty", 0), round(retreat * 30, 1))
+            raw["context_theme_name"] = theme.get("theme_name", "")
+            raw["context_theme_reason"] = theme.get("reason", "")
+            scores[code].setdefault("data_quality", {})["overnight_context"] = "available"
+            flags = scores[code].setdefault("risk_flags", [])
+            if crowding >= 0.75 and "题材拥挤" not in flags:
+                flags.append("题材拥挤")
+            if retreat >= 0.75 and "题材退潮" not in flags:
+                flags.append("题材退潮")
+    _apply_tide_scores(scores, tide_phase)
+    _apply_stock_news_risks(scores, context.get("stock_news_risks", {}))
+
+
+def _apply_tide_scores(scores: dict, tide_phase: str):
+    for code, item in scores.items():
+        raw = item.setdefault("raw", {})
+        flags = item.setdefault("risk_flags", [])
+        is_limit_up = bool(raw.get("is_limit_up"))
+        ths_rank = float(raw.get("ths_rank", 999) or 999)
+        volume_ratio = float(raw.get("volume_ratio", 0) or 0)
+
+        tide_score = 0.0
+        mismatch = 0.0
+        if tide_phase == "涨潮":
+            tide_score = 8.0 if is_limit_up or ths_rank <= 20 else 3.0
+        elif tide_phase == "回流":
+            tide_score = 6.0 if ths_rank <= 20 else 0.0
+            mismatch = 4.0 if ths_rank > 50 and volume_ratio > 2 else 0.0
+        elif tide_phase == "高潮":
+            tide_score = 3.0 if ths_rank <= 10 else 0.0
+            mismatch = 6.0 if volume_ratio > 2 and not is_limit_up else 2.0
+        elif tide_phase == "退潮":
+            mismatch = 8.0 if volume_ratio > 2 or ths_rank <= 20 else 4.0
+        elif tide_phase == "冰点":
+            mismatch = 5.0 if volume_ratio > 2 else 2.0
+
+        raw["capital_tide_score"] = tide_score
+        raw["tide_mismatch_penalty"] = mismatch
+        if mismatch >= 6 and "资金潮汐不匹配" not in flags:
+            flags.append("资金潮汐不匹配")
+
+
+def _apply_stock_news_risks(scores: dict, stock_news_risks: dict):
+    for code, risks in (stock_news_risks or {}).items():
+        if code not in scores:
+            continue
+        raw = scores[code].setdefault("raw", {})
+        flags = scores[code].setdefault("risk_flags", [])
+        labels = []
+        for item in risks:
+            label = item.get("risk", "")
+            if label and label not in labels:
+                labels.append(label)
+            if label and label not in flags:
+                flags.append(label)
+        raw["stock_news_risks"] = risks
+        raw["event_risk_penalty"] = min(10.0, len(labels) * 4.0)
 
 
 def _score_popularity(scores: dict, data: dict):
@@ -57,6 +160,15 @@ def _score_popularity(scores: dict, data: dict):
                 rank = float(row.get("rank", 50))
                 scores[code]["raw"]["ths_rank"] = rank
                 scores[code]["raw"]["ths_rank_score"] = max(0, 100 - rank * 1.5)
+                reason = str(row.get("reason", "") or "").strip()
+                if reason:
+                    tags = [
+                        item.strip()
+                        for item in reason.replace("，", "+").replace("、", "+").split("+")
+                        if item.strip()
+                    ]
+                    scores[code]["raw"]["ths_reason"] = reason
+                    scores[code]["raw"]["ths_reason_tags"] = tags[:8]
 
     if dc is not None and not dc.empty:
         for _, row in dc.iterrows():
@@ -91,6 +203,8 @@ def _score_popularity(scores: dict, data: dict):
 
         base = (ths_s + dc_s) / 2 if (ths_s > 0 or dc_s > 0) else 0
         scores[code]["popularity"] = min(100, base + limit_s * 0.3 + cross)
+        if any(k in scores[code]["raw"] for k in ("ths_rank", "dc_rank", "limit_score")):
+            scores[code]["data_quality"]["popularity"] = "available"
 
 
 def _score_capital_flow(scores: dict, data: dict, candidate_pool: list):
@@ -137,6 +251,8 @@ def _score_capital_flow(scores: dict, data: dict, candidate_pool: list):
         resonance = 10 if (north_amt > 0 and margin_chg > 0) else 0
 
         scores[code]["capital_flow"] = min(100, 0.5 * inflow + 0.3 * north + 0.2 * margin_r + resonance)
+        if any(k in scores[code]["raw"] for k in ("net_mf_rank", "north_net_rank", "margin_chg_rank")):
+            scores[code]["data_quality"]["capital_flow"] = "available"
 
 
 def _score_technical(scores: dict, data: dict):
@@ -208,6 +324,8 @@ def _score_technical(scores: dict, data: dict):
         vr_s = scores[code]["raw"].get("vol_ratio_score", 30)
 
         scores[code]["technical"] = 0.30 * macd_s + 0.20 * kdj_s + 0.20 * rsi_s + 0.30 * vr_s
+        if any(k in scores[code]["raw"] for k in ("macd_score", "kdj_score", "rsi_score", "vol_ratio_score")):
+            scores[code]["data_quality"]["technical"] = "available"
 
 
 def _score_concept(scores: dict, data: dict, candidate_pool: list):
@@ -270,6 +388,14 @@ def _score_concept(scores: dict, data: dict, candidate_pool: list):
         coverage_s = scores[code]["raw"].get("concept_coverage", 0)
 
         scores[code]["concept"] = 0.25 * zt_num_s + 0.30 * leader_s + 0.20 * strength_s + 0.25 * coverage_s
+        if any(k in scores[code]["raw"] for k in ("concept_count", "sector_strength", "concept_coverage")):
+            scores[code]["data_quality"]["concept"] = "available"
+        tags = scores[code]["raw"].get("ths_reason_tags", [])
+        if tags and not scores[code]["raw"].get("concept_count"):
+            reason_score = min(35.0, 12.0 + 4.0 * len(tags))
+            scores[code]["raw"]["concept_reason_score"] = reason_score
+            scores[code]["concept"] = max(scores[code]["concept"], reason_score)
+            scores[code]["data_quality"]["concept"] = "reason_only"
 
 
 def _score_institutional(scores: dict, data: dict):
@@ -297,6 +423,8 @@ def _score_institutional(scores: dict, data: dict):
         broker_s = scores[code]["raw"].get("broker_score", 0)
         report_s = scores[code]["raw"].get("report_score", 0)
         scores[code]["institutional"] = 0.5 * broker_s + 0.5 * report_s
+        if any(k in scores[code]["raw"] for k in ("broker_score", "report_score")):
+            scores[code]["data_quality"]["institutional"] = "available"
 
 
 def _detect_risks(scores: dict, technical_data: dict, popularity_data: dict, capital_flow_data: dict):
@@ -360,23 +488,31 @@ def _detect_risks(scores: dict, technical_data: dict, popularity_data: dict, cap
     # ── 事件风险检测 (iwencai event-query) ──
     _detect_event_risks(scores)
 
+    for code in scores:
+        scores[code]["risk_flags"] = list(dict.fromkeys(scores[code].get("risk_flags", [])))
+        scores[code]["risk_level"] = calculate_risk_level(scores[code]["risk_flags"])
 
-_event_risks_done = False
+
+_event_risk_cache = {}
 
 def _detect_event_risks(scores: dict):
     """事件风险: 解禁/业绩预警/大股东质押 (iwencai hithink-event-query).
-    仅执行一次（双重评分会调两次 process_signals，用模块标志去重）。"""
-    global _event_risks_done
-    if _event_risks_done:
+    使用候选集合缓存，避免同一轮 pipeline 重复请求但不丢失最终输出。"""
+    cache_key = tuple(sorted(scores.keys())[:10])
+    if cache_key in _event_risk_cache:
+        for code, flags in _event_risk_cache[cache_key].items():
+            if code in scores:
+                scores[code].setdefault("risk_flags", []).extend(flags)
         return
-    _event_risks_done = True
 
+    detected = {}
     try:
         import requests, secrets, json
         from ...config import settings
         BASE = settings.IWENCAI_BASE
         KEY = settings.IWENCAI_KEY
         if not KEY:
+            _event_risk_cache[cache_key] = detected
             return
 
         # Only check top 5 stocks (each API call = 1 request, 5 total)
@@ -386,6 +522,7 @@ def _detect_event_risks(scores: dict):
             reverse=True)
 
         for code in sorted_codes[:3]:
+            flags = []
             try:
                 r = requests.post(f"{BASE}/v1/query2data",
                     json={"query": f"{code} 近期 解禁 质押 业绩预警", "page": "1", "limit": "3"},
@@ -404,20 +541,21 @@ def _detect_event_risks(scores: dict):
                 datas = r.json().get("datas", [])
                 event_text = json.dumps(datas, ensure_ascii=False)
 
-                if code in scores:
-                    if '解禁' in event_text:
-                        scores[code]["risk_flags"].append("即将解禁")
-                        scores[code]["risk_level"] = "高"
-                    if '预警' in event_text or '预降' in event_text:
-                        scores[code]["risk_flags"].append("业绩预警")
-                    if '质押' in event_text:
-                        scores[code]["risk_flags"].append("大股东质押")
+                if '解禁' in event_text:
+                    flags.append("即将解禁")
+                if '预警' in event_text or '预降' in event_text:
+                    flags.append("业绩预警")
+                if '质押' in event_text:
+                    flags.append("大股东质押")
             except Exception:
                 continue
+            if flags:
+                detected[code] = flags
+                if code in scores:
+                    scores[code].setdefault("risk_flags", []).extend(flags)
 
+        _event_risk_cache[cache_key] = detected
         print(f"[signal_processor] event risks checked (iwencai)")
     except Exception as e:
+        _event_risk_cache[cache_key] = detected
         print(f"[signal_processor] event risk failed: {e}")
-
-    # ── 事件风险检测 (iwencai) ──
-    _detect_event_risks(scores)

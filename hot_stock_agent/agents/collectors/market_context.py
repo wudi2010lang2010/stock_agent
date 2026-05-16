@@ -5,9 +5,22 @@ from ...utils import tushare_client as tc
 from ...models.state import MarketContext
 
 
-def collect(candidate_pool: list, trade_date: str) -> MarketContext:
+def collect(candidate_pool: list, trade_date: str, north_flow: dict | None = None) -> MarketContext:
     """采集全市场环境数据，返回 MarketContext"""
     ctx = MarketContext(trade_date=trade_date)
+
+    try:
+        north = north_flow
+        if north is None:
+            from ...utils.ths_client import get_north_flow
+            north = get_north_flow()
+        if north:
+            hgt = float(north.get("hgt", [0])[-1] or 0)
+            sgt = float(north.get("sgt", [0])[-1] or 0)
+            ctx.north_flow_total = round(hgt + sgt, 2)
+            ctx.north_flow_detail = f"沪股通 {hgt:.2f}亿 / 深股通 {sgt:.2f}亿"
+    except Exception as e:
+        print(f"[market_context] north_flow failed: {e}")
 
     try:
         dinfo = tc.get_daily_info(trade_date)

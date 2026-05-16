@@ -51,6 +51,9 @@ CANDIDATE_MIN_AMOUNT = 5000          # 最小成交额 5000万(单位:万元，�
 CANDIDATE_MIN_TURNOVER = 0.01
 CANDIDATE_BLACKLIST_TTL_DAYS = 30
 CANDIDATE_SECTOR_LIMIT = 3
+CANDIDATE_HOT_TOP_N = 50
+CANDIDATE_ACTIVE_TOP_N_NORMAL = 80
+CANDIDATE_ACTIVE_TOP_N_DEGRADED = 120
 
 # ── 防守模式 ────────────────────────────────────────
 DEFENSE_WIN_RATE_THRESHOLD = 0.40
@@ -62,6 +65,19 @@ ELITE_COUNT = 50           # v2.2: 东财 reportapi 替代 tushare report_rc (�
 # ── Top 20 输出 ────────────────────────────────────
 OUTPUT_TOP_N = 20
 FINAL_TOP_N = 10
+CONCEPT_DETAIL_MAX_CALLS = 50
+CONCEPT_DETAIL_MAX_MISSES = 5
+CONCEPT_DETAIL_TIMEOUT_SECONDS = 3.0
+REFINE_POOL_COARSE_TOP_N = 40
+REFINE_POOL_MAX_SIZE = 50
+INSTITUTIONAL_REPORT_MAX_MISSES = 5
+CAPITAL_FLOW_BACKUP_FUND_FLOW_MAX = 2
+CAPITAL_FLOW_BACKUP_FUND_FLOW_TIMEOUT = 5.0
+
+# ── V3 report input compatibility ─────────────────────
+REPORT_INPUT_FILE = "top20_report_input.json"
+LEGACY_REPORT_INPUT_FILE = "top20_claude.json"
+WRITE_LEGACY_REPORT_INPUT = True
 
 # ── 风险阈值 ───────────────────────────────────────
 RISK_LADDER_OVERHEAT = 3

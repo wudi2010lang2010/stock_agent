@@ -64,6 +64,31 @@ def get_dc_hot(trade_date: str):
     return safe_call(get_pro().dc_hot, trade_date=trade_date, market="A股市场", is_new="Y")
 
 
+def get_dc_hot_no_retry(trade_date: str):
+    try:
+        return get_pro().dc_hot(trade_date=trade_date, market="A股市场", is_new="Y")
+    except Exception as e:
+        print(f"[tushare] dc_hot no-retry failed: {str(e)[:120]}")
+        return None
+
+
+def get_dc_hot_cached(trade_date: str):
+    from .local_data_store import (
+        POLICY_LOCAL_FIRST,
+        POLICY_REMOTE_FIRST_STRICT,
+        dc_hot_path,
+        get_or_fetch_frame,
+    )
+
+    return get_or_fetch_frame(
+        dc_hot_path(trade_date),
+        lambda: get_dc_hot_no_retry(trade_date),
+        {"dataset": "dc_hot", "trade_date": trade_date, "source": "tushare"},
+        ttl_days=None,
+        policy=POLICY_LOCAL_FIRST if _is_finalized_trade_date(trade_date) else POLICY_REMOTE_FIRST_STRICT,
+    )
+
+
 _limit_list_cache = None
 _limit_list_cache_date = None
 
@@ -79,9 +104,21 @@ def get_limit_list_d(trade_date: str):
     return result
 
 
+def get_limit_list_d_cached(trade_date: str):
+    from .local_data_store import POLICY_LOCAL_FIRST, POLICY_REMOTE_FIRST_STRICT, get_or_fetch_frame, limit_list_path
+
+    return get_or_fetch_frame(
+        limit_list_path(trade_date),
+        lambda: get_limit_list_d(trade_date),
+        {"dataset": "limit_list_d", "trade_date": trade_date, "source": "tushare"},
+        ttl_days=None,
+        policy=POLICY_LOCAL_FIRST if _is_finalized_trade_date(trade_date) else POLICY_REMOTE_FIRST_STRICT,
+    )
+
+
 def get_limit_list_d_all(trade_date: str):
     """获取涨跌停数据，复用 get_limit_list_d 缓存"""
-    return get_limit_list_d(trade_date)
+    return get_limit_list_d_cached(trade_date)
 
 
 def get_limit_step(trade_date: str):
@@ -95,6 +132,14 @@ def get_limit_step(trade_date: str):
 
 def get_moneyflow_dc(trade_date: str):
     return safe_call(get_pro().moneyflow_dc, trade_date=trade_date)
+
+
+def get_moneyflow_dc_no_retry(trade_date: str):
+    try:
+        return get_pro().moneyflow_dc(trade_date=trade_date)
+    except Exception as e:
+        print(f"[tushare] moneyflow_dc no-retry failed: {str(e)[:120]}")
+        return None
 
 
 def get_hsgt_top10(trade_date: str):
@@ -154,9 +199,7 @@ def get_stk_factor_pro(codes: list, trade_date: str) -> pd.DataFrame:
 
 def get_daily_basic_batch(trade_date: str, ts_codes: list = None):
     """全市场一次拉取，本地过滤"""
-    df = safe_call(get_pro().daily_basic, trade_date=trade_date,
-                   fields="ts_code,volume_ratio,turnover_rate,turnover_rate_f,"
-                          "pe_ttm,pb,float_share,total_mv,circ_mv,total_share,close")
+    df = get_daily_basic_cached(trade_date)
     if df is not None and ts_codes:
         df = df[df["ts_code"].isin(ts_codes)]
     return df
@@ -204,8 +247,46 @@ def get_concept_detail(ts_code: str):
     return safe_call(get_pro().concept_detail, ts_code=ts_code, fields="ts_code,concept_name,id")
 
 
+def get_concept_detail_no_retry(ts_code: str):
+    try:
+        return get_pro().concept_detail(ts_code=ts_code, fields="ts_code,concept_name,id")
+    except Exception as e:
+        print(f"[tushare] concept_detail no-retry failed {ts_code}: {str(e)[:120]}")
+        return None
+
+
+def get_concept_detail_cached(ts_code: str, ttl_days: int = 30):
+    from .local_data_store import POLICY_TTL_CACHE, concept_detail_path, get_or_fetch_frame
+
+    return get_or_fetch_frame(
+        concept_detail_path(ts_code),
+        lambda: get_concept_detail_no_retry(ts_code),
+        {"dataset": "concept_detail", "ts_code": ts_code, "source": "tushare"},
+        ttl_days=ttl_days,
+        policy=POLICY_TTL_CACHE,
+        cache_empty=True,
+    )
+
+
 def get_dc_concept(trade_date: str, idx_type: str = "概念板块"):
     return safe_call(get_pro().dc_concept, trade_date=trade_date, idx_type=idx_type)
+
+
+def get_dc_concept_cached(trade_date: str, idx_type: str = "概念板块"):
+    from .local_data_store import (
+        POLICY_LOCAL_FIRST,
+        POLICY_REMOTE_FIRST_STRICT,
+        dc_concept_path,
+        get_or_fetch_frame,
+    )
+
+    return get_or_fetch_frame(
+        dc_concept_path(trade_date),
+        lambda: get_dc_concept(trade_date, idx_type=idx_type),
+        {"dataset": "dc_concept", "trade_date": trade_date, "source": "tushare"},
+        ttl_days=None,
+        policy=POLICY_LOCAL_FIRST if _is_finalized_trade_date(trade_date) else POLICY_REMOTE_FIRST_STRICT,
+    )
 
 
 # ═══════════════════════════════════════════════════
@@ -238,6 +319,18 @@ def get_stock_basic():
                      fields="ts_code,symbol,name,area,industry,market,list_date")
 
 
+def get_stock_basic_cached(ttl_days: int = 30):
+    from .local_data_store import POLICY_TTL_CACHE, get_or_fetch_frame, stock_basic_path
+
+    return get_or_fetch_frame(
+        stock_basic_path(),
+        get_stock_basic,
+        {"dataset": "stock_basic", "source": "tushare"},
+        ttl_days=ttl_days,
+        policy=POLICY_TTL_CACHE,
+    )
+
+
 def get_daily_info(trade_date: str):
     """沪深市场每日交易统计"""
     return safe_call(get_pro().daily_info, trade_date=trade_date)
@@ -251,6 +344,28 @@ def get_stock_st(trade_date: str):
 def get_daily_basic(trade_date: str):
     """全市场 daily_basic"""
     return safe_call(get_pro().daily_basic, trade_date=trade_date)
+
+
+def get_daily_basic_cached(trade_date: str):
+    from .local_data_store import POLICY_LOCAL_FIRST, POLICY_REMOTE_FIRST_STRICT, daily_basic_path, get_or_fetch_frame
+
+    return get_or_fetch_frame(
+        daily_basic_path(trade_date),
+        lambda: get_daily_basic(trade_date),
+        {"dataset": "daily_basic", "trade_date": trade_date, "source": "tushare"},
+        ttl_days=None,
+        policy=POLICY_LOCAL_FIRST if _is_finalized_trade_date(trade_date) else POLICY_REMOTE_FIRST_STRICT,
+    )
+
+
+def _is_finalized_trade_date(trade_date: str) -> bool:
+    """Whether a date snapshot should be treated as immutable enough for local-first reads."""
+    today = datetime.now().strftime("%Y%m%d")
+    if trade_date < today:
+        return True
+    if trade_date > today:
+        return False
+    return datetime.now().hour >= 16
 
 
 def get_rt_k(ts_code: str):
