@@ -59,7 +59,7 @@ def query_sectors(query: str = "概念板块 按涨幅排序", limit: int = 10) 
                     "code": item[keys[0]],
                     "pct_change": item[keys[4]],
                 })
-        return results
+        return results[:limit]
 
     except Exception as e:
         print(f"[iwencai] failed: {str(e)[:80]}")

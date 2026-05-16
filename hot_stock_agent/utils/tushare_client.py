@@ -6,6 +6,11 @@ import pandas as pd
 import tushare as ts
 from dotenv import load_dotenv
 
+try:
+    from ..config import settings
+except ImportError:
+    from config import settings
+
 load_dotenv()
 _pro = None
 
@@ -91,16 +96,29 @@ def get_dc_hot_cached(trade_date: str):
 
 _limit_list_cache = None
 _limit_list_cache_date = None
+_limit_list_failure_date = None
+_limit_list_failure_time = 0.0
 
 
 def get_limit_list_d(trade_date: str):
     """涨跌停列表（含模块级缓存，limit_list_d 每分钟限 1 次，避免重复调用）"""
-    global _limit_list_cache, _limit_list_cache_date
+    global _limit_list_cache, _limit_list_cache_date, _limit_list_failure_date, _limit_list_failure_time
     if _limit_list_cache is not None and _limit_list_cache_date == trade_date:
         return _limit_list_cache
+    if _limit_list_failure_date == trade_date:
+        ttl = getattr(settings, "LIMIT_LIST_D_FAILURE_TTL_SECONDS", 70)
+        if time.time() - _limit_list_failure_time < ttl:
+            print(f"[tushare] limit_list_d fast-fail within {ttl}s: {trade_date}")
+            return None
     result = safe_call(get_pro().limit_list_d, trade_date=trade_date, limit_type="U")
-    _limit_list_cache = result
-    _limit_list_cache_date = trade_date
+    if result is not None:
+        _limit_list_cache = result
+        _limit_list_cache_date = trade_date
+        _limit_list_failure_date = None
+        _limit_list_failure_time = 0.0
+    else:
+        _limit_list_failure_date = trade_date
+        _limit_list_failure_time = time.time()
     return result
 
 

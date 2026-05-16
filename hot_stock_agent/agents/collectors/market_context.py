@@ -1,6 +1,7 @@
 """全市场环境上下文采集：涨跌家数、成交额、连板梯度、最强板块"""
 import pandas as pd
 import numpy as np
+from ...config import settings
 from ...utils import tushare_client as tc
 from ...models.state import MarketContext
 
@@ -65,29 +66,31 @@ def collect(candidate_pool: list, trade_date: str, north_flow: dict | None = Non
     except Exception as e:
         print(f"[market_context] 连板梯度 获取失败: {e}")
 
-    try:
-        dc_concept = tc.get_dc_concept(trade_date)
-        if dc_concept is not None and not dc_concept.empty:
-            if "pct_change" in dc_concept.columns:
-                dc_concept["pct_change"] = pd.to_numeric(dc_concept["pct_change"], errors="coerce")
-                top = dc_concept.nlargest(1, "pct_change")
-                if not top.empty:
-                    ctx.top_sector_name = str(top.iloc[0].get("name", ""))
-                    ctx.top_sector_pct = float(top.iloc[0].get("pct_change", 0))
-    except Exception as e:
-        print(f"[market_context] 最强板块 获取失败: {e}")
-
     # ── iwencai 实时板块排名（主数据源）──
     try:
         from ...utils.iwencai_client import get_top_sectors
-        top_sectors = get_top_sectors(3)
+        top_n = getattr(settings, "MARKET_CONTEXT_TOP_SECTOR_LIMIT", 3)
+        top_sectors = get_top_sectors(top_n)[:top_n]
         if top_sectors:
             ctx.top_sector_name = top_sectors[0]["name"]
             ctx.top_sector_pct = top_sectors[0]["pct_change"]
             ts = [(s['name'], s['pct_change']) for s in top_sectors]
-            print(f"[market_context] iwencai Top3: {ts}")
+            print(f"[market_context] iwencai Top{top_n}: {ts}")
     except Exception as e:
         print(f"[market_context] iwencai failed: {e}")
+
+    if not ctx.top_sector_name:
+        try:
+            dc_concept = tc.get_dc_concept_cached(trade_date)
+            if dc_concept is not None and not dc_concept.empty:
+                if "pct_change" in dc_concept.columns:
+                    dc_concept["pct_change"] = pd.to_numeric(dc_concept["pct_change"], errors="coerce")
+                    top = dc_concept.nlargest(1, "pct_change")
+                    if not top.empty:
+                        ctx.top_sector_name = str(top.iloc[0].get("name", ""))
+                        ctx.top_sector_pct = float(top.iloc[0].get("pct_change", 0))
+        except Exception as e:
+            print(f"[market_context] 最强板块 获取失败: {e}")
 
     try:
         sh_idx = tc.get_index_daily("000001.SH", trade_date)
