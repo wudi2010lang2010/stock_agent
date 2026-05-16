@@ -1,0 +1,110 @@
+from pathlib import Path
+
+from hot_stock_agent.models.state import MarketContext
+from hot_stock_agent.context.overnight_context import write_overnight_context_files
+from hot_stock_agent.reports.generator import build_report_output_dir, generate_outputs, resolve_report_input_path
+
+
+def _prediction(raw=None):
+    return {
+        "rank": 1,
+        "ts_code": "000001.SZ",
+        "name": "平安银行",
+        "total_score": 66.6,
+        "dimensions": {
+            "popularity": 70,
+            "capital_flow": 60,
+            "technical": 65,
+            "concept": 50,
+            "institutional": 40,
+        },
+        "risk_level": "低",
+        "risk_flags": [],
+        "reason_short": "多维度综合领先",
+        "raw": raw or {"rsi_6": 88, "macd_dif": 0.12},
+    }
+
+
+def test_generate_outputs_writes_report_input_without_raw_fields(tmp_path):
+    ctx = MarketContext(trade_date="20260514")
+    generate_outputs(
+        predictions=[_prediction()],
+        market_context=ctx,
+        reference_date="20260514",
+        mode="pre_market",
+        cycle="混沌",
+        defense_mode=False,
+        weights_used={"popularity": 0.3},
+        output_dir=tmp_path,
+    )
+
+    report_input = tmp_path / "top20_report_input.json"
+    assert report_input.exists()
+
+    text = report_input.read_text(encoding="utf-8")
+    assert "rsi_6" not in text
+    assert "macd_dif" not in text
+    assert "top20_report_input" not in text
+
+
+def test_generate_outputs_keeps_legacy_claude_file_during_compatibility(tmp_path):
+    ctx = MarketContext(trade_date="20260514")
+    generate_outputs(
+        predictions=[_prediction()],
+        market_context=ctx,
+        reference_date="20260514",
+        mode="pre_market",
+        cycle="混沌",
+        defense_mode=False,
+        weights_used={"popularity": 0.3},
+        output_dir=tmp_path,
+    )
+
+    assert (tmp_path / "top20_report_input.json").exists()
+    assert (tmp_path / "top20_claude.json").exists()
+
+
+def test_resolve_report_input_prefers_v3_file(tmp_path):
+    legacy = tmp_path / "top20_claude.json"
+    v3 = tmp_path / "top20_report_input.json"
+    legacy.write_text("{}", encoding="utf-8")
+    v3.write_text("{}", encoding="utf-8")
+
+    assert resolve_report_input_path(tmp_path) == v3
+
+
+def test_resolve_report_input_falls_back_to_legacy_file(tmp_path):
+    legacy = tmp_path / "top20_claude.json"
+    legacy.write_text("{}", encoding="utf-8")
+
+    assert resolve_report_input_path(tmp_path) == legacy
+
+
+def test_build_report_output_dir_appends_safe_suffix(tmp_path):
+    output_dir = build_report_output_dir("20260515", "v31_candidate_pool", reports_dir=tmp_path)
+
+    assert output_dir == tmp_path / "20260515_v31_candidate_pool"
+
+
+def test_build_report_output_dir_uses_default_without_suffix(tmp_path):
+    output_dir = build_report_output_dir("20260515", None, reports_dir=tmp_path)
+
+    assert output_dir == tmp_path / "20260515"
+
+
+def test_write_overnight_context_files_creates_json_and_md(tmp_path):
+    ctx = {
+        "trade_date": "20260515",
+        "prev_trade_date": "20260514",
+        "market_review": {"summary": "昨日涨停 80 只。", "strong_themes": []},
+        "themes": [],
+        "news_items": [],
+        "data_quality": {"news_available": False},
+        "warnings": ["新闻数据不可用。"],
+    }
+
+    write_overnight_context_files(ctx, tmp_path)
+
+    assert (tmp_path / "overnight_context.json").exists()
+    assert (tmp_path / "overnight_context.md").exists()
+    assert "昨日涨停" in (tmp_path / "overnight_context.md").read_text(encoding="utf-8")
