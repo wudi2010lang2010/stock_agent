@@ -47,7 +47,7 @@ Do not modify scoring weights, candidate pool strategy, or automatic trading beh
 - Create: `hot_stock_agent/trading/ledger.py`
 - Test: `hot_stock_agent/tests/test_v312_trade_ledger.py`
 
-- [ ] **Step 1: Write tests for buy registration**
+- [x] **Step 1: Write tests for buy registration**
 
 Test that `record_buy()` creates an open trade with:
 
@@ -68,7 +68,7 @@ Run:
 
 Expected: fail because module does not exist.
 
-- [ ] **Step 2: Implement JSON ledger functions**
+- [x] **Step 2: Implement JSON ledger functions**
 
 Implement:
 
@@ -89,7 +89,7 @@ Use deterministic `trade_id` format:
 
 where `N` is the sequence number for that timestamp/code.
 
-- [ ] **Step 3: Run ledger tests**
+- [x] **Step 3: Run ledger tests**
 
 Run:
 
@@ -105,7 +105,7 @@ Expected: pass.
 - Modify: `hot_stock_agent/trading/ledger.py`
 - Test: `hot_stock_agent/tests/test_v312_trade_ledger.py`
 
-- [ ] **Step 1: Write tests for sell registration**
+- [x] **Step 1: Write tests for sell registration**
 
 Create a ledger with one open trade. Sell part or all of it. Assert:
 
@@ -114,7 +114,7 @@ Create a ledger with one open trade. Sell part or all of it. Assert:
 - trade closes when remaining quantity is zero.
 - realized PnL and return percent are calculated.
 
-- [ ] **Step 2: Implement sell logic**
+- [x] **Step 2: Implement sell logic**
 
 Implement:
 
@@ -137,7 +137,7 @@ Statistics must include:
 - max loss percent
 - cumulative realized PnL
 
-- [ ] **Step 3: Run ledger tests**
+- [x] **Step 3: Run ledger tests**
 
 Run:
 
@@ -153,7 +153,7 @@ Expected: pass.
 - Create: `hot_stock_agent/trading/discipline.py`
 - Test: `hot_stock_agent/tests/test_v312_trade_discipline.py`
 
-- [ ] **Step 1: Write discipline tests**
+- [x] **Step 1: Write discipline tests**
 
 Test cases:
 
@@ -163,7 +163,7 @@ Test cases:
 - same-day buy returns `can_sell = False`.
 - next trading day returns `can_sell = True`.
 
-- [ ] **Step 2: Implement discipline functions**
+- [x] **Step 2: Implement discipline functions**
 
 Implement:
 
@@ -183,7 +183,7 @@ def evaluate_position(trade: dict, current_price: float, current_date: str) -> d
 
 For the first version, `can_sell_t1()` can use date string comparison and treat any later date as sellable. Later versions can use exchange calendar.
 
-- [ ] **Step 3: Run discipline tests**
+- [x] **Step 3: Run discipline tests**
 
 Run:
 
