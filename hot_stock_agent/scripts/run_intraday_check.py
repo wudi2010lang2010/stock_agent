@@ -149,6 +149,12 @@ def _build_position_context(stock, position_trades, current_date):
         }
 
     current_price = _safe_float(stock.get("close"))
+    lots_text = f"{len(position_trades)}笔" if len(position_trades) > 1 else "1笔"
+    if current_price <= 0:
+        return {
+            "position_state": f"已持仓处理（{lots_text}）",
+            "position_discipline": "实时现价缺失，暂停浮盈亏和 -5% 纪律线计算，降低置信度。",
+        }
     evaluations = [
         evaluate_position(trade, current_price, current_date or "")
         for trade in position_trades
@@ -156,7 +162,6 @@ def _build_position_context(stock, position_trades, current_date):
     worst = min(evaluations, key=lambda item: item["return_pct"])
     t1_text = "T+1 可卖" if worst["can_sell"] else "T+1 不可卖"
     distance = max(worst["return_pct"] - (-5.0), 0.0)
-    lots_text = f"{len(position_trades)}笔" if len(position_trades) > 1 else "1笔"
     discipline = (
         f"{t1_text}；浮动收益 {worst['return_pct']:+.2f}%；"
         f"距离 -5% 纪律线 {distance:.2f} 个百分点；{worst['action']}"

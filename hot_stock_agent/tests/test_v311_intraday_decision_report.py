@@ -186,3 +186,33 @@ def test_load_open_positions_ignores_closed_trades(tmp_path):
 
     assert list(positions) == ["601678.SH"]
     assert positions["601678.SH"][0]["trade_id"] == open_trade["trade_id"]
+
+
+def test_held_position_with_missing_realtime_price_does_not_fake_stop_loss():
+    stock = {
+        "ts_code": "601678.SH",
+        "name": "滨化股份",
+        "close": 0,
+        "pct_chg": 0,
+        "amount": 0,
+        "turnover_rate": 0,
+        "volume_ratio": 0,
+    }
+    position_trades = [
+        {
+            "trade_id": "20260515103000-601678.SH-1",
+            "ts_code": "601678.SH",
+            "name": "滨化股份",
+            "buy_price": 10.0,
+            "buy_time": "2026-05-15 10:30:00",
+            "remaining_quantity": 1000,
+            "status": "open",
+        }
+    ]
+
+    result = assess_stock(stock, position_trades, "20260518")
+
+    assert result["position_state"] == "已持仓处理（1笔）"
+    assert "实时现价缺失" in result["position_discipline"]
+    assert "-100" not in result["position_discipline"]
+    assert "触及 -5%" not in result["position_discipline"]
