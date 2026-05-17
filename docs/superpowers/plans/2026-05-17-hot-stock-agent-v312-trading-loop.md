@@ -280,7 +280,22 @@ For unheld stocks, keep new-open-position wording and T+1 risk warning.
 - Modify: `hot_stock_agent/scripts/run_premarket.py` only if report input needs new labels.
 - Test: add report rendering tests if existing report functions are easy to call.
 
-- [ ] **Step 1: Add Top3 and Top4-10 labels**
+- [ ] **Step 1: Add funnel explanation to premarket output**
+
+Premarket output must explain the candidate funnel:
+
+1. 大盘允许
+2. 短线情绪支持
+3. 主线板块确认
+4. 活跃股过滤
+5. 技术启动确认
+6. 资金确认
+7. 风控过滤
+8. Top3/Top10 输出
+
+The report should not claim unavailable data. If a funnel layer lacks reliable data, print `待完善` or `数据缺失，降低置信度`.
+
+- [ ] **Step 2: Add Top3 and Top4-10 labels**
 
 Report language:
 
@@ -288,16 +303,17 @@ Report language:
 - Top4-10: 备选观察
 - Do not present Top10 as a buy list.
 
-- [ ] **Step 2: Add report sections**
+- [ ] **Step 3: Add report sections**
 
 Premarket Markdown order:
 
 1. 大盘
 2. 短线情绪周期
 3. 板块
-4. Top3 核心候选
-5. Top4-10 备选观察
-6. 操作/风控
+4. 候选池漏斗
+5. Top3 核心候选
+6. Top4-10 备选观察
+7. 操作/风控
 
 The first implementation can use existing market context fields and mark missing short-cycle indicators as `待完善`, but must not fabricate data.
 
