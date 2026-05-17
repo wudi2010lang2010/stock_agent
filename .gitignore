@@ -20,3 +20,10 @@ hot_stock_agent/state/reviews/
 
 # Local crash/debug artifacts
 *.stackdump
+
+# Local agent tooling and root-level historical notes
+.agents/
+/讨论/
+/*.md
+!/AGENTS.md
+!/README.md
