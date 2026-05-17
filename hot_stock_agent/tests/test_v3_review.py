@@ -1,4 +1,5 @@
 from hot_stock_agent.main import (
+    build_standard_timepoint_review_lines,
     build_real_trade_statistics_lines,
     build_trade_discipline_review_lines,
     calculate_review_metrics,
@@ -103,3 +104,18 @@ def test_build_trade_discipline_review_lines_marks_stop_loss_cases():
     assert "违反 -5% 纪律" in text
     assert "滨化股份" in text
     assert "有研新材" in text
+
+
+def test_build_standard_timepoint_review_lines_lists_existing_snapshots(tmp_path):
+    (tmp_path / "intraday_0930.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "intraday_1030.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "intraday_1115.json").write_text("{}", encoding="utf-8")
+
+    lines = build_standard_timepoint_review_lines(tmp_path)
+    text = "\n".join(lines)
+
+    assert "## 标准时间点链路" in text
+    assert "09:30：开盘检查" in text
+    assert "10:30：上午确认" in text
+    assert "11:15：自定义盘中检查" in text
+    assert "13:30" not in text

@@ -659,7 +659,7 @@ pytest hot_stock_agent/tests/test_v313_funnel_checks.py hot_stock_agent/tests/te
 - 测试： extend `hot_stock_agent/tests/test_v3_review.py` only if review helper behavior changes.
 - Docs: update `docs/superpowers/specs/2026-05-17-hot-stock-agent-v313-intraday-usability-design.md` only if implementation scope changes.
 
-- [ ] **步骤 1：如果存在盘中快照，在复盘中加入链路总结**
+- [x] **步骤 1：如果存在盘中快照，在复盘中加入链路总结**
 
 In `_generate_daily_report()`, read `intraday_*.json` as it already does. Add a short section:
 
@@ -674,7 +674,7 @@ In `_generate_daily_report()`, read `intraday_*.json` as it already does. Add a 
 
 只列出实际存在的文件。
 
-- [ ] **步骤 2：运行聚焦测试**
+- [x] **步骤 2：运行聚焦测试**
 
 运行：
 
@@ -685,7 +685,7 @@ pytest hot_stock_agent/tests/test_v3_review.py hot_stock_agent/tests/test_v313_i
 
 预期： pass.
 
-- [ ] **步骤 3：运行全量测试**
+- [x] **步骤 3：运行全量测试**
 
 运行：
 
@@ -696,7 +696,7 @@ pytest hot_stock_agent/tests -q
 
 预期： pass.
 
-- [ ] **步骤 4：运行真实流程冒烟验证**
+- [x] **步骤 4：运行真实流程冒烟验证**
 
 运行：
 

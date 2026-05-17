@@ -261,6 +261,27 @@ def build_trade_discipline_review_lines(ledger: dict) -> list:
     return lines
 
 
+def build_standard_timepoint_review_lines(report_dir: Path) -> list:
+    """渲染已生成盘中快照的标准时间点链路。"""
+    import glob
+    import re
+    from hot_stock_agent.reports.intraday_timepoints import get_timepoint_label
+
+    snapshots = sorted(glob.glob(str(report_dir / "intraday_*.json")))
+    lines = ["## 标准时间点链路", ""]
+    if not snapshots:
+        lines.append("- 暂无盘中快照。")
+        return lines
+
+    for snapshot in snapshots:
+        time_m = re.search(r"intraday_(\d{4})", snapshot)
+        if not time_m:
+            continue
+        time_text = time_m.group(1)
+        lines.append(f"- {time_text[:2]}:{time_text[2:]}：{get_timepoint_label(time_text)}")
+    return lines
+
+
 def _has_stop_loss_reason(reason_text: str) -> bool:
     return any(keyword in reason_text for keyword in ("止损", "纪律", "风控"))
 
@@ -391,6 +412,8 @@ def _generate_daily_report(report_dir, trade_date, predictions, confirmed, falsi
     snapshots = sorted(glob.glob(str(report_dir / "intraday_*.json")))
     if snapshots:
         lines.extend(["## 2. 盘中快照", ""])
+        lines.extend(build_standard_timepoint_review_lines(report_dir))
+        lines.append("")
         for s in snapshots:
             import re
             time_m = re.search(r'intraday_(\d{4})', s)
