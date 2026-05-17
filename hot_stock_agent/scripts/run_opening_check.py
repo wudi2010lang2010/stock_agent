@@ -19,12 +19,13 @@ def main():
     from hot_stock_agent.validators.opening_check import run_opening_check
 
     report_dir = settings.REPORTS_DIR / args.date
-    claude_json = report_dir / "top20_claude.json"
-    if not claude_json.exists():
-        print(f"[run_opening_check] 未找到盘前预测: {claude_json}")
+    from hot_stock_agent.reports.generator import resolve_report_input_path
+    report_input = resolve_report_input_path(report_dir)
+    if not report_input.exists():
+        print(f"[run_opening_check] 未找到盘前预测: {report_input}")
         return
 
-    with open(claude_json, "r", encoding="utf-8") as f:
+    with open(report_input, "r", encoding="utf-8") as f:
         data = json.load(f)
 
     top20_codes = [p["ts_code"] for p in data.get("predictions", [])[:20]]

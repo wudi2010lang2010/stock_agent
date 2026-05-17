@@ -18,6 +18,8 @@ def main():
     parser.add_argument("--time", type=str, default=None, help="盘中时间点 HHMM (仅 intraday 模式)")
     parser.add_argument("--interactive", action="store_true", help="交互模式 (高风险标的暂停确认)")
     parser.add_argument("--force", action="store_true", help="强制覆盖已有报告 (pre_market)")
+    parser.add_argument("--output-suffix", type=str, default=None, help="comparison output directory suffix (pre_market)")
+    parser.add_argument("--news-cutoff", type=str, default=None, help="news cutoff time for pre_market")
     args = parser.parse_args()
 
     if args.mode == "pre_market":
@@ -30,6 +32,12 @@ def main():
             _sys.argv.append("--interactive")
         if args.force:
             _sys.argv.append("--force")
+        if args.output_suffix:
+            _sys.argv.append("--output-suffix")
+            _sys.argv.append(args.output_suffix)
+        if args.news_cutoff:
+            _sys.argv.append("--news-cutoff")
+            _sys.argv.append(args.news_cutoff)
         from hot_stock_agent.scripts.run_premarket import main as premarket_main
         premarket_main()
 
@@ -61,20 +69,54 @@ def main():
     print(f"[main] {args.mode} 模式完成")
 
 
+def calculate_review_metrics(predictions: list, pct_map: dict, hot_overlap: int = 0) -> dict:
+    """Calculate deterministic V3 review metrics from predictions and pct changes."""
+    top10 = predictions[:10]
+    top5 = predictions[:5]
+
+    def _positive_rate(items):
+        if not items:
+            return 0.0
+        positives = 0
+        counted = 0
+        for p in items:
+            pct = pct_map.get(p["ts_code"])
+            if pct is None:
+                continue
+            counted += 1
+            if pct > 0:
+                positives += 1
+        return round(positives / counted, 3) if counted else 0.0
+
+    values = [float(pct_map[p["ts_code"]]) for p in top10 if p["ts_code"] in pct_map]
+    avg_pct = round(sum(values) / len(values), 3) if values else 0.0
+    drop_over_3 = sum(1 for v in values if v < -3)
+
+    return {
+        "top5_positive_rate": _positive_rate(top5),
+        "top10_positive_rate": _positive_rate(top10),
+        "top10_average_pct": avg_pct,
+        "hot_overlap": hot_overlap,
+        "hot_overlap_rate": round(hot_overlap / max(len(top10), 1), 3),
+        "drop_over_3_count": drop_over_3,
+    }
+
+
 def _run_review(trade_date: str):
     """盘后复盘：对比预测 vs 实际收盘"""
     import json
     from hot_stock_agent.config import settings
     from hot_stock_agent.utils import tushare_client as tc
     from hot_stock_agent.utils.state_manager import save_review, add_blacklist, update_cycle
+    from hot_stock_agent.reports.generator import resolve_report_input_path
 
     report_dir = settings.REPORTS_DIR / trade_date
-    claude_path = report_dir / "top20_claude.json"
-    if not claude_path.exists():
-        print(f"[review] 未找到预测文件: {claude_path}")
+    report_input = resolve_report_input_path(report_dir)
+    if not report_input.exists():
+        print(f"[review] 未找到预测文件: {report_input}")
         return
 
-    with open(claude_path, "r", encoding="utf-8") as f:
+    with open(report_input, "r", encoding="utf-8") as f:
         data = json.load(f)
 
     predictions = data.get("predictions", [])[:10]
@@ -108,7 +150,8 @@ def _run_review(trade_date: str):
             add_blacklist(code, p.get("name", ""), "收盘下跌")
 
     win_rate = len(confirmed) / max(len(predictions), 1)
-    save_review(trade_date, confirmed, falsified, uncertain, win_rate)
+    metrics = calculate_review_metrics(predictions, daily_map, hot_overlap=0)
+    save_review(trade_date, confirmed, falsified, uncertain, win_rate, metrics)
 
     limit_all = tc.get_limit_list_d_all(trade_date)
     limit_up_count, blow_rate, max_ladder = 0, 0.0, 0

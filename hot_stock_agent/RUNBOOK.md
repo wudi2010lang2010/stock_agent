@@ -9,13 +9,15 @@
 | akshare | 低频backup (龙虎榜/北向/资金流) | 无 |
 | mootdx | 盘中实时 (备选) | 无 |
 
-## 自动运行（推荐）
+## 自动运行（V2 历史方式，V3 试运行期间不要启用）
 
 以管理员身份运行 PowerShell，执行：
 
 ```powershell
 D:\claude_project\hot_stock_agent\scripts\setup_scheduled_tasks.ps1
 ```
+
+V3 5 日试运行期间不要执行此脚本。试运行完成并确认恢复任务计划后，再使用本节。
 
 会自动创建以下任务计划：
 
@@ -63,12 +65,58 @@ python hot_stock_agent/scripts/run_backtest.py --dates 20260505,20260506,2026050
 ```
 output/reports/{date}/
 ├── top20_full.json      # 全量数据（含原始指标）
-├── top20_claude.json    # Claude Code 推理用（仅维度分+标签）
+├── top20_report_input.json # Codex 报告输入（仅维度分+标签）
+├── top20_claude.json    # V3 兼容期旧文件名
 ├── prediction.md        # 盘前报告
 ├── opening_check.json   # 9:35 开盘校验结果
 ├── review.md            # 盘后复盘报告
 └── intraday_HHMM.json   # 盘中快照
 ```
+
+## V3 手动试运行流程
+
+V3 第一阶段不恢复 Windows 任务计划。每天手动运行，确认输出后再进入下一天。
+
+### 盘前
+
+```powershell
+cd D:\claude_project
+python hot_stock_agent/main.py --mode pre_market --force
+```
+
+检查：
+
+- `hot_stock_agent/output/reports/YYYYMMDD/top20_full.json`
+- `hot_stock_agent/output/reports/YYYYMMDD/top20_report_input.json`
+- `hot_stock_agent/output/reports/YYYYMMDD/prediction.md`
+
+### 盘中快照
+
+```powershell
+cd D:\claude_project
+python hot_stock_agent/main.py --mode intraday --time 1000
+python hot_stock_agent/main.py --mode intraday --time 1330
+python hot_stock_agent/main.py --mode intraday --time 1430
+```
+
+### 盘后复盘
+
+```powershell
+cd D:\claude_project
+python hot_stock_agent/main.py --mode review
+```
+
+检查：
+
+- `review.md`
+- `daily_report.md`
+- `state/reviews/YYYYMMDD.json`
+
+### 5 日试运行完成前禁止事项
+
+- 不恢复 Windows 任务计划。
+- 不启用 LLM 重排。
+- 不根据单日胜负修改权重。
 
 ## 验证指标
 

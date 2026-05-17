@@ -357,3 +357,79 @@ $ python -u -c "(pipeline with baostock+akshare)" --date 20260508
 ---
 
 *报告生成时间: 2026-05-11（审核修订版） | 项目路径: D:/claude_project/hot_stock_agent/*
+
+---
+
+## V3 收敛重构记录
+
+V3 设计文档: `docs/superpowers/specs/2026-05-14-hot-stock-agent-v3-design.md`
+
+V3 原则:
+
+- Python 负责确定性。
+- Codex 负责表达和质疑。
+- Codex 不改排名。
+- `top20_claude.json` 进入兼容期，新主文件为 `top20_report_input.json`。
+- 5 日试运行期间不恢复 Windows 任务。
+
+V3 实施计划: `docs/superpowers/plans/2026-05-14-hot-stock-agent-v3.md`
+
+---
+
+## V3 阻塞问题修复补充
+
+2026-05-14 已定位并解决盘前端到端运行超时问题。
+
+根因有两个：
+
+- `baostock_client.py` 的 `_run_with_timeout()` 在超时后仍可能等待工作线程结束，超时保护没有真正释放卡住的调用。
+- `concept.collect()` 对候选池逐股调用 Tushare `concept_detail`，在接口限频或连续空返回时会把主流程拖到几十分钟级别。
+
+修复内容：
+
+- `_run_with_timeout()` 超时后取消 future，并使用 `shutdown(wait=False, cancel_futures=True)` 立即释放。
+- 题材逐股采集增加 `CONCEPT_DETAIL_MAX_CALLS = 50` 和 `CONCEPT_DETAIL_MAX_MISSES = 5`，连续 5 次无结果后停止弱数据源调用，继续后续流程。
+- 新增 `test_v3_timeout.py` 和 `test_v3_concept_blocker.py`，防止超时保护和题材采集阻塞回退。
+
+验证结果：
+
+- `python -m pytest hot_stock_agent -v`：24 个测试全部通过。
+- `python -u hot_stock_agent/main.py --mode pre_market --force`：真实端到端运行成功，生成 `top20_report_input.json`、`top20_claude.json`、`top20_full.json`、`prediction.md`。
+
+---
+
+## V3 2026-05-15 试运行补充
+
+2026-05-15 继续试运行时，外部网络大面积失败。首次端到端运行超时，定位后发现新阻塞点为东财研报逐股请求。
+
+根因：
+
+- `institutional.collect()` 会对前 50 只股票逐只请求东财研报。
+- 网络不可用时，每只请求最多等待约 15 秒。
+- 50 只股票最坏接近 12 分钟，叠加其他源失败重试后会导致端到端运行超时。
+
+修复内容：
+
+- 新增 `INSTITUTIONAL_REPORT_MAX_MISSES = 5`。
+- 东财研报连续 5 只股票无结果后熔断，保留 broker_recommend 缓存数据，继续后续流程。
+- 新增 `test_v3_institutional_blocker.py`。
+
+验证结果：
+
+- `python -m pytest hot_stock_agent -v`：25 个测试全部通过。
+- `python -u hot_stock_agent/main.py --mode pre_market --date 20260515 --force`：真实端到端运行成功。
+- 已生成 `hot_stock_agent/output/reports/20260515/top20_report_input.json`。
+- `top20_report_input.json` 未发现 `raw` 字段。
+
+质量说明：
+
+2026-05-15 输出是在外部网络异常条件下生成的低覆盖率试运行结果。Top20 中热度维度 0 只有真实数据，资金维度 15 只有真实数据，技术维度 0 只有真实数据，题材维度 18 只有真实数据，机构维度 3 只有真实数据。该结果只能验证降级能力和报告结构，不能作为上线质量判断。
+
+网络恢复后已按用户要求重新执行：
+
+- `python -u hot_stock_agent/main.py --mode pre_market --date 20260515 --force`
+- 运行成功完成，输出时间更新为 2026-05-15 09:36:40。
+- `top20_report_input.json` 未发现 `raw` 字段。
+- Top20 覆盖率更新为：热度 4/20，资金 17/20，技术 20/20，题材 15/20，机构 19/20。
+
+该重跑结果明显优于断网时的低覆盖率结果，可作为 2026-05-15 的 V3 试运行输出继续审阅。

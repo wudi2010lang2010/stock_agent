@@ -118,7 +118,11 @@ def main():
         print(f"  涨幅正向: {positive_count}/{len(predictions)} ({pos_rate:.0%})")
 
         # 保存复盘
-        save_review(date, confirmed, falsified, [], pos_rate)
+        save_review(date, confirmed, falsified, [], pos_rate, {
+            "hot_overlap": hot_overlap,
+            "hot_overlap_rate": round(hot_rate, 3),
+            "top10_positive_rate": round(pos_rate, 3),
+        })
 
     # 汇总
     print(f"\n{'='*50}")

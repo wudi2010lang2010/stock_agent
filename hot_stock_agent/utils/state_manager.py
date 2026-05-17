@@ -28,13 +28,14 @@ def get_recent_predictions(days: int = 5) -> list:
 
 # ── Reviews ─────────────────────────────────────────
 
-def save_review(date: str, confirmed: list, falsified: list, uncertain: list, win_rate: float):
+def save_review(date: str, confirmed: list, falsified: list, uncertain: list, win_rate: float, metrics: dict = None):
     review = {
         "date": date,
         "confirmed": confirmed,
         "falsified": falsified,
         "uncertain": uncertain,
         "win_rate": round(win_rate, 3),
+        "metrics": metrics or {},
     }
     save_json(settings.REVIEWS_DIR / f"{date}.json", review)
 

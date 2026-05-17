@@ -11,9 +11,20 @@ BAOSTOCK_LOGIN_TIMEOUT = 5.0   # 登录超时
 
 def _run_with_timeout(fn, timeout: float, *args, **kwargs):
     """在线程中执行 fn(*args, **kwargs)，超时抛出 FuturesTimeoutError"""
-    with ThreadPoolExecutor(max_workers=1) as ex:
-        future = ex.submit(fn, *args, **kwargs)
-        return future.result(timeout=timeout)
+    ex = ThreadPoolExecutor(max_workers=1)
+    future = ex.submit(fn, *args, **kwargs)
+    try:
+        result = future.result(timeout=timeout)
+    except FuturesTimeoutError:
+        future.cancel()
+        ex.shutdown(wait=False, cancel_futures=True)
+        raise
+    except Exception:
+        ex.shutdown(wait=False, cancel_futures=True)
+        raise
+    else:
+        ex.shutdown(wait=True, cancel_futures=True)
+        return result
 
 
 def get_kline_batch(codes: list, trade_date: str, lookback_days: int = 60) -> pd.DataFrame:
