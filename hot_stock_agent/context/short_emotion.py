@@ -1,0 +1,41 @@
+"""Structured short-term sentiment snapshot helpers."""
+from __future__ import annotations
+
+from typing import Any
+
+
+FIELDS = [
+    "limit_up_count",
+    "limit_down_count",
+    "max_ladder",
+    "advance_rate",
+    "blow_up_rate",
+    "high_position_feedback",
+    "money_loss_effect",
+    "theme_persistence",
+]
+
+
+def build_short_emotion_snapshot(cycle_state: dict[str, Any], market_context: Any) -> dict[str, Any]:
+    missing = [field for field in FIELDS if _get_value(market_context, field) in (None, "")]
+    confidence = "高" if not missing else "中" if len(missing) <= 3 else "低"
+    return {
+        "cycle": cycle_state.get("cycle", "混沌"),
+        "defense_mode": bool(cycle_state.get("defense_mode", False)),
+        "limit_up_count": _get_value(market_context, "limit_up_count", 0),
+        "limit_down_count": _get_value(market_context, "limit_down_count", 0),
+        "max_ladder": _get_value(market_context, "max_ladder", 0),
+        "advance_rate": _get_value(market_context, "advance_rate", 0.0),
+        "blow_up_rate": _get_value(market_context, "blow_up_rate", 0.0),
+        "high_position_feedback": _get_value(market_context, "high_position_feedback", "待完善"),
+        "money_loss_effect": _get_value(market_context, "money_loss_effect", "待完善"),
+        "theme_persistence": _get_value(market_context, "theme_persistence", "待完善"),
+        "confidence": confidence,
+        "missing_fields": missing,
+    }
+
+
+def _get_value(source: Any, field: str, default: Any = None) -> Any:
+    if isinstance(source, dict):
+        return source.get(field, default)
+    return getattr(source, field, default)

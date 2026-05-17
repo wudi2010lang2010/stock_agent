@@ -9,6 +9,7 @@ from rich.table import Table
 from ..utils.formatters import NpEncoder
 
 from ..config import settings
+from ..context.short_emotion import build_short_emotion_snapshot
 from ..models.state import MarketContext
 
 console = Console()
@@ -150,6 +151,11 @@ def _write_markdown_report(predictions, market_context, reference_date, mode, cy
         if p.get("capital_tide"):
             tide = p.get("capital_tide")
             break
+    emotion = build_short_emotion_snapshot(
+        {"cycle": cycle, "defense_mode": defense_mode},
+        market_context,
+    )
+    emotion_missing = "无" if not emotion["missing_fields"] else ", ".join(emotion["missing_fields"])
 
     lines = [
         "# A股热门股票盘前交易辅助报告",
@@ -169,6 +175,14 @@ def _write_markdown_report(predictions, market_context, reference_date, mode, cy
         "",
         f"- 当前周期：{cycle or '待完善'}",
         f"- 防守模式：{'是' if defense_mode else '否'}",
+        f"- 置信度：{emotion['confidence']}",
+        f"- 涨停/跌停：{_value_or_pending(emotion['limit_up_count'])} / {_value_or_pending(emotion['limit_down_count'])}",
+        f"- 炸板率：{_value_or_pending(emotion['blow_up_rate'])}",
+        f"- 高位反馈：{emotion['high_position_feedback']}",
+        f"- 亏钱效应：{emotion['money_loss_effect']}",
+        f"- 题材持续性：{emotion['theme_persistence']}",
+        f"- 缺失字段：{emotion_missing}",
+        "- 数据说明：缺失字段只降低置信度，不用本地历史文件伪装实时情绪。",
         f"- 连板高度：{_value_or_pending(getattr(market_context, 'max_ladder', None))}",
         f"- 情绪说明：{_cycle_text(cycle, defense_mode)}",
         "",

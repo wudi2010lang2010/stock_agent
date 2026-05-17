@@ -8,6 +8,7 @@ import argparse
 import json
 from datetime import datetime
 from hot_stock_agent.config import settings
+from hot_stock_agent.context.short_emotion import build_short_emotion_snapshot
 from hot_stock_agent.reports.intraday_timepoints import get_timepoint_label
 from hot_stock_agent.trading.discipline import evaluate_position
 from hot_stock_agent.trading.ledger import load_ledger
@@ -215,6 +216,8 @@ def build_intraday_markdown(date, time, indices, stocks, open_positions=None):
     watch = [s for s in assessed if s["bucket"] == "watch"]
     missing_count = sum(1 for s in assessed if s.get("missing_fields"))
     held_count = sum(1 for s in assessed if str(s.get("position_state", "")).startswith("已持仓"))
+    emotion = build_short_emotion_snapshot({"cycle": "混沌", "defense_mode": False}, {})
+    emotion_missing = "无" if not emotion["missing_fields"] else ", ".join(emotion["missing_fields"])
 
     sh = indices.get("000001.SH", {})
     cy = indices.get("399006.SZ", {})
@@ -229,6 +232,13 @@ def build_intraday_markdown(date, time, indices, stocks, open_positions=None):
         f"- 创业板指：{_safe_float(cy.get('close')):.2f}（{_safe_float(cy.get('pct_chg')):+.2f}%）",
         f"- 环境判断：{market['label']}。{market['summary']}",
         f"- 总体建议：{market['suggestion']}",
+        "",
+        "## 短线情绪周期",
+        "",
+        f"- 周期：{emotion['cycle']}",
+        f"- 置信度：{emotion['confidence']}",
+        f"- 缺失字段：{emotion_missing}",
+        "- 说明：盘中实时情绪字段不足时只降低置信度，不用历史文件伪装实时情绪。",
         "",
         "## 强势观察",
         "",

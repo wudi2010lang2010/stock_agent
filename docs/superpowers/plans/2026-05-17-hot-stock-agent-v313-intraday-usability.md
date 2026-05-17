@@ -286,7 +286,7 @@ pytest hot_stock_agent/tests/test_v313_intraday_timepoints.py hot_stock_agent/te
 - 修改： `hot_stock_agent/scripts/run_intraday_check.py`
 - 测试： `hot_stock_agent/tests/test_v313_short_emotion.py`
 
-- [ ] **步骤 1：编写红灯测试**
+- [x] **步骤 1：编写红灯测试**
 
 新建 `hot_stock_agent/tests/test_v313_short_emotion.py`:
 
@@ -323,7 +323,7 @@ def test_build_short_emotion_snapshot_uses_available_fields():
     assert snapshot["missing_fields"] == []
 ```
 
-- [ ] **步骤 2：运行测试确认失败**
+- [x] **步骤 2：运行测试确认失败**
 
 运行：
 
@@ -334,7 +334,7 @@ pytest hot_stock_agent/tests/test_v313_short_emotion.py -q
 
 预期： fail because module does not exist.
 
-- [ ] **步骤 3：实现短线情绪工具**
+- [x] **步骤 3：实现短线情绪工具**
 
 新建 `hot_stock_agent/context/short_emotion.py`:
 
@@ -370,7 +370,7 @@ def build_short_emotion_snapshot(cycle_state: dict, market_context: dict) -> dic
     }
 ```
 
-- [ ] **步骤 4：在报告中渲染短线情绪**
+- [x] **步骤 4：在报告中渲染短线情绪**
 
 第一版先使用现有 cycle 和 market_context 字段。在 `generator.py` 和 `run_intraday_check.py` 中增加章节或要点：
 
@@ -383,7 +383,7 @@ def build_short_emotion_snapshot(cycle_state: dict, market_context: dict) -> dic
 - 说明：数据缺失，降低置信度，不补造实时情绪。
 ```
 
-- [ ] **步骤 5：运行测试**
+- [x] **步骤 5：运行测试**
 
 运行：
 
