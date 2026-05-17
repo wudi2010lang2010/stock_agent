@@ -51,7 +51,7 @@ V3.13 分五个小阶段交付：
 - 修改： `hot_stock_agent/trading/discipline.py`
 - 测试： `hot_stock_agent/tests/test_v313_trade_calendar.py`
 
-- [ ] **步骤 1：编写交易日历红灯测试**
+- [x] **步骤 1：编写交易日历红灯测试**
 
 新建 `hot_stock_agent/tests/test_v313_trade_calendar.py`:
 
@@ -81,7 +81,7 @@ def test_can_sell_t1_uses_next_trade_day_not_calendar_day():
     assert can_sell_t1("20260515", "20260518", SAMPLE_CALENDAR) is True
 ```
 
-- [ ] **步骤 2：运行测试确认失败**
+- [x] **步骤 2：运行测试确认失败**
 
 运行：
 
@@ -92,7 +92,7 @@ pytest hot_stock_agent/tests/test_v313_trade_calendar.py -q
 
 预期： fail because `hot_stock_agent.trading.calendar` does not exist.
 
-- [ ] **步骤 3：实现交易日历工具**
+- [x] **步骤 3：实现交易日历工具**
 
 新建 `hot_stock_agent/trading/calendar.py`:
 
@@ -142,7 +142,7 @@ def can_sell_t1(buy_date: str, current_date: str, calendar: dict[str, bool] | No
     return current_day >= next_trade_date(buy_day, calendar)
 ```
 
-- [ ] **步骤 4：替换交易纪律里的 T+1 实现**
+- [x] **步骤 4：替换交易纪律里的 T+1 实现**
 
 修改 `hot_stock_agent/trading/discipline.py`:
 
@@ -157,7 +157,7 @@ def can_sell_t1(buy_date: str, current_date: str) -> bool:
 
 保持 `evaluate_position()` API 不变。
 
-- [ ] **步骤 5：运行测试**
+- [x] **步骤 5：运行测试**
 
 运行：
 

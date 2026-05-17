@@ -1,8 +1,10 @@
 """T+1 与交易纪律评估。"""
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
+
+from hot_stock_agent.trading.calendar import can_sell_t1 as calendar_can_sell_t1
+from hot_stock_agent.trading.calendar import normalize_date
 
 
 def calc_return_pct(cost: float, current: float) -> float:
@@ -41,8 +43,8 @@ def evaluate_loss_guard(cost: float, current: float) -> dict[str, Any]:
 
 
 def can_sell_t1(buy_date: str, current_date: str) -> bool:
-    """A 股 T+1 简化判断：买入日之后才可卖。"""
-    return _normalize_date(current_date) > _normalize_date(buy_date)
+    """A 股 T+1：下一个交易日及之后才可卖。"""
+    return calendar_can_sell_t1(buy_date, current_date)
 
 
 def evaluate_position(
@@ -81,12 +83,4 @@ def evaluate_position(
 
 
 def _extract_date(value: str) -> str:
-    if len(value) >= 10 and value[4] == "-":
-        return datetime.strptime(value[:10], "%Y-%m-%d").strftime("%Y%m%d")
-    return value[:8]
-
-
-def _normalize_date(value: str) -> str:
-    if len(value) >= 10 and value[4] == "-":
-        return datetime.strptime(value[:10], "%Y-%m-%d").strftime("%Y%m%d")
-    return value
+    return normalize_date(value)
