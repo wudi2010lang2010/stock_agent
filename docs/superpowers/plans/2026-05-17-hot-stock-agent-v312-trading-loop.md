@@ -280,7 +280,7 @@ For unheld stocks, keep new-open-position wording and T+1 risk warning.
 - Modify: `hot_stock_agent/scripts/run_premarket.py` only if report input needs new labels.
 - Test: add report rendering tests if existing report functions are easy to call.
 
-- [ ] **Step 1: Add funnel explanation to premarket output**
+- [x] **Step 1: Add funnel explanation to premarket output**
 
 Premarket output must explain the candidate funnel:
 
@@ -295,7 +295,7 @@ Premarket output must explain the candidate funnel:
 
 The report should not claim unavailable data. If a funnel layer lacks reliable data, print `待完善` or `数据缺失，降低置信度`.
 
-- [ ] **Step 2: Add Top3 and Top4-10 labels**
+- [x] **Step 2: Add Top3 and Top4-10 labels**
 
 Report language:
 
@@ -303,7 +303,7 @@ Report language:
 - Top4-10: 备选观察
 - Do not present Top10 as a buy list.
 
-- [ ] **Step 3: Add report sections**
+- [x] **Step 3: Add report sections**
 
 Premarket Markdown order:
 

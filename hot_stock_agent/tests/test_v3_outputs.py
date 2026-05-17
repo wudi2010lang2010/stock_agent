@@ -5,12 +5,12 @@ from hot_stock_agent.context.overnight_context import write_overnight_context_fi
 from hot_stock_agent.reports.generator import build_report_output_dir, generate_outputs, resolve_report_input_path
 
 
-def _prediction(raw=None):
+def _prediction(raw=None, rank=1):
     return {
-        "rank": 1,
-        "ts_code": "000001.SZ",
-        "name": "平安银行",
-        "total_score": 66.6,
+        "rank": rank,
+        "ts_code": f"00000{rank}.SZ",
+        "name": f"测试股票{rank}",
+        "total_score": 70 - rank,
         "dimensions": {
             "popularity": 70,
             "capital_flow": 60,
@@ -62,6 +62,60 @@ def test_generate_outputs_keeps_legacy_claude_file_during_compatibility(tmp_path
 
     assert (tmp_path / "top20_report_input.json").exists()
     assert (tmp_path / "top20_claude.json").exists()
+
+
+def test_generate_outputs_writes_v312_premarket_trading_loop_sections(tmp_path):
+    ctx = MarketContext(
+        trade_date="20260514",
+        up_count=3200,
+        down_count=1800,
+        up_down_ratio=1.78,
+        sentiment="偏强",
+        max_ladder=4,
+        top_sector_name="人工智能",
+        top_sector_pct=2.35,
+        north_flow_total=12.5,
+        north_flow_detail="北向资金净流入",
+    )
+    generate_outputs(
+        predictions=[_prediction(rank=i) for i in range(1, 11)],
+        market_context=ctx,
+        reference_date="20260514",
+        mode="pre_market",
+        cycle="启动",
+        defense_mode=False,
+        weights_used={"popularity": 0.3},
+        output_dir=tmp_path,
+    )
+
+    markdown = (tmp_path / "prediction.md").read_text(encoding="utf-8")
+    expected_sections = [
+        "## 大盘",
+        "## 短线情绪周期",
+        "## 板块",
+        "## 候选池漏斗",
+        "## Top3 核心候选",
+        "## Top4-10 备选观察",
+        "## 操作/风控",
+    ]
+    cursor = -1
+    for section in expected_sections:
+        next_pos = markdown.find(section)
+        assert next_pos > cursor
+        cursor = next_pos
+
+    assert "大盘允许" in markdown
+    assert "短线情绪支持" in markdown
+    assert "主线板块确认" in markdown
+    assert "活跃股过滤" in markdown
+    assert "技术启动确认" in markdown
+    assert "资金确认" in markdown
+    assert "风控过滤" in markdown
+    assert "Top3/Top10 输出" in markdown
+    assert "核心候选，不等于无条件买入" in markdown
+    assert "备选观察，不作为买入清单" in markdown
+    assert "测试股票3" in markdown
+    assert "测试股票4" in markdown
 
 
 def test_resolve_report_input_prefers_v3_file(tmp_path):

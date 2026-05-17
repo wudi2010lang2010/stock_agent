@@ -142,43 +142,85 @@ def print_risk_panels(predictions: list):
 
 
 def _write_markdown_report(predictions, market_context, reference_date, mode, cycle, defense_mode, path):
-    lines = [
-        f"# A股热门股票 Top 10 预测",
-        f"**预测时间**: {datetime.now().strftime('%Y-%m-%d %H:%M')} | **数据基准**: {reference_date} | **模式**: {mode}",
-        "",
-        f"**周期**: {cycle} | **防守模式**: {'是' if defense_mode else '否'}",
-        f"**市场情绪**: {getattr(market_context, 'sentiment', 'N/A')} | **涨跌比**: {getattr(market_context, 'up_down_ratio', 'N/A')}",
-        "",
-        "| # | 代码 | 名称 | 总分 | 热度 | 资金 | 技术 | 题材 | 机构 | 核心理由 | 风险 |",
-        "|---|------|------|------|------|------|------|------|------|---------|------|",
-    ]
     output_n = settings.DEFENSE_TOP_N if defense_mode else settings.FINAL_TOP_N
-    for p in predictions[:output_n]:
-        dims = p.get("dimensions", {})
-        lines.append(
-            f"| {p['rank']} | {p['ts_code']} | {p.get('name', '')} | {p.get('total_score', 0):.1f} | "
-            f"{dims.get('popularity', 0):.0f} | {dims.get('capital_flow', 0):.0f} | "
-            f"{dims.get('technical', 0):.0f} | {dims.get('concept', 0):.0f} | "
-            f"{dims.get('institutional', 0):.0f} | {p.get('reason_short', '')} | "
-            f"{p.get('risk_level', '')} |"
-        )
+    top_candidates = predictions[:min(3, output_n)]
+    backup_candidates = predictions[3:output_n]
     tide = {}
     for p in predictions:
         if p.get("capital_tide"):
             tide = p.get("capital_tide")
             break
+
+    lines = [
+        "# A股热门股票盘前交易辅助报告",
+        f"**预测时间**: {datetime.now().strftime('%Y-%m-%d %H:%M')} | **数据基准**: {reference_date} | **模式**: {mode}",
+        "",
+        "> 本报告只做分析、提醒和风控辅助，不自动下单，不构成确定性买卖指令。",
+        "",
+        "## 大盘",
+        "",
+        f"- 市场情绪：{_value_or_pending(getattr(market_context, 'sentiment', ''))}",
+        f"- 涨跌比：{_value_or_pending(getattr(market_context, 'up_down_ratio', None))}",
+        f"- 上涨家数：{_value_or_pending(getattr(market_context, 'up_count', None))}，下跌家数：{_value_or_pending(getattr(market_context, 'down_count', None))}",
+        f"- 北向资金：{_format_north_flow(market_context)}",
+        f"- 大盘结论：{_market_permission_text(market_context, defense_mode)}",
+        "",
+        "## 短线情绪周期",
+        "",
+        f"- 当前周期：{cycle or '待完善'}",
+        f"- 防守模式：{'是' if defense_mode else '否'}",
+        f"- 连板高度：{_value_or_pending(getattr(market_context, 'max_ladder', None))}",
+        f"- 情绪说明：{_cycle_text(cycle, defense_mode)}",
+        "",
+        "## 板块",
+        "",
+        f"- 主线板块：{_sector_text(market_context)}",
+        "- 板块持续性：待完善；现阶段只使用已有 market_context 字段，不伪造连续上榜或批量涨停数据。",
+        "",
+        "## 候选池漏斗",
+        "",
+        "| 层级 | 判断项 | 当前结论 |",
+        "| --- | --- | --- |",
+        f"| 第一层 | 大盘允许 | {_market_permission_text(market_context, defense_mode)} |",
+        f"| 第二层 | 短线情绪支持 | {_cycle_text(cycle, defense_mode)} |",
+        f"| 第三层 | 主线板块确认 | {_sector_text(market_context)} |",
+        "| 第四层 | 活跃股过滤 | 已由候选池分层和成交活跃度完成初筛。 |",
+        "| 第五层 | 技术启动确认 | 使用技术维度评分；缺少形态明细时按数据缺失降低置信度。 |",
+        "| 第六层 | 资金确认 | 使用资金维度评分与资金潮汐；缺少明细时不补造结论。 |",
+        "| 第七层 | 风控过滤 | 使用风险等级、风险标签和维度冲突过滤，单票纪律线按 -5% 管理。 |",
+        "| 第八层 | Top3/Top10 输出 | Top3 为核心候选，Top4-10 为备选观察，不等于买入清单。 |",
+        "",
+        "## Top3 核心候选",
+        "",
+    ]
+    lines.append("- 定位：核心候选，不等于无条件买入；盘中仍需验证大盘、板块和个股承接。")
+    lines.append(_render_premarket_candidate_table(top_candidates))
+    lines.extend([
+        "",
+        "## Top4-10 备选观察",
+        "",
+        "- 定位：备选观察，不作为买入清单；只有盘中走出更强确定性才提升优先级。",
+        _render_premarket_candidate_table(backup_candidates),
+        "",
+        "## 操作/风控",
+        "",
+        "- 买入纪律：至少等待盘中量价、换手、板块强度共同验证，不因排名单独追高。",
+        "- T+1 提醒：当日买入无法当日卖出，必须把隔夜风险纳入仓位判断。",
+        "- 止损纪律：单票亏损不得超过 -5%；-3% 预警，-4% 强风险提示，触及 -5% 优先纪律处理。",
+        "- 仓位纪律：Top3 也只代表优先观察，不代表满仓或无条件买入。",
+    ])
     if tide:
         lines.extend([
             "",
-            "## 资金潮汐判断",
+            "### 资金潮汐判断",
             "",
             f"- 阶段：{tide.get('phase', '未知')}",
             f"- 策略倾向：{tide.get('strategy_bias', '')}",
             f"- 判断依据：{tide.get('reason', '')}",
         ])
 
-    lines.extend(["", "## Top5 交易策略", ""])
-    for p in predictions[:5]:
+    lines.extend(["", "### Top3 条件化交易策略", ""])
+    for p in top_candidates:
         strategy = p.get("trading_strategy", {})
         lines.append(f"### {p.get('rank')}、{p.get('name', '')}（{p.get('ts_code', '')}）")
         lines.append(f"- 买入时机：{strategy.get('buy_timing', '缺少盘中确认，策略可信度下降。')}")
@@ -190,3 +232,72 @@ def _write_markdown_report(predictions, market_context, reference_date, mode, cy
         lines.append("")
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
+
+
+def _render_premarket_candidate_table(items):
+    if not items:
+        return "暂无。\n"
+    lines = [
+        "| # | 代码 | 名称 | 总分 | 热度 | 资金 | 技术 | 题材 | 机构 | 核心理由 | 风险 |",
+        "|---|------|------|------|------|------|------|------|------|---------|------|",
+    ]
+    for p in items:
+        dims = p.get("dimensions", {})
+        lines.append(
+            f"| {p['rank']} | {p['ts_code']} | {p.get('name', '')} | {p.get('total_score', 0):.1f} | "
+            f"{dims.get('popularity', 0):.0f} | {dims.get('capital_flow', 0):.0f} | "
+            f"{dims.get('technical', 0):.0f} | {dims.get('concept', 0):.0f} | "
+            f"{dims.get('institutional', 0):.0f} | {p.get('reason_short', '')} | "
+            f"{p.get('risk_level', '')} |"
+        )
+    return "\n".join(lines) + "\n"
+
+
+def _value_or_pending(value):
+    if value is None or value == "":
+        return "待完善"
+    return value
+
+
+def _format_north_flow(market_context):
+    detail = getattr(market_context, "north_flow_detail", "")
+    total = getattr(market_context, "north_flow_total", None)
+    if detail:
+        return detail
+    if total is None:
+        return "待完善"
+    return f"{total:+.2f}亿"
+
+
+def _market_permission_text(market_context, defense_mode):
+    if defense_mode:
+        return "防守模式开启，大盘不支持激进开仓。"
+    sentiment = str(getattr(market_context, "sentiment", "") or "")
+    ratio = getattr(market_context, "up_down_ratio", 0) or 0
+    if "弱" in sentiment or ratio < 0.8:
+        return "大盘偏弱，只允许低仓观察。"
+    if "强" in sentiment or ratio >= 1.2:
+        return "大盘允许，但仍需盘中确认承接。"
+    return "大盘中性，降低追高，等待确认。"
+
+
+def _cycle_text(cycle, defense_mode):
+    if not cycle:
+        return "待完善"
+    if defense_mode or cycle in ("退潮", "冰点"):
+        return f"{cycle}阶段，优先防守和风险控制。"
+    if cycle in ("启动", "主升", "修复"):
+        return f"{cycle}阶段，短线情绪支持观察核心候选。"
+    if cycle in ("高潮", "分歧"):
+        return f"{cycle}阶段，注意高位分歧和次日兑现风险。"
+    return f"{cycle}阶段，情绪指标待盘中继续确认。"
+
+
+def _sector_text(market_context):
+    name = getattr(market_context, "top_sector_name", "")
+    pct = getattr(market_context, "top_sector_pct", None)
+    if not name:
+        return "待完善；当前缺少可靠主线板块字段。"
+    if pct is None:
+        return f"{name}；涨幅数据缺失，降低置信度。"
+    return f"{name}（{pct:+.2f}%）"
