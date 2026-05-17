@@ -403,7 +403,7 @@ pytest hot_stock_agent/tests/test_v313_short_emotion.py hot_stock_agent/tests/te
 - 修改： `hot_stock_agent/scripts/run_intraday_check.py`
 - 测试： `hot_stock_agent/tests/test_v313_intraday_chain.py`
 
-- [ ] **步骤 1：编写红灯测试**
+- [x] **步骤 1：编写红灯测试**
 
 新建 `hot_stock_agent/tests/test_v313_intraday_chain.py`:
 
@@ -454,7 +454,7 @@ def test_chain_summary_compares_previous_snapshot_rank_direction():
     assert "有研新材 下降" in summary["previous_time_summary"]
 ```
 
-- [ ] **步骤 2：运行测试确认失败**
+- [x] **步骤 2：运行测试确认失败**
 
 运行：
 
@@ -465,7 +465,7 @@ pytest hot_stock_agent/tests/test_v313_intraday_chain.py -q
 
 预期： fail because module does not exist.
 
-- [ ] **步骤 3：实现链路总结工具**
+- [x] **步骤 3：实现链路总结工具**
 
 新建 `hot_stock_agent/reports/intraday_chain.py`:
 
@@ -499,7 +499,7 @@ def build_intraday_chain_summary(premarket: dict, current: dict, previous: dict 
     }
 ```
 
-- [ ] **步骤 4：在盘中脚本中读取上一时间点快照**
+- [x] **步骤 4：在盘中脚本中读取上一时间点快照**
 
 在 `run_intraday_check.py` 构造当前快照后：
 
@@ -508,7 +508,7 @@ def build_intraday_chain_summary(premarket: dict, current: dict, previous: dict 
 - If previous file exists, load it.
 - Add Markdown section `## 盘中链路总结`.
 
-- [ ] **步骤 5：运行测试**
+- [x] **步骤 5：运行测试**
 
 运行：
 

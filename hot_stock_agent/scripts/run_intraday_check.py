@@ -9,7 +9,8 @@ import json
 from datetime import datetime
 from hot_stock_agent.config import settings
 from hot_stock_agent.context.short_emotion import build_short_emotion_snapshot
-from hot_stock_agent.reports.intraday_timepoints import get_timepoint_label
+from hot_stock_agent.reports.intraday_chain import build_intraday_chain_summary
+from hot_stock_agent.reports.intraday_timepoints import get_timepoint_label, previous_standard_time
 from hot_stock_agent.trading.discipline import evaluate_position
 from hot_stock_agent.trading.ledger import load_ledger
 from hot_stock_agent.utils import tushare_client as tc
@@ -203,7 +204,7 @@ def _render_stock_table(stocks):
     return "\n".join(lines) + "\n"
 
 
-def build_intraday_markdown(date, time, indices, stocks, open_positions=None):
+def build_intraday_markdown(date, time, indices, stocks, open_positions=None, chain_summary=None):
     label = get_timepoint_label(time)
     positions = open_positions or {}
     assessed = [
@@ -239,6 +240,11 @@ def build_intraday_markdown(date, time, indices, stocks, open_positions=None):
         f"- 置信度：{emotion['confidence']}",
         f"- 缺失字段：{emotion_missing}",
         "- 说明：盘中实时情绪字段不足时只降低置信度，不用历史文件伪装实时情绪。",
+        "",
+        "## 盘中链路总结",
+        "",
+        f"- {chain_summary.get('premarket_top3_summary', '盘前 Top3 兑现：缺少盘前数据') if chain_summary else '盘前 Top3 兑现：缺少盘前数据'}",
+        f"- {chain_summary.get('previous_time_summary', '上一时间点：无可对比快照') if chain_summary else '上一时间点：无可对比快照'}",
         "",
         "## 强势观察",
         "",
@@ -322,14 +328,30 @@ def main():
         table.add_row(s["ts_code"], s.get("name", ""), f"{s['close']:.2f}", f"{s.get('pct_chg', 0):+.2f}%")
     console.print(table)
 
+    current_snapshot = {"date": args.date, "time": args.time, "indices": idx_snapshot, "stocks": stock_snapshot}
+    previous_snapshot = None
+    previous_time = previous_standard_time(args.time)
+    if previous_time:
+        previous_path = report_dir / f"intraday_{previous_time}.json"
+        if previous_path.exists():
+            with open(previous_path, "r", encoding="utf-8") as f:
+                previous_snapshot = json.load(f)
+    chain_summary = build_intraday_chain_summary(data, current_snapshot, previous_snapshot)
+
     output_path = report_dir / f"intraday_{args.time}.json"
     with open(output_path, "w", encoding="utf-8") as f:
-        json.dump({"date": args.date, "time": args.time, "indices": idx_snapshot, "stocks": stock_snapshot},
-                  f, ensure_ascii=False, indent=2)
+        json.dump({**current_snapshot, "chain_summary": chain_summary}, f, ensure_ascii=False, indent=2)
     console.print(f"[green]快照 → {output_path}[/green]")
     markdown_path = report_dir / f"intraday_{args.time}.md"
     open_positions = load_open_positions(settings.LEDGER_FILE)
-    markdown = build_intraday_markdown(args.date, args.time, idx_snapshot, stock_snapshot, open_positions)
+    markdown = build_intraday_markdown(
+        args.date,
+        args.time,
+        idx_snapshot,
+        stock_snapshot,
+        open_positions,
+        chain_summary,
+    )
     with open(markdown_path, "w", encoding="utf-8") as f:
         f.write(markdown)
     console.print(f"[green]盘中报告 -> {markdown_path}[/green]")
