@@ -16,6 +16,8 @@ class MarketContext(BaseModel):
     top_sector_pct: float = 0.0
     market_volatility_warning: bool = False
     market_volatility_detail: str = ""
+    north_flow_total: float = 0.0
+    north_flow_detail: str = ""
 
 
 class DimensionScores(BaseModel):

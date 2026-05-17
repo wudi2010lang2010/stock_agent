@@ -49,6 +49,8 @@ def aggregate_ranks(
             "risk_flags": sig.get("risk_flags", []),
             "reason_short": sig.get("reason_short", ""),
             "raw": sig.get("raw", {}),
+            "data_quality": sig.get("data_quality", {}),
+            "capital_tide": sig.get("capital_tide", {}),
         }
 
         if code in conflict_results:
@@ -57,6 +59,12 @@ def aggregate_ranks(
             entry["game_state"] = cr.get("game_state", "")
             entry["is_alpha"] = cr.get("is_alpha", False)
             entry["alpha_type"] = cr.get("alpha_type", "")
+
+        if rank_idx <= 5:
+            from ...context.top5_strategy import build_top5_strategy
+            entry["trading_strategy"] = build_top5_strategy(entry)
+        elif rank_idx <= 10:
+            entry["watch_strategy"] = "仅作为观察池，等待板块和个股强确认，不输出完整交易计划。"
 
         results.append(entry)
 

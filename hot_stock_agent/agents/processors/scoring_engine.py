@@ -10,6 +10,7 @@ def calculate_scores(
     institutional_data: dict,
     candidate_pool: list,
     weights: dict = None,
+    overnight_context: dict = None,
     cycle: str = "混沌",
 ) -> dict:
     """
@@ -25,7 +26,8 @@ def calculate_scores(
     # ── 第一轮：全量粗排 ──
     signals = process_signals(
         popularity_data, capital_flow_data, technical_data,
-        concept_data, institutional_data, candidate_pool
+        concept_data, institutional_data, candidate_pool,
+        overnight_context=overnight_context,
     )
 
     round1_scores = []
@@ -39,6 +41,7 @@ def calculate_scores(
             weights["concept"] * s["concept"] +
             weights["institutional"] * r1_inst
         )
+        total = _apply_context_adjustment(total, s)
         round1_scores.append((code, total))
 
     round1_scores.sort(key=lambda x: x[1], reverse=True)
@@ -61,6 +64,7 @@ def calculate_scores(
             weights["concept"] * s["concept"] +
             weights["institutional"] * s["institutional"]
         )
+        total = _apply_context_adjustment(total, s)
         s["total_score"] = round(total, 1)
         final_scores.append((code, total, s))
 
@@ -70,3 +74,21 @@ def calculate_scores(
     print(f"[scoring_engine] 第二轮完成, 共 {len(sorted_signals)} 只")
 
     return sorted_signals
+
+
+def _apply_context_adjustment(total_score: float, signals: dict) -> float:
+    raw = signals.get("raw", {})
+    context_bonus = min(
+        8.0,
+        0.04 * raw.get("news_catalyst_score", 0)
+        + 0.04 * raw.get("sector_continuation_score", 0),
+    )
+    tide_bonus = min(4.0, 0.5 * raw.get("capital_tide_score", 0))
+    context_penalty = min(
+        8.0,
+        0.15 * raw.get("theme_crowding_penalty", 0)
+        + 0.15 * raw.get("retreat_penalty", 0)
+        + 0.5 * raw.get("tide_mismatch_penalty", 0)
+        + 0.4 * raw.get("event_risk_penalty", 0),
+    )
+    return total_score + context_bonus + tide_bonus - context_penalty
