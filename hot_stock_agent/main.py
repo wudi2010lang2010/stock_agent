@@ -12,7 +12,7 @@ from datetime import datetime
 def main():
     parser = argparse.ArgumentParser(description="Hot Stock Top 10 Prediction Agent")
     parser.add_argument("--mode", type=str, required=True,
-                       choices=["pre_market", "opening", "intraday", "review"],
+                       choices=["pre_market", "opening", "intraday", "review", "buy", "sell", "positions"],
                        help="运行模式")
     parser.add_argument("--date", type=str, default=None, help="数据基准日期 YYYYMMDD")
     parser.add_argument("--time", type=str, default=None, help="盘中时间点 HHMM (仅 intraday 模式)")
@@ -20,6 +20,14 @@ def main():
     parser.add_argument("--force", action="store_true", help="强制覆盖已有报告 (pre_market)")
     parser.add_argument("--output-suffix", type=str, default=None, help="comparison output directory suffix (pre_market)")
     parser.add_argument("--news-cutoff", type=str, default=None, help="news cutoff time for pre_market")
+    parser.add_argument("--code", type=str, default=None, help="股票代码 (buy)")
+    parser.add_argument("--name", type=str, default=None, help="股票名称 (buy)")
+    parser.add_argument("--price", type=float, default=None, help="成交价格 (buy/sell)")
+    parser.add_argument("--quantity", type=int, default=None, help="成交数量 (buy/sell)")
+    parser.add_argument("--reason", type=str, default="", help="买入/卖出理由")
+    parser.add_argument("--trade-id", type=str, default=None, help="交易编号 (sell)")
+    parser.add_argument("--trade-time", type=str, default=None, help="交易时间 YYYY-MM-DD HH:MM:SS")
+    parser.add_argument("--ledger-path", type=str, default=None, help="交易账本路径 (默认 state/trades.json)")
     args = parser.parse_args()
 
     if args.mode == "pre_market":
@@ -66,7 +74,97 @@ def main():
         trade_date = args.date or datetime.now().strftime("%Y%m%d")
         _run_review(trade_date)
 
+    elif args.mode == "buy":
+        _run_buy(args, parser)
+
+    elif args.mode == "sell":
+        _run_sell(args, parser)
+
+    elif args.mode == "positions":
+        _run_positions(args)
+
     print(f"[main] {args.mode} 模式完成")
+
+
+def _run_buy(args, parser):
+    """登记用户真实买入。"""
+    _require_args(parser, args, ["code", "name", "price", "quantity"])
+    from hot_stock_agent.trading.ledger import record_buy
+
+    trade_time = args.trade_time or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    trade = record_buy(
+        _ledger_path(args),
+        ts_code=args.code,
+        name=args.name,
+        price=args.price,
+        quantity=args.quantity,
+        buy_time=trade_time,
+        reason=args.reason,
+    )
+    print(
+        "[trade] 买入已登记: "
+        f"{trade['trade_id']} {trade['ts_code']} {trade['name']} "
+        f"价格 {trade['buy_price']:.2f} 数量 {trade['quantity']}"
+    )
+
+
+def _run_sell(args, parser):
+    """登记用户真实卖出。"""
+    _require_args(parser, args, ["trade_id", "price", "quantity"])
+    from hot_stock_agent.trading.ledger import record_sell
+
+    trade_time = args.trade_time or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    trade = record_sell(
+        _ledger_path(args),
+        trade_id=args.trade_id,
+        price=args.price,
+        quantity=args.quantity,
+        sell_time=trade_time,
+        reason=args.reason,
+    )
+    last_sell = trade["sells"][-1]
+    print(
+        "[trade] 卖出已登记: "
+        f"{trade['trade_id']} {trade['ts_code']} {trade['name']} "
+        f"价格 {last_sell['price']:.2f} 数量 {last_sell['quantity']} "
+        f"收益率 {last_sell['return_pct']:+.2f}%"
+    )
+
+
+def _run_positions(args=None):
+    """打印当前未平仓持仓。"""
+    from hot_stock_agent.config import settings
+    from hot_stock_agent.trading.ledger import load_ledger
+
+    ledger = load_ledger(_ledger_path(args) if args else settings.LEDGER_FILE)
+    open_trades = [
+        trade for trade in ledger.get("trades", [])
+        if trade.get("status") == "open" and int(trade.get("remaining_quantity", 0)) > 0
+    ]
+    if not open_trades:
+        print("[trade] 当前持仓: 暂无")
+        return
+
+    print("[trade] 当前持仓")
+    print("trade_id | 代码 | 名称 | 成本 | 剩余数量 | 买入时间")
+    for trade in open_trades:
+        print(
+            f"{trade['trade_id']} | {trade['ts_code']} | {trade['name']} | "
+            f"{float(trade['buy_price']):.2f} | {trade['remaining_quantity']} | {trade['buy_time']}"
+        )
+
+
+def _require_args(parser, args, names):
+    missing = [name for name in names if getattr(args, name) is None]
+    if missing:
+        parser.error("缺少参数: " + ", ".join(f"--{name.replace('_', '-')}" for name in missing))
+
+
+def _ledger_path(args) -> Path:
+    if args.ledger_path:
+        return Path(args.ledger_path)
+    from hot_stock_agent.config import settings
+    return settings.LEDGER_FILE
 
 
 def calculate_review_metrics(predictions: list, pct_map: dict, hot_overlap: int = 0) -> dict:

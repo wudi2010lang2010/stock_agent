@@ -199,7 +199,7 @@ Expected: pass.
 - Modify: `hot_stock_agent/main.py`
 - Test: add CLI-light tests if current test style supports invoking parser; otherwise test ledger functions only and manually run commands.
 
-- [ ] **Step 1: Extend CLI modes**
+- [x] **Step 1: Extend CLI modes**
 
 Add modes:
 
@@ -224,11 +224,11 @@ python hot_stock_agent/main.py --mode sell --trade-id 20260515103000-601678.SH-1
 python hot_stock_agent/main.py --mode positions
 ```
 
-- [ ] **Step 2: Wire CLI to ledger**
+- [x] **Step 2: Wire CLI to ledger**
 
 Use `settings.STATE_DIR / "trades.json"` as default ledger path. This file is runtime state and must remain ignored by git.
 
-- [ ] **Step 3: Manual command verification**
+- [x] **Step 3: Manual command verification**
 
 Run the buy, positions, sell commands on a temporary ledger path if possible, or reset the state file after manual verification only with explicit user approval. Prefer tests with temporary paths.
 

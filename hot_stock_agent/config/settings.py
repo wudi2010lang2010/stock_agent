@@ -101,7 +101,7 @@ CACHE_TTL_HOURS = 24
 # ── State ───────────────────────────────────────────
 STATE_DIR = BASE_DIR / "state"
 STATE_DIR.mkdir(parents=True, exist_ok=True)
-LEDGER_FILE = STATE_DIR / "ledger.json"
+LEDGER_FILE = STATE_DIR / "trades.json"
 BLACKLIST_FILE = STATE_DIR / "blacklist.json"
 CYCLE_FILE = STATE_DIR / "cycle.json"
 REVIEWS_DIR = STATE_DIR / "reviews"
