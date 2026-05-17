@@ -8,6 +8,8 @@ import argparse
 import json
 from datetime import datetime
 from hot_stock_agent.config import settings
+from hot_stock_agent.trading.discipline import evaluate_position
+from hot_stock_agent.trading.ledger import load_ledger
 from hot_stock_agent.utils import tushare_client as tc
 from rich.console import Console
 from rich.table import Table
@@ -70,7 +72,7 @@ def assess_market(indices, stocks):
     }
 
 
-def assess_stock(stock):
+def assess_stock(stock, position_trades=None, current_date=None):
     pct = _safe_float(stock.get("pct_chg"))
     amount = _safe_float(stock.get("amount"))
     turnover = _safe_float(stock.get("turnover_rate"))
@@ -123,19 +125,59 @@ def assess_stock(stock):
         "missing_fields": missing,
         "amount_text": format_amount(amount),
     })
+    result.update(_build_position_context(stock, position_trades or [], current_date))
     return result
+
+
+def load_open_positions(path):
+    ledger = load_ledger(path)
+    positions = {}
+    for trade in ledger.get("trades", []):
+        if trade.get("status") != "open":
+            continue
+        if int(trade.get("remaining_quantity", 0)) <= 0:
+            continue
+        positions.setdefault(trade.get("ts_code", ""), []).append(trade)
+    return positions
+
+
+def _build_position_context(stock, position_trades, current_date):
+    if not position_trades:
+        return {
+            "position_state": "未持仓观察",
+            "position_discipline": "未持仓，若新开仓需考虑 T+1 隔夜风险。",
+        }
+
+    current_price = _safe_float(stock.get("close"))
+    evaluations = [
+        evaluate_position(trade, current_price, current_date or "")
+        for trade in position_trades
+    ]
+    worst = min(evaluations, key=lambda item: item["return_pct"])
+    t1_text = "T+1 可卖" if worst["can_sell"] else "T+1 不可卖"
+    distance = max(worst["return_pct"] - (-5.0), 0.0)
+    lots_text = f"{len(position_trades)}笔" if len(position_trades) > 1 else "1笔"
+    discipline = (
+        f"{t1_text}；浮动收益 {worst['return_pct']:+.2f}%；"
+        f"距离 -5% 纪律线 {distance:.2f} 个百分点；{worst['action']}"
+    )
+    return {
+        "position_state": f"已持仓处理（{lots_text}）",
+        "position_discipline": discipline,
+        "position_eval": worst,
+    }
 
 
 def _render_stock_table(stocks):
     if not stocks:
         return "暂无。\n"
     lines = [
-        "| 排名 | 代码 | 名称 | 现价 | 涨跌幅 | 成交额 | 换手率 | 量比 | 状态 | 辅助建议 | 反向验证点 |",
-        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |",
+        "| 排名 | 代码 | 名称 | 现价 | 涨跌幅 | 成交额 | 换手率 | 量比 | 状态 | 持仓状态 | 辅助建议 | 持仓纪律 | 反向验证点 |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- |",
     ]
     for idx, stock in enumerate(stocks, 1):
         lines.append(
-            "| {rank} | {code} | {name} | {close:.2f} | {pct:+.2f}% | {amount} | {turnover:.2f}% | {vr:.2f} | {status} | {suggestion} | {invalid_if} |".format(
+            "| {rank} | {code} | {name} | {close:.2f} | {pct:+.2f}% | {amount} | {turnover:.2f}% | {vr:.2f} | {status} | {position_state} | {suggestion} | {position_discipline} | {invalid_if} |".format(
                 rank=idx,
                 code=stock.get("ts_code", ""),
                 name=stock.get("name", ""),
@@ -145,20 +187,27 @@ def _render_stock_table(stocks):
                 turnover=_safe_float(stock.get("turnover_rate")),
                 vr=_safe_float(stock.get("volume_ratio")),
                 status=stock.get("status", ""),
+                position_state=stock.get("position_state", "未持仓观察"),
                 suggestion=stock.get("suggestion", ""),
+                position_discipline=stock.get("position_discipline", ""),
                 invalid_if=stock.get("invalid_if", ""),
             )
         )
     return "\n".join(lines) + "\n"
 
 
-def build_intraday_markdown(date, time, indices, stocks):
-    assessed = [assess_stock(s) for s in stocks]
+def build_intraday_markdown(date, time, indices, stocks, open_positions=None):
+    positions = open_positions or {}
+    assessed = [
+        assess_stock(s, positions.get(s.get("ts_code", ""), []), date)
+        for s in stocks
+    ]
     market = assess_market(indices, assessed)
     strong = [s for s in assessed if s["bucket"] == "strong"]
     risk = [s for s in assessed if s["bucket"] == "risk"]
     watch = [s for s in assessed if s["bucket"] == "watch"]
     missing_count = sum(1 for s in assessed if s.get("missing_fields"))
+    held_count = sum(1 for s in assessed if str(s.get("position_state", "")).startswith("已持仓"))
 
     sh = indices.get("000001.SH", {})
     cy = indices.get("399006.SZ", {})
@@ -186,6 +235,7 @@ def build_intraday_markdown(date, time, indices, stocks):
         "## 数据质量",
         "",
         f"- 实时行情股票数：{len(stocks)}",
+        f"- 已匹配真实持仓股票数：{held_count}",
         f"- 强势观察：{len(strong)}，风险回撤：{len(risk)}，普通观察：{len(watch)}",
         f"- 成交额/换手率/量比存在缺失的股票数：{missing_count}",
         "- 若实时接口失败或字段缺失，本报告会降低相关判断置信度；不会用本地历史文件伪装实时结果。",
@@ -261,7 +311,8 @@ def main():
                   f, ensure_ascii=False, indent=2)
     console.print(f"[green]快照 → {output_path}[/green]")
     markdown_path = report_dir / f"intraday_{args.time}.md"
-    markdown = build_intraday_markdown(args.date, args.time, idx_snapshot, stock_snapshot)
+    open_positions = load_open_positions(settings.LEDGER_FILE)
+    markdown = build_intraday_markdown(args.date, args.time, idx_snapshot, stock_snapshot, open_positions)
     with open(markdown_path, "w", encoding="utf-8") as f:
         f.write(markdown)
     console.print(f"[green]盘中报告 -> {markdown_path}[/green]")

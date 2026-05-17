@@ -240,7 +240,7 @@ Run the buy, positions, sell commands on a temporary ledger path if possible, or
 - Modify: `hot_stock_agent/scripts/run_intraday_check.py`
 - Test: extend `hot_stock_agent/tests/test_v311_intraday_decision_report.py` or create `test_v312_intraday_positions.py`
 
-- [ ] **Step 1: Add tests for held vs unheld wording**
+- [x] **Step 1: Add tests for held vs unheld wording**
 
 Given:
 
@@ -254,11 +254,11 @@ Assert Markdown distinguishes:
 - `T+1 不可卖`
 - `距离 -5% 纪律线`
 
-- [ ] **Step 2: Load open positions in intraday script**
+- [x] **Step 2: Load open positions in intraday script**
 
 Read `trades.json`. Match open trades by `ts_code`. Add position info into stock assessment.
 
-- [ ] **Step 3: Apply discipline output**
+- [x] **Step 3: Apply discipline output**
 
 For held stocks, include:
 

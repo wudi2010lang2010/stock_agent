@@ -3,7 +3,9 @@ from hot_stock_agent.scripts.run_intraday_check import (
     assess_stock,
     build_intraday_markdown,
     format_amount,
+    load_open_positions,
 )
+from hot_stock_agent.trading.ledger import record_buy, record_sell
 
 
 def test_format_amount_to_yi():
@@ -102,3 +104,85 @@ def test_build_intraday_markdown_contains_decision_sections():
     assert "换手率" in markdown
     assert "量比" in markdown
     assert "## 数据质量" in markdown
+
+
+def test_build_intraday_markdown_distinguishes_held_and_unheld_positions():
+    indices = {
+        "000001.SH": {"ts_code": "000001.SH", "name": "上证指数", "close": 4135.39, "pct_chg": -0.2},
+        "399006.SZ": {"ts_code": "399006.SZ", "name": "创业板指", "close": 3929.06, "pct_chg": 0.1},
+    }
+    stocks = [
+        {
+            "ts_code": "601678.SH",
+            "name": "滨化股份",
+            "close": 9.50,
+            "pct_chg": -4.2,
+            "amount": 320000000,
+            "turnover_rate": 8.2,
+            "volume_ratio": 2.4,
+        },
+        {
+            "ts_code": "600206.SH",
+            "name": "有研新材",
+            "close": 30.58,
+            "pct_chg": 3.5,
+            "amount": 180000000,
+            "turnover_rate": 6.1,
+            "volume_ratio": 1.8,
+        },
+    ]
+    open_positions = {
+        "601678.SH": [
+            {
+                "trade_id": "20260515103000-601678.SH-1",
+                "ts_code": "601678.SH",
+                "name": "滨化股份",
+                "buy_price": 10.0,
+                "buy_time": "2026-05-15 10:30:00",
+                "remaining_quantity": 1000,
+                "status": "open",
+            }
+        ]
+    }
+
+    markdown = build_intraday_markdown("20260515", "1030", indices, stocks, open_positions)
+
+    assert "持仓状态" in markdown
+    assert "持仓纪律" in markdown
+    assert "已持仓处理" in markdown
+    assert "未持仓观察" in markdown
+    assert "T+1 不可卖" in markdown
+    assert "距离 -5% 纪律线" in markdown
+    assert "当日不可卖，隔夜高危" in markdown
+
+
+def test_load_open_positions_ignores_closed_trades(tmp_path):
+    ledger_path = tmp_path / "trades.json"
+    open_trade = record_buy(
+        ledger_path,
+        ts_code="601678.SH",
+        name="滨化股份",
+        price=5.81,
+        quantity=1000,
+        buy_time="2026-05-15 10:30:00",
+    )
+    closed_trade = record_buy(
+        ledger_path,
+        ts_code="600206.SH",
+        name="有研新材",
+        price=30.58,
+        quantity=100,
+        buy_time="2026-05-15 10:31:00",
+    )
+    record_sell(
+        ledger_path,
+        trade_id=closed_trade["trade_id"],
+        price=31.0,
+        quantity=100,
+        sell_time="2026-05-18 09:45:00",
+    )
+
+    positions = load_open_positions(ledger_path)
+
+    assert list(positions) == ["601678.SH"]
+    assert positions["601678.SH"][0]["trade_id"] == open_trade["trade_id"]
