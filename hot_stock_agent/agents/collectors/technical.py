@@ -6,10 +6,27 @@ daily_basic 降级为 backup — 腾讯财经更快(0.3s vs 0.8s), 零鉴权无�
 import pandas as pd
 from ...utils.baostock_client import get_kline_batch
 from ...utils.indicators import calc_all_indicators
+from ...utils.local_data_store import (
+    load_frame,
+    technical_daily_basic_path,
+    technical_daily_path,
+    technical_factor_path,
+    _write_frame,
+)
 
 
 def collect(candidate_pool: list, trade_date: str) -> dict:
     result = {"factor_pro": None, "daily_basic": None, "daily": None}
+
+    if _technical_snapshot_local_first(trade_date):
+        local_result = {
+            "factor_pro": _load_technical_frame("factor_pro", trade_date, candidate_pool),
+            "daily_basic": _load_technical_frame("daily_basic", trade_date, candidate_pool),
+            "daily": _load_technical_frame("daily", trade_date, candidate_pool),
+        }
+        if local_result["factor_pro"] is not None and local_result["daily_basic"] is not None:
+            print("[technical] local snapshot hit, skip remote technical collectors")
+            return local_result
 
     # ── Primary: baostock OHLCV + indicator calculation ──
     try:
@@ -28,9 +45,12 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
                 bs_flat = bs_df[['ts_code', 'turnover_rate', 'pe_ttm', 'pb']].copy()
                 ind_df = ind_df.merge(bs_flat, on='ts_code', how='left')
                 result['factor_pro'] = ind_df
+                _save_technical_frame("factor_pro", trade_date, ind_df)
                 print(f"[technical] baostock: {len(ind_df)} stocks with indicators")
     except Exception as e:
         print(f"[technical] baostock failed: {e}")
+    if result['factor_pro'] is None:
+        result['factor_pro'] = _load_technical_frame("factor_pro", trade_date, candidate_pool)
 
     # ── Supplement: 腾讯财经 real-time valuation ──
     try:
@@ -47,9 +67,12 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
                         tx_map = tx_df.set_index('ts_code')[tx_col].dropna()
                         fp[col] = fp[col].fillna(fp['ts_code'].map(tx_map))
             result['daily_basic'] = tx_df  # 腾讯财经替代 daily_basic
+            _save_technical_frame("daily_basic", trade_date, tx_df)
             print(f"[technical] tencent: {len(tx_df)} stocks (PE/PB/市值)")
     except Exception as e:
         print(f"[technical] tencent failed: {e}")
+    if result['daily_basic'] is None:
+        result['daily_basic'] = _load_technical_frame("daily_basic", trade_date, candidate_pool)
 
     # ── Fallback: tushare daily for price data ──
     try:
@@ -57,8 +80,55 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
         daily_df = tc.get_daily(trade_date, candidate_pool)
         if daily_df is not None and not daily_df.empty:
             result['daily'] = daily_df
+            _save_technical_frame("daily", trade_date, daily_df)
             print(f"[technical] daily: {len(daily_df)} rows (tushare backup)")
     except Exception:
         pass
+    if result['daily'] is None:
+        result['daily'] = _load_technical_frame("daily", trade_date, candidate_pool)
 
     return result
+
+
+def _technical_path(kind: str, trade_date: str):
+    if kind == "factor_pro":
+        return technical_factor_path(trade_date)
+    if kind == "daily_basic":
+        return technical_daily_basic_path(trade_date)
+    if kind == "daily":
+        return technical_daily_path(trade_date)
+    raise ValueError(f"unknown technical snapshot kind: {kind}")
+
+
+def _technical_snapshot_local_first(trade_date: str) -> bool:
+    from datetime import datetime
+
+    today = datetime.now().strftime("%Y%m%d")
+    if trade_date < today:
+        return True
+    if trade_date > today:
+        return False
+    return datetime.now().hour >= 16
+
+
+def _save_technical_frame(kind: str, trade_date: str, df: pd.DataFrame):
+    if df is None or df.empty:
+        return
+    clean = df.drop(columns=["_ohlcv_df"], errors="ignore")
+    _write_frame(
+        _technical_path(kind, trade_date),
+        clean,
+        {"dataset": f"technical_{kind}", "trade_date": trade_date, "source": "collector"},
+    )
+
+
+def _load_technical_frame(kind: str, trade_date: str, candidate_pool: list) -> pd.DataFrame | None:
+    df = load_frame(_technical_path(kind, trade_date), ttl_days=None, allow_stale=True)
+    if df is None or df.empty:
+        return None
+    if "ts_code" in df.columns:
+        df = df[df["ts_code"].isin(candidate_pool)]
+    if df.empty:
+        return None
+    print(f"[technical] {kind}: {len(df)} rows from local snapshot")
+    return df

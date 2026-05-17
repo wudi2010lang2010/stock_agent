@@ -17,7 +17,7 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
         print(f"[popularity] ths_hot: {len(df)} rows (同花顺热点)")
 
     # 东财热榜 (backup)
-    df = tc.get_dc_hot(trade_date)
+    df = tc.get_dc_hot_cached(trade_date)
     if df is not None and not df.empty:
         df = df[df["ts_code"].isin(candidate_pool)]
         result["dc_hot"] = df

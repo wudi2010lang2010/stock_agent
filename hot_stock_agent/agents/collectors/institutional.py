@@ -33,11 +33,27 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
     from ...utils.eastmoney_client import get_reports
     elite = candidate_pool[:settings.ELITE_COUNT]
     report_data = []
+    misses = 0
+    max_misses = getattr(settings, "INSTITUTIONAL_REPORT_MAX_MISSES", 5)
     for code in elite:
+        df = _load_cached_report(code, trade_date)
+        if df is not None and not df.empty:
+            print(f"[institutional] report_rc cache hit: {code}")
+            report_data.append(df)
+            misses = 0
+            continue
+
         df = get_reports(code, max_pages=1)
         if df is not None and not df.empty:
             df['query_code'] = code
             report_data.append(df)
+            _save_cached_report(code, trade_date, df)
+            misses = 0
+        else:
+            misses += 1
+            if misses >= max_misses:
+                print(f"[institutional] report_rc (eastmoney): stopped after {misses} consecutive misses")
+                break
         time.sleep(0.3)  # polite delay
 
     if report_data:
@@ -59,6 +75,24 @@ def _add_suffix(code):
     elif code.startswith('8'):
         return code + '.BJ'
     return code + '.SZ'
+
+
+def _load_cached_report(code: str, trade_date: str) -> pd.DataFrame | None:
+    from ...utils.local_data_store import institutional_report_path, load_frame
+
+    return load_frame(institutional_report_path(trade_date, code), ttl_days=None, allow_stale=True)
+
+
+def _save_cached_report(code: str, trade_date: str, df: pd.DataFrame):
+    from ...utils.local_data_store import _write_frame, institutional_report_path
+
+    if df is None or df.empty:
+        return
+    _write_frame(
+        institutional_report_path(trade_date, code),
+        df,
+        {"dataset": "institutional_report", "trade_date": trade_date, "ts_code": code, "source": "eastmoney"},
+    )
 
 
 def _cache_valid(path: Path) -> bool:

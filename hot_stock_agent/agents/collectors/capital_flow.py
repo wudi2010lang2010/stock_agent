@@ -2,30 +2,49 @@
 
 hsgt_top10 已废弃 — 同花顺北向 262分钟级实时数据, 0.8s, 零鉴权。
 """
+import time
+from concurrent.futures import TimeoutError as FuturesTimeoutError
+
 import pandas as pd
 from ...utils import tushare_client as tc
+from ...config import settings
 
 
-def collect(candidate_pool: list, trade_date: str, prev_date: str, prev_date2: str) -> dict:
+BACKUP_FUND_FLOW_MAX = 3
+BACKUP_FUND_FLOW_TIMEOUT = 8.0
+
+
+def collect(candidate_pool: list, trade_date: str, prev_date: str, prev_date2: str, north_flow: dict | None = None) -> dict:
     result = {"moneyflow_dc": None, "moneyflow_dc_3d": None, "hsgt_top10": None, "margin_change": None}
 
     # 同花顺北向 (primary — 零鉴权 262分钟实时)
-    from ...utils.ths_client import get_north_flow
-    north = get_north_flow()
+    north = north_flow
+    if north is None:
+        from ...utils.ths_client import get_north_flow
+        north = get_north_flow()
     if north:
         result["north_flow"] = north  # raw dict for market context
-        # For signal_processor compatibility: create simplified top10 from total
-        result["hsgt_top10"] = pd.DataFrame([
-            {"ts_code": "__TOTAL__", "net_amount": float(north.get("hgt", [0])[-1] or 0) + float(north.get("sgt", [0])[-1] or 0)}
-        ])
+        print("[capital_flow] north_flow: market-level only")
 
     # 主力资金流 (tushare → pywencai backup)
-    df = tc.get_moneyflow_dc(trade_date)
+    df = tc.get_moneyflow_dc_no_retry(trade_date)
     if df is None or (hasattr(df, 'empty') and df.empty):
         from ...utils.akshare_client import get_stock_fund_flow
+        from ...utils.baostock_client import _run_with_timeout
         parts = []
-        for code in candidate_pool[:10]:
-            fdf = get_stock_fund_flow(code)
+        backup_max = getattr(settings, "CAPITAL_FLOW_BACKUP_FUND_FLOW_MAX", BACKUP_FUND_FLOW_MAX)
+        backup_timeout = getattr(settings, "CAPITAL_FLOW_BACKUP_FUND_FLOW_TIMEOUT", BACKUP_FUND_FLOW_TIMEOUT)
+        backup_pool = candidate_pool[:backup_max]
+        print(f"[capital_flow] moneyflow_dc unavailable, backup fund_flow top {len(backup_pool)}")
+        for code in backup_pool:
+            started = time.perf_counter()
+            try:
+                fdf = _run_with_timeout(get_stock_fund_flow, backup_timeout, code)
+            except FuturesTimeoutError:
+                print(f"[capital_flow] fund_flow {code} timeout after {backup_timeout:.0f}s")
+                continue
+            elapsed = time.perf_counter() - started
+            print(f"[capital_flow] fund_flow {code} checked in {elapsed:.1f}s")
             if fdf is not None and not fdf.empty:
                 parts.append(fdf)
         if parts:
