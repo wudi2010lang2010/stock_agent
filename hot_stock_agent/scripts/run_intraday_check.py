@@ -9,6 +9,7 @@ import json
 from datetime import datetime
 from hot_stock_agent.config import settings
 from hot_stock_agent.context.short_emotion import build_short_emotion_snapshot
+from hot_stock_agent.reports.funnel_checks import build_funnel_checks
 from hot_stock_agent.reports.intraday_chain import build_intraday_chain_summary
 from hot_stock_agent.reports.intraday_timepoints import get_timepoint_label, previous_standard_time
 from hot_stock_agent.trading.discipline import evaluate_position
@@ -180,12 +181,12 @@ def _render_stock_table(stocks):
     if not stocks:
         return "暂无。\n"
     lines = [
-        "| 排名 | 代码 | 名称 | 现价 | 涨跌幅 | 成交额 | 换手率 | 量比 | 状态 | 持仓状态 | 辅助建议 | 持仓纪律 | 反向验证点 |",
-        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- |",
+        "| 排名 | 代码 | 名称 | 现价 | 涨跌幅 | 成交额 | 换手率 | 量比 | 状态 | 漏斗检查 | 持仓状态 | 辅助建议 | 持仓纪律 | 反向验证点 |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- | --- | --- |",
     ]
     for idx, stock in enumerate(stocks, 1):
         lines.append(
-            "| {rank} | {code} | {name} | {close:.2f} | {pct:+.2f}% | {amount} | {turnover:.2f}% | {vr:.2f} | {status} | {position_state} | {suggestion} | {position_discipline} | {invalid_if} |".format(
+            "| {rank} | {code} | {name} | {close:.2f} | {pct:+.2f}% | {amount} | {turnover:.2f}% | {vr:.2f} | {status} | {funnel} | {position_state} | {suggestion} | {position_discipline} | {invalid_if} |".format(
                 rank=idx,
                 code=stock.get("ts_code", ""),
                 name=stock.get("name", ""),
@@ -195,6 +196,7 @@ def _render_stock_table(stocks):
                 turnover=_safe_float(stock.get("turnover_rate")),
                 vr=_safe_float(stock.get("volume_ratio")),
                 status=stock.get("status", ""),
+                funnel=stock.get("funnel_checks", {}).get("summary", "待完善"),
                 position_state=stock.get("position_state", "未持仓观察"),
                 suggestion=stock.get("suggestion", ""),
                 position_discipline=stock.get("position_discipline", ""),
@@ -219,6 +221,8 @@ def build_intraday_markdown(date, time, indices, stocks, open_positions=None, ch
     held_count = sum(1 for s in assessed if str(s.get("position_state", "")).startswith("已持仓"))
     emotion = build_short_emotion_snapshot({"cycle": "混沌", "defense_mode": False}, {})
     emotion_missing = "无" if not emotion["missing_fields"] else ", ".join(emotion["missing_fields"])
+    for stock in assessed:
+        stock["funnel_checks"] = build_funnel_checks(stock, {"sentiment": market["label"]}, emotion)
 
     sh = indices.get("000001.SH", {})
     cy = indices.get("399006.SZ", {})

@@ -11,6 +11,7 @@ from ..utils.formatters import NpEncoder
 from ..config import settings
 from ..context.short_emotion import build_short_emotion_snapshot
 from ..models.state import MarketContext
+from .funnel_checks import build_funnel_checks
 
 console = Console()
 
@@ -79,6 +80,11 @@ def generate_outputs(
     console.print(f"[green]top20_full.json → {full_path}[/green]")
 
     # ── top20_report_input.json（报告输入：仅维度分 + 标签，不传原始指标）──
+    market_for_funnel = _market_context_to_funnel_dict(market_context)
+    emotion_for_funnel = build_short_emotion_snapshot(
+        {"cycle": cycle, "defense_mode": defense_mode},
+        market_context,
+    )
     report_predictions = []
     for p in predictions[:settings.OUTPUT_TOP_N]:
         report_predictions.append({
@@ -100,6 +106,7 @@ def generate_outputs(
             "trading_strategy": p.get("trading_strategy", {}),
             "watch_strategy": p.get("watch_strategy", ""),
             "capital_tide": p.get("capital_tide", {}),
+            "funnel_checks": build_funnel_checks(p, market_for_funnel, emotion_for_funnel),
         })
 
     report_input_data = {**header, "predictions": report_predictions}
@@ -155,6 +162,7 @@ def _write_markdown_report(predictions, market_context, reference_date, mode, cy
         {"cycle": cycle, "defense_mode": defense_mode},
         market_context,
     )
+    market_for_funnel = _market_context_to_funnel_dict(market_context)
     emotion_missing = "无" if not emotion["missing_fields"] else ", ".join(emotion["missing_fields"])
 
     lines = [
@@ -236,7 +244,9 @@ def _write_markdown_report(predictions, market_context, reference_date, mode, cy
     lines.extend(["", "### Top3 条件化交易策略", ""])
     for p in top_candidates:
         strategy = p.get("trading_strategy", {})
+        funnel = build_funnel_checks(p, market_for_funnel, emotion)
         lines.append(f"### {p.get('rank')}、{p.get('name', '')}（{p.get('ts_code', '')}）")
+        lines.append(f"- 漏斗检查：{funnel['summary']}")
         lines.append(f"- 买入时机：{strategy.get('buy_timing', '缺少盘中确认，策略可信度下降。')}")
         lines.append(f"- 仓位建议：{strategy.get('position_suggestion', '谨慎观察。')}")
         lines.append(f"- 触发条件：{'；'.join(strategy.get('entry_conditions', []))}")
@@ -271,6 +281,13 @@ def _value_or_pending(value):
     if value is None or value == "":
         return "待完善"
     return value
+
+
+def _market_context_to_funnel_dict(market_context):
+    return {
+        "sentiment": getattr(market_context, "sentiment", ""),
+        "top_sector_name": getattr(market_context, "top_sector_name", ""),
+    }
 
 
 def _format_north_flow(market_context):

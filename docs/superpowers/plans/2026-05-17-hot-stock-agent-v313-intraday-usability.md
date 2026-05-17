@@ -529,7 +529,7 @@ pytest hot_stock_agent/tests/test_v313_intraday_chain.py hot_stock_agent/tests/t
 - 修改： `hot_stock_agent/scripts/run_intraday_check.py`
 - 测试： `hot_stock_agent/tests/test_v313_funnel_checks.py`
 
-- [ ] **步骤 1：编写红灯测试**
+- [x] **步骤 1：编写红灯测试**
 
 新建 `hot_stock_agent/tests/test_v313_funnel_checks.py`:
 
@@ -567,7 +567,7 @@ def test_funnel_checks_uses_existing_fields_without_changing_score():
     assert result["risk_filter"] == "通过"
 ```
 
-- [ ] **步骤 2：运行测试确认失败**
+- [x] **步骤 2：运行测试确认失败**
 
 运行：
 
@@ -578,7 +578,7 @@ pytest hot_stock_agent/tests/test_v313_funnel_checks.py -q
 
 预期： fail because module does not exist.
 
-- [ ] **步骤 3：实现漏斗检查**
+- [x] **步骤 3：实现漏斗检查**
 
 新建 `hot_stock_agent/reports/funnel_checks.py`:
 
@@ -629,7 +629,7 @@ def build_funnel_checks(stock: dict, market: dict, emotion: dict) -> dict:
     }
 ```
 
-- [ ] **步骤 4：在盘前报告中渲染漏斗检查**
+- [x] **步骤 4：在盘前报告中渲染漏斗检查**
 
 修改 `generator.py` Top3 table or details so each Top3 candidate includes:
 
@@ -639,7 +639,7 @@ def build_funnel_checks(stock: dict, market: dict, emotion: dict) -> dict:
 
 If any field is `待完善`, report must say `数据缺失，降低置信度` or include missing field names.
 
-- [ ] **步骤 5：运行测试**
+- [x] **步骤 5：运行测试**
 
 运行：
 
