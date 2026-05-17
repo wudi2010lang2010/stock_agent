@@ -15,6 +15,185 @@ from rich.table import Table
 console = Console()
 
 
+def _safe_float(value, default=0.0):
+    try:
+        if value is None:
+            return default
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def format_amount(value):
+    amount = _safe_float(value)
+    if amount <= 0:
+        return "-"
+    if amount >= 100000000:
+        return f"{amount / 100000000:.2f}亿"
+    return f"{amount / 10000:.0f}万"
+
+
+def format_trade_date(date_text):
+    if len(date_text) == 8:
+        return f"{date_text[:4]}-{date_text[4:6]}-{date_text[6:]}"
+    return date_text
+
+
+def format_trade_time(time_text):
+    if len(time_text) == 4:
+        return f"{time_text[:2]}:{time_text[2:]}"
+    return time_text
+
+
+def assess_market(indices, stocks):
+    sh_pct = _safe_float(indices.get("000001.SH", {}).get("pct_chg"))
+    cy_pct = _safe_float(indices.get("399006.SZ", {}).get("pct_chg"))
+    strong_count = sum(1 for s in stocks if _safe_float(s.get("pct_chg")) >= 3)
+    risk_count = sum(1 for s in stocks if _safe_float(s.get("pct_chg")) <= -3)
+
+    if sh_pct <= -1 or cy_pct <= -1 or risk_count > strong_count:
+        return {
+            "label": "偏弱防守",
+            "summary": "指数或候选池表现偏弱，盘中容错率下降。",
+            "suggestion": "降低追高冲动，优先观察强势股能否放量承接；弱势股以风险控制为先。",
+        }
+    if sh_pct >= 0.5 and cy_pct >= 0.5 and strong_count >= risk_count:
+        return {
+            "label": "偏强进攻",
+            "summary": "指数和候选池同步偏强，短线情绪较活跃。",
+            "suggestion": "可以关注放量走强且未明显过热的标的，但仍需等待回踩或承接确认。",
+        }
+    return {
+        "label": "震荡观察",
+        "summary": "指数分化或候选池强弱并存，方向尚未完全确认。",
+        "suggestion": "适合轻仓观察，等待量能和价格方向进一步确认。",
+    }
+
+
+def assess_stock(stock):
+    pct = _safe_float(stock.get("pct_chg"))
+    amount = _safe_float(stock.get("amount"))
+    turnover = _safe_float(stock.get("turnover_rate"))
+    volume_ratio = _safe_float(stock.get("volume_ratio"))
+    missing = [k for k in ("amount", "turnover_rate", "volume_ratio") if _safe_float(stock.get(k)) <= 0]
+
+    if pct <= -3 and volume_ratio >= 1.5:
+        bucket = "risk"
+        status = "放量回撤"
+        suggestion = "风险加大，优先观察是否跌破盘中支撑，不宜急着接下跌惯性。"
+        invalid_if = "若随后快速收回跌幅且量能温和，弱势判断需要重新评估。"
+    elif pct <= -3:
+        bucket = "risk"
+        status = "弱势回撤"
+        suggestion = "价格表现偏弱，先看风险，不把反抽当成趋势确认。"
+        invalid_if = "若重新站回分时均线并放量转强，可从风险组移回观察组。"
+    elif pct >= 5 and (turnover >= 8 or volume_ratio >= 2):
+        bucket = "strong"
+        status = "放量走强"
+        suggestion = "强势但已有过热迹象，不宜追高，等待回踩承接或二次确认。"
+        invalid_if = "若冲高后放量回落，强势判断失效。"
+    elif pct >= 3 and volume_ratio >= 1.5:
+        bucket = "strong"
+        status = "放量走强"
+        suggestion = "主力承接较强，可继续观察量价是否同步保持。"
+        invalid_if = "若涨幅回落且量比继续放大，可能转为派发风险。"
+    elif abs(pct) <= 1 and volume_ratio <= 0.8:
+        bucket = "watch"
+        status = "缩量观望"
+        suggestion = "方向不明确，等待放量突破或跌破后再判断。"
+        invalid_if = "若突然放量突破早盘高点，观察级别上调。"
+    else:
+        bucket = "watch"
+        status = "普通观察"
+        suggestion = "继续跟踪价格和量能变化，暂不做激进判断。"
+        invalid_if = "若出现放量上攻或放量回撤，需要重新分组。"
+
+    confidence = "中"
+    if missing:
+        confidence = "低"
+        suggestion += " 成交额/换手率/量比有缺失，结论置信度降低。"
+
+    result = dict(stock)
+    result.update({
+        "bucket": bucket,
+        "status": status,
+        "suggestion": suggestion,
+        "invalid_if": invalid_if,
+        "confidence": confidence,
+        "missing_fields": missing,
+        "amount_text": format_amount(amount),
+    })
+    return result
+
+
+def _render_stock_table(stocks):
+    if not stocks:
+        return "暂无。\n"
+    lines = [
+        "| 排名 | 代码 | 名称 | 现价 | 涨跌幅 | 成交额 | 换手率 | 量比 | 状态 | 辅助建议 | 反向验证点 |",
+        "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |",
+    ]
+    for idx, stock in enumerate(stocks, 1):
+        lines.append(
+            "| {rank} | {code} | {name} | {close:.2f} | {pct:+.2f}% | {amount} | {turnover:.2f}% | {vr:.2f} | {status} | {suggestion} | {invalid_if} |".format(
+                rank=idx,
+                code=stock.get("ts_code", ""),
+                name=stock.get("name", ""),
+                close=_safe_float(stock.get("close")),
+                pct=_safe_float(stock.get("pct_chg")),
+                amount=stock.get("amount_text") or format_amount(stock.get("amount")),
+                turnover=_safe_float(stock.get("turnover_rate")),
+                vr=_safe_float(stock.get("volume_ratio")),
+                status=stock.get("status", ""),
+                suggestion=stock.get("suggestion", ""),
+                invalid_if=stock.get("invalid_if", ""),
+            )
+        )
+    return "\n".join(lines) + "\n"
+
+
+def build_intraday_markdown(date, time, indices, stocks):
+    assessed = [assess_stock(s) for s in stocks]
+    market = assess_market(indices, assessed)
+    strong = [s for s in assessed if s["bucket"] == "strong"]
+    risk = [s for s in assessed if s["bucket"] == "risk"]
+    watch = [s for s in assessed if s["bucket"] == "watch"]
+    missing_count = sum(1 for s in assessed if s.get("missing_fields"))
+
+    sh = indices.get("000001.SH", {})
+    cy = indices.get("399006.SZ", {})
+    lines = [
+        f"# {format_trade_date(date)} {format_trade_time(time)} 盘中决策辅助报告",
+        "",
+        "> 本报告只做分析、提醒和风控辅助，不自动下单，不构成确定性买卖指令。",
+        "",
+        "## 大盘状态",
+        "",
+        f"- 上证指数：{_safe_float(sh.get('close')):.2f}（{_safe_float(sh.get('pct_chg')):+.2f}%）",
+        f"- 创业板指：{_safe_float(cy.get('close')):.2f}（{_safe_float(cy.get('pct_chg')):+.2f}%）",
+        f"- 环境判断：{market['label']}。{market['summary']}",
+        f"- 总体建议：{market['suggestion']}",
+        "",
+        "## 强势观察",
+        "",
+        _render_stock_table(strong),
+        "## 风险回撤",
+        "",
+        _render_stock_table(risk),
+        "## 普通观察",
+        "",
+        _render_stock_table(watch),
+        "## 数据质量",
+        "",
+        f"- 实时行情股票数：{len(stocks)}",
+        f"- 强势观察：{len(strong)}，风险回撤：{len(risk)}，普通观察：{len(watch)}",
+        f"- 成交额/换手率/量比存在缺失的股票数：{missing_count}",
+        "- 若实时接口失败或字段缺失，本报告会降低相关判断置信度；不会用本地历史文件伪装实时结果。",
+        "",
+    ]
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description="盘中轻量快照")
     parser.add_argument("--time", type=str, required=True, help="时间点 HHMM (如 1000, 1030)")
@@ -48,6 +227,12 @@ def main():
                 "name": row.get("name", ""),
                 "close": float(row.get("close", 0)),
                 "pct_chg": float(row.get("pct_chg", 0) if row.get("pct_chg") is not None else 0),
+                "open": float(row.get("open", 0) if row.get("open") is not None else 0),
+                "high": float(row.get("high", 0) if row.get("high") is not None else 0),
+                "low": float(row.get("low", 0) if row.get("low") is not None else 0),
+                "amount": float(row.get("amount", 0) if row.get("amount") is not None else 0),
+                "turnover_rate": float(row.get("turnover_rate", 0) if row.get("turnover_rate") is not None else 0),
+                "volume_ratio": float(row.get("volume_ratio", 0) if row.get("volume_ratio") is not None else 0),
             }
             if code in ("000001.SH", "399006.SZ"):
                 idx_snapshot[code] = entry
@@ -75,6 +260,11 @@ def main():
         json.dump({"date": args.date, "time": args.time, "indices": idx_snapshot, "stocks": stock_snapshot},
                   f, ensure_ascii=False, indent=2)
     console.print(f"[green]快照 → {output_path}[/green]")
+    markdown_path = report_dir / f"intraday_{args.time}.md"
+    markdown = build_intraday_markdown(args.date, args.time, idx_snapshot, stock_snapshot)
+    with open(markdown_path, "w", encoding="utf-8") as f:
+        f.write(markdown)
+    console.print(f"[green]盘中报告 -> {markdown_path}[/green]")
 
 
 if __name__ == "__main__":
