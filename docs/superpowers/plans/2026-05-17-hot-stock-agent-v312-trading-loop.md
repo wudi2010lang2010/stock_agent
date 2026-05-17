@@ -326,7 +326,7 @@ The first implementation can use existing market context fields and mark missing
 - Modify: review/report code path used by `--mode review`
 - Test: ledger statistic tests from Task 2 should cover core math.
 
-- [ ] **Step 1: Add trade statistics into review**
+- [x] **Step 1: Add trade statistics into review**
 
 When review runs, load closed trades and print:
 
@@ -338,7 +338,7 @@ When review runs, load closed trades and print:
 - max gain
 - recent 5/20/60 trade win rates when sample size exists
 
-- [ ] **Step 2: Add discipline review**
+- [x] **Step 2: Add discipline review**
 
 For completed trades, list:
 

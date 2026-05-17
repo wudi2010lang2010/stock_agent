@@ -200,6 +200,75 @@ def calculate_review_metrics(predictions: list, pct_map: dict, hot_overlap: int 
     }
 
 
+def build_real_trade_statistics_lines(ledger: dict) -> list:
+    """渲染真实交易账本统计。"""
+    from hot_stock_agent.trading.ledger import summarize_closed_trades
+
+    summary = summarize_closed_trades(ledger)
+    lines = [
+        "## 真实交易统计",
+        "",
+        "> 只统计用户实际登记买入并实际登记卖出的闭合交易，不统计预测胜率。",
+        "",
+        f"- 累计闭合交易：{summary['total_closed_trades']} 笔",
+        f"- 盈利/亏损：{summary['wins']} / {summary['losses']}",
+        f"- 真实交易胜率：{summary['win_rate'] * 100:.1f}%",
+        f"- 平均收益率：{summary['average_return_pct']:+.2f}%",
+        f"- 最大盈利：{summary['max_gain_pct']:+.2f}%",
+        f"- 最大亏损：{summary['max_loss_pct']:+.2f}%",
+        f"- 累计已实现盈亏：{summary['cumulative_realized_pnl']:+.2f}",
+    ]
+    for limit in (5, 20, 60):
+        recent = summarize_closed_trades(ledger, limit=limit)
+        if recent["total_closed_trades"] > 0:
+            lines.append(
+                f"- 最近 {limit} 笔胜率：{recent['win_rate'] * 100:.1f}% "
+                f"({recent['wins']}/{recent['total_closed_trades']})"
+            )
+    return lines
+
+
+def build_trade_discipline_review_lines(ledger: dict) -> list:
+    """渲染已闭合交易的纪律复盘。"""
+    closed_trades = [
+        trade for trade in ledger.get("trades", [])
+        if trade.get("status") == "closed"
+    ]
+    lines = ["## 交易纪律复盘", ""]
+    if not closed_trades:
+        lines.append("- 暂无已闭合真实交易。")
+        return lines
+
+    for trade in closed_trades:
+        return_pct = float(trade.get("return_pct", 0.0))
+        reason_text = "；".join(
+            str(sell.get("reason", ""))
+            for sell in trade.get("sells", [])
+            if sell.get("reason")
+        )
+        if return_pct <= -5.0 and _has_stop_loss_reason(reason_text):
+            discipline = "执行止损"
+        elif return_pct <= -5.0:
+            discipline = "违反 -5% 纪律"
+        elif _has_planned_sell_reason(reason_text):
+            discipline = "按计划卖出"
+        else:
+            discipline = "未触发纪律问题"
+        lines.append(
+            f"- {trade.get('ts_code', '')} {trade.get('name', '')}: "
+            f"{return_pct:+.2f}% / {discipline}"
+        )
+    return lines
+
+
+def _has_stop_loss_reason(reason_text: str) -> bool:
+    return any(keyword in reason_text for keyword in ("止损", "纪律", "风控"))
+
+
+def _has_planned_sell_reason(reason_text: str) -> bool:
+    return any(keyword in reason_text for keyword in ("止盈", "计划", "落袋", "卖出"))
+
+
 def _run_review(trade_date: str):
     """盘后复盘：对比预测 vs 实际收盘"""
     import json
@@ -207,8 +276,10 @@ def _run_review(trade_date: str):
     from hot_stock_agent.utils import tushare_client as tc
     from hot_stock_agent.utils.state_manager import save_review, add_blacklist, update_cycle
     from hot_stock_agent.reports.generator import resolve_report_input_path
+    from hot_stock_agent.trading.ledger import load_ledger
 
     report_dir = settings.REPORTS_DIR / trade_date
+    ledger = load_ledger(settings.LEDGER_FILE)
     report_input = resolve_report_input_path(report_dir)
     if not report_input.exists():
         print(f"[review] 未找到预测文件: {report_input}")
@@ -267,16 +338,21 @@ def _run_review(trade_date: str):
 
     lines = [
         f"# 复盘报告 {trade_date}",
-        f"**胜率**: {win_rate:.0%} ({len(confirmed)}/{len(predictions)})",
-        "", "## 确认",
+        f"**预测复盘胜率**: {win_rate:.0%} ({len(confirmed)}/{len(predictions)})",
+        "",
+        *build_real_trade_statistics_lines(ledger),
+        "",
+        *build_trade_discipline_review_lines(ledger),
+        "",
+        "## 预测确认",
     ]
     for c in confirmed:
         lines.append(f"- {c['ts_code']} {c['name']} 实际涨幅 {c['actual_pct']:+.1f}%")
-    lines.extend(["", "## 证伪"])
+    lines.extend(["", "## 预测证伪"])
     for f_item in falsified:
         lines.append(f"- {f_item['ts_code']} {f_item['name']} 实际涨幅 {f_item['actual_pct']:+.1f}%")
     if uncertain:
-        lines.extend(["", "## 不确定"])
+        lines.extend(["", "## 预测不确定"])
         for u in uncertain:
             lines.append(f"- {u['ts_code']} {u['name']}: {u['reason']}")
 
@@ -285,12 +361,12 @@ def _run_review(trade_date: str):
     print(f"[review] review.md → {report_dir / 'review.md'}")
 
     # ── 生成每日综合报告 ──
-    _generate_daily_report(report_dir, trade_date, predictions, confirmed, falsified, win_rate)
+    _generate_daily_report(report_dir, trade_date, predictions, confirmed, falsified, win_rate, ledger)
 
     print(f"[review] daily_report.md → {report_dir / 'daily_report.md'}")
 
 
-def _generate_daily_report(report_dir, trade_date, predictions, confirmed, falsified, win_rate):
+def _generate_daily_report(report_dir, trade_date, predictions, confirmed, falsified, win_rate, ledger=None):
     """汇总盘前预测 + 盘中快照 + 复盘 → daily_report.md"""
     import json, glob
 
@@ -339,7 +415,13 @@ def _generate_daily_report(report_dir, trade_date, predictions, confirmed, falsi
     lines.extend([
         "## 3. 复盘结果",
         "",
-        f"**胜率**: {win_rate:.0%} ({len(confirmed)}/{len(predictions)})",
+        f"**预测复盘胜率**: {win_rate:.0%} ({len(confirmed)}/{len(predictions)})",
+        "",
+    ])
+    if ledger is not None:
+        lines.extend(build_real_trade_statistics_lines(ledger))
+        lines.extend(["", *build_trade_discipline_review_lines(ledger), ""])
+    lines.extend([
         "",
         "### 确认（上涨）",
     ])
