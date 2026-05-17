@@ -8,6 +8,7 @@ import argparse
 import json
 from datetime import datetime
 from hot_stock_agent.config import settings
+from hot_stock_agent.reports.intraday_timepoints import get_timepoint_label
 from hot_stock_agent.trading.discipline import evaluate_position
 from hot_stock_agent.trading.ledger import load_ledger
 from hot_stock_agent.utils import tushare_client as tc
@@ -202,6 +203,7 @@ def _render_stock_table(stocks):
 
 
 def build_intraday_markdown(date, time, indices, stocks, open_positions=None):
+    label = get_timepoint_label(time)
     positions = open_positions or {}
     assessed = [
         assess_stock(s, positions.get(s.get("ts_code", ""), []), date)
@@ -217,7 +219,7 @@ def build_intraday_markdown(date, time, indices, stocks, open_positions=None):
     sh = indices.get("000001.SH", {})
     cy = indices.get("399006.SZ", {})
     lines = [
-        f"# {format_trade_date(date)} {format_trade_time(time)} 盘中决策辅助报告",
+        f"# {format_trade_date(date)} {format_trade_time(time)} {label}盘中决策辅助报告",
         "",
         "> 本报告只做分析、提醒和风控辅助，不自动下单，不构成确定性买卖指令。",
         "",

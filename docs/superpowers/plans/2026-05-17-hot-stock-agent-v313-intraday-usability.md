@@ -177,7 +177,7 @@ pytest hot_stock_agent/tests/test_v313_trade_calendar.py hot_stock_agent/tests/t
 - 修改： `hot_stock_agent/scripts/run_intraday_check.py`
 - 测试： `hot_stock_agent/tests/test_v313_intraday_timepoints.py`
 
-- [ ] **步骤 1：编写红灯测试**
+- [x] **步骤 1：编写红灯测试**
 
 新建 `hot_stock_agent/tests/test_v313_intraday_timepoints.py`:
 
@@ -204,7 +204,7 @@ def test_custom_timepoint_is_allowed_but_marked_custom():
     assert get_timepoint_label("1115") == "自定义盘中检查"
 ```
 
-- [ ] **步骤 2：运行测试确认失败**
+- [x] **步骤 2：运行测试确认失败**
 
 运行：
 
@@ -215,7 +215,7 @@ pytest hot_stock_agent/tests/test_v313_intraday_timepoints.py -q
 
 预期： fail because module does not exist.
 
-- [ ] **步骤 3：实现时间点工具**
+- [x] **步骤 3：实现时间点工具**
 
 新建 `hot_stock_agent/reports/intraday_timepoints.py`:
 
@@ -249,7 +249,7 @@ def previous_standard_time(value: str) -> str | None:
     return keys[idx - 1] if idx > 0 else None
 ```
 
-- [ ] **步骤 4：给盘中 Markdown 标题加入时间点标签**
+- [x] **步骤 4：给盘中 Markdown 标题加入时间点标签**
 
 修改 `hot_stock_agent/scripts/run_intraday_check.py`:
 
@@ -265,7 +265,7 @@ def build_intraday_markdown(date, time, indices, stocks, open_positions=None):
     ]
 ```
 
-- [ ] **步骤 5：运行测试**
+- [x] **步骤 5：运行测试**
 
 运行：
 

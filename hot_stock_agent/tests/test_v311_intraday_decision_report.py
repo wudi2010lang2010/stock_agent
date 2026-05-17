@@ -95,7 +95,7 @@ def test_build_intraday_markdown_contains_decision_sections():
 
     markdown = build_intraday_markdown("20260515", "1030", indices, stocks)
 
-    assert "# 2026-05-15 10:30 盘中决策辅助报告" in markdown
+    assert "# 2026-05-15 10:30 上午确认盘中决策辅助报告" in markdown
     assert "## 大盘状态" in markdown
     assert "## 强势观察" in markdown
     assert "## 风险回撤" in markdown
