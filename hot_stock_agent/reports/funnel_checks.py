@@ -1,13 +1,14 @@
 """Explain candidate funnel checks without changing scores."""
 from __future__ import annotations
 
+from hot_stock_agent.reports.sector_matcher import match_sector_theme
+
 
 def build_funnel_checks(stock: dict, market: dict, emotion: dict) -> dict:
     missing = []
     sentiment = market.get("sentiment")
-    top_sector = market.get("top_sector_name")
-    sector = stock.get("sector_name")
     dims = stock.get("dimensions", {})
+    sector_match = match_sector_theme(market, stock)
 
     market_allowed = "待完善" if not sentiment else "不通过" if "弱" in str(sentiment) else "通过"
     emotion_supported = (
@@ -17,13 +18,7 @@ def build_funnel_checks(stock: dict, market: dict, emotion: dict) -> dict:
         if emotion.get("cycle") in ("冰点", "退潮", "分歧")
         else "通过"
     )
-    sector_confirmed = (
-        "待完善"
-        if not top_sector or not sector
-        else "通过"
-        if top_sector == sector
-        else "谨慎"
-    )
+    sector_confirmed = sector_match["status"]
     technical_trigger = (
         "待完善"
         if "technical" not in dims

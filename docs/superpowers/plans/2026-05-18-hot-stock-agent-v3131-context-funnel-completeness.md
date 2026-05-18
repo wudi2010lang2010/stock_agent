@@ -32,11 +32,11 @@
 
 ## 任务 2：板块/题材匹配
 
-- [ ] 写红灯测试：`test_v3131_sector_funnel.py`，覆盖直接板块匹配、题材文本相关、字段缺失三种情况。
-- [ ] 运行测试确认失败。
-- [ ] 新建 `sector_matcher.py`，实现 `match_sector_theme()`。
-- [ ] 修改 `funnel_checks.py` 使用板块匹配 helper。
-- [ ] 运行聚焦测试。
+- [x] 写红灯测试：`test_v3131_sector_funnel.py`，覆盖直接板块匹配、题材文本相关、字段缺失三种情况。
+- [x] 运行测试确认失败。
+- [x] 新建 `sector_matcher.py`，实现 `match_sector_theme()`。
+- [x] 修改 `funnel_checks.py` 使用板块匹配 helper。
+- [x] 运行聚焦测试。
 
 ## 任务 3：盘中合并盘前元数据
 
