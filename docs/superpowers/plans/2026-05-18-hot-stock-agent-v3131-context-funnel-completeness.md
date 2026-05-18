@@ -24,11 +24,11 @@
 
 ## 任务 1：补齐 MarketContext 短线情绪字段
 
-- [ ] 写红灯测试：`test_v3131_market_context_emotion.py`，构造 daily 和 limit_list 数据，断言 `limit_up_count`、`limit_down_count`、`advance_rate`、`blow_up_rate`、`money_loss_effect` 有值。
-- [ ] 运行测试确认失败。
-- [ ] 在 `MarketContext` 增加短线情绪字段。
-- [ ] 修改 `market_context.collect()`，从 `daily_all` 和 `limit_all` 填充字段，并生成高位反馈、亏钱效应、题材持续性。
-- [ ] 运行聚焦测试和旧 market_context 测试。
+- [x] 写红灯测试：`test_v3131_market_context_emotion.py`，构造 daily 和 limit_list 数据，断言 `limit_up_count`、`limit_down_count`、`advance_rate`、`blow_up_rate`、`money_loss_effect` 有值。
+- [x] 运行测试确认失败。
+- [x] 在 `MarketContext` 增加短线情绪字段。
+- [x] 修改 `market_context.collect()`，从 `daily_all` 和 `limit_all` 填充字段，并生成高位反馈、亏钱效应、题材持续性。
+- [x] 运行聚焦测试和旧 market_context 测试。
 
 ## 任务 2：板块/题材匹配
 
