@@ -46,3 +46,25 @@ def test_funnel_checks_uses_sector_matcher_reason():
 
     assert result["sector_confirmed"] == "通过"
     assert "板块通过" in result["summary"]
+
+
+def test_funnel_checks_uses_intraday_price_volume_when_dimension_scores_missing():
+    stock = {
+        "sector_name": "机器人",
+        "pct_chg": 6.2,
+        "amount": 1_500_000_000,
+        "turnover_rate": 12.5,
+        "volume_ratio": 2.2,
+        "risk_level": "低",
+    }
+
+    result = build_funnel_checks(
+        stock,
+        {"sentiment": "偏强", "top_sector_name": "机器人"},
+        {"cycle": "启动"},
+    )
+
+    assert result["technical_trigger"] == "通过"
+    assert result["capital_confirmed"] == "通过"
+    assert "technical_trigger" not in result["summary"]
+    assert "capital_confirmed" not in result["summary"]

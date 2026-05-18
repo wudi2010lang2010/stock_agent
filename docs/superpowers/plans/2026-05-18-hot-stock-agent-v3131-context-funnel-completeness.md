@@ -48,10 +48,10 @@
 
 ## 任务 4：漏斗实时触发增强
 
-- [ ] 扩展 `test_v3131_sector_funnel.py`，覆盖没有盘前维度分但有盘中量价字段时的技术/资金判断。
-- [ ] 运行测试确认失败。
-- [ ] 修改 `funnel_checks.py`，让 `technical_trigger` 和 `capital_confirmed` 支持盘中量价 fallback。
-- [ ] 运行聚焦测试。
+- [x] 扩展 `test_v3131_sector_funnel.py`，覆盖没有盘前维度分但有盘中量价字段时的技术/资金判断。
+- [x] 运行测试确认失败。
+- [x] 修改 `funnel_checks.py`，让 `technical_trigger` 和 `capital_confirmed` 支持盘中量价 fallback。
+- [x] 运行聚焦测试。
 
 ## 任务 5：最终验证
 
