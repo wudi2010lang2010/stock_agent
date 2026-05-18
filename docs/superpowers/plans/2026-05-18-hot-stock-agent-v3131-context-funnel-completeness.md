@@ -1,0 +1,69 @@
+# Hot Stock Agent V3.13.1 Context Funnel Completeness Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** 修复 V3.13 真实交易日验收暴露的短线情绪字段、板块确认和盘中漏斗缺失问题。
+
+**Architecture:** 先补模型和纯函数，再接入采集器和报告层。盘中实时行情保留实时字段，并合并盘前候选股元数据用于解释，不改变候选池排序和评分权重。
+
+**Tech Stack:** Python、Pydantic、pandas、pytest、现有 Tushare/iwencai/Tencent 数据封装。
+
+---
+
+## 文件范围
+
+- 修改：`hot_stock_agent/models/state.py`
+- 修改：`hot_stock_agent/agents/collectors/market_context.py`
+- 新建：`hot_stock_agent/reports/sector_matcher.py`
+- 修改：`hot_stock_agent/reports/funnel_checks.py`
+- 修改：`hot_stock_agent/context/short_emotion.py`
+- 修改：`hot_stock_agent/scripts/run_intraday_check.py`
+- 测试：`hot_stock_agent/tests/test_v3131_market_context_emotion.py`
+- 测试：`hot_stock_agent/tests/test_v3131_sector_funnel.py`
+- 测试：`hot_stock_agent/tests/test_v3131_intraday_metadata_merge.py`
+
+## 任务 1：补齐 MarketContext 短线情绪字段
+
+- [ ] 写红灯测试：`test_v3131_market_context_emotion.py`，构造 daily 和 limit_list 数据，断言 `limit_up_count`、`limit_down_count`、`advance_rate`、`blow_up_rate`、`money_loss_effect` 有值。
+- [ ] 运行测试确认失败。
+- [ ] 在 `MarketContext` 增加短线情绪字段。
+- [ ] 修改 `market_context.collect()`，从 `daily_all` 和 `limit_all` 填充字段，并生成高位反馈、亏钱效应、题材持续性。
+- [ ] 运行聚焦测试和旧 market_context 测试。
+
+## 任务 2：板块/题材匹配
+
+- [ ] 写红灯测试：`test_v3131_sector_funnel.py`，覆盖直接板块匹配、题材文本相关、字段缺失三种情况。
+- [ ] 运行测试确认失败。
+- [ ] 新建 `sector_matcher.py`，实现 `match_sector_theme()`。
+- [ ] 修改 `funnel_checks.py` 使用板块匹配 helper。
+- [ ] 运行聚焦测试。
+
+## 任务 3：盘中合并盘前元数据
+
+- [ ] 写红灯测试：`test_v3131_intraday_metadata_merge.py`，断言实时行情合并盘前 `dimensions`、`sector_name`、`risk_level` 后，实时价格字段不被覆盖。
+- [ ] 运行测试确认失败。
+- [ ] 在 `run_intraday_check.py` 增加 `build_premarket_stock_map()` 和 `merge_premarket_metadata()`。
+- [ ] 在生成 `stock_snapshot` 时合并盘前元数据。
+- [ ] 运行盘中报告测试。
+
+## 任务 4：漏斗实时触发增强
+
+- [ ] 扩展 `test_v3131_sector_funnel.py`，覆盖没有盘前维度分但有盘中量价字段时的技术/资金判断。
+- [ ] 运行测试确认失败。
+- [ ] 修改 `funnel_checks.py`，让 `technical_trigger` 和 `capital_confirmed` 支持盘中量价 fallback。
+- [ ] 运行聚焦测试。
+
+## 任务 5：最终验证
+
+- [ ] 运行：`pytest hot_stock_agent/tests/test_v3131_market_context_emotion.py hot_stock_agent/tests/test_v3131_sector_funnel.py hot_stock_agent/tests/test_v3131_intraday_metadata_merge.py -q`
+- [ ] 运行：`pytest hot_stock_agent/tests -q`
+- [ ] 运行真实流程验证：
+
+```powershell
+python hot_stock_agent/main.py --mode pre_market --date 20260518 --force --output-suffix v3131_verify --news-cutoff "2026-05-18 08:30:00"
+python hot_stock_agent/main.py --mode intraday --date 20260518 --time 1330
+python hot_stock_agent/main.py --mode intraday --date 20260518 --time 1430
+python hot_stock_agent/main.py --mode review --date 20260518
+```
+
+- [ ] 抽查报告：盘前短线情绪缺失字段减少；盘中不再大面积同时缺 `sector_confirmed,technical_trigger,capital_confirmed`。
