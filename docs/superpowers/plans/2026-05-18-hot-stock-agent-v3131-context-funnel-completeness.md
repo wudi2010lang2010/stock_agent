@@ -40,11 +40,11 @@
 
 ## 任务 3：盘中合并盘前元数据
 
-- [ ] 写红灯测试：`test_v3131_intraday_metadata_merge.py`，断言实时行情合并盘前 `dimensions`、`sector_name`、`risk_level` 后，实时价格字段不被覆盖。
-- [ ] 运行测试确认失败。
-- [ ] 在 `run_intraday_check.py` 增加 `build_premarket_stock_map()` 和 `merge_premarket_metadata()`。
-- [ ] 在生成 `stock_snapshot` 时合并盘前元数据。
-- [ ] 运行盘中报告测试。
+- [x] 写红灯测试：`test_v3131_intraday_metadata_merge.py`，断言实时行情合并盘前 `dimensions`、`sector_name`、`risk_level` 后，实时价格字段不被覆盖。
+- [x] 运行测试确认失败。
+- [x] 在 `run_intraday_check.py` 增加 `build_premarket_stock_map()` 和 `merge_premarket_metadata()`。
+- [x] 在生成 `stock_snapshot` 时合并盘前元数据。
+- [x] 运行盘中报告测试。
 
 ## 任务 4：漏斗实时触发增强
 

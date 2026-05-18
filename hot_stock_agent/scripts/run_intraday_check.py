@@ -145,6 +145,36 @@ def load_open_positions(path):
     return positions
 
 
+def build_premarket_stock_map(report_data):
+    return {
+        stock.get("ts_code"): stock
+        for stock in report_data.get("predictions", [])
+        if stock.get("ts_code")
+    }
+
+
+def merge_premarket_metadata(realtime_stock, premarket_stock=None):
+    if not premarket_stock:
+        return dict(realtime_stock)
+    merged = {}
+    for key in (
+        "rank",
+        "total_score",
+        "dimensions",
+        "sector_name",
+        "tag",
+        "risk_level",
+        "risk_flags",
+        "reason_short",
+        "capital_tide",
+        "data_quality",
+    ):
+        if key in premarket_stock:
+            merged[key] = premarket_stock.get(key)
+    merged.update(realtime_stock)
+    return merged
+
+
 def _build_position_context(stock, position_trades, current_date):
     if not position_trades:
         return {
@@ -289,6 +319,7 @@ def main():
         data = json.load(f)
 
     top20_codes = [p["ts_code"] for p in data.get("predictions", [])[:20]]
+    premarket_map = build_premarket_stock_map(data)
 
     # 实时行情：腾讯财经（零鉴权，盘中实时更新）
     from hot_stock_agent.utils.tencent_client import get_quotes
@@ -314,7 +345,7 @@ def main():
             if code in ("000001.SH", "399006.SZ"):
                 idx_snapshot[code] = entry
             else:
-                stock_snapshot.append(entry)
+                stock_snapshot.append(merge_premarket_metadata(entry, premarket_map.get(code)))
         stock_snapshot.sort(key=lambda x: top20_codes.index(x["ts_code"]) if x["ts_code"] in top20_codes else 999)
 
     console.print(f"\n[bold]盘中快照 {args.date} {args.time}[/bold]")
