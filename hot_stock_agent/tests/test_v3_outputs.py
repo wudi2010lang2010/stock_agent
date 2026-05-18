@@ -47,6 +47,27 @@ def test_generate_outputs_writes_report_input_without_raw_fields(tmp_path):
     assert "top20_report_input" not in text
 
 
+def test_generate_outputs_writes_concept_tags_to_report_input(tmp_path):
+    ctx = MarketContext(trade_date="20260514")
+    prediction = _prediction()
+    prediction["concept_tags"] = ["人工智能", "消费电子"]
+    generate_outputs(
+        predictions=[prediction],
+        market_context=ctx,
+        reference_date="20260514",
+        mode="pre_market",
+        cycle="混沌",
+        defense_mode=False,
+        weights_used={"popularity": 0.3},
+        output_dir=tmp_path,
+    )
+
+    report_input = (tmp_path / "top20_report_input.json").read_text(encoding="utf-8")
+    assert "concept_tags" in report_input
+    assert "人工智能" in report_input
+    assert "rsi_6" not in report_input
+
+
 def test_generate_outputs_keeps_legacy_claude_file_during_compatibility(tmp_path):
     ctx = MarketContext(trade_date="20260514")
     generate_outputs(

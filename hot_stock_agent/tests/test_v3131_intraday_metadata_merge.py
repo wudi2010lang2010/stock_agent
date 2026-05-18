@@ -39,6 +39,7 @@ def test_merge_premarket_metadata_keeps_realtime_price_fields():
         "risk_flags": [],
         "reason_short": "技术放量，资金承接",
         "tag": "强势",
+        "concept_tags": ["氟化工", "新能源"],
     }
 
     result = merge_premarket_metadata(realtime, premarket)
@@ -50,3 +51,4 @@ def test_merge_premarket_metadata_keeps_realtime_price_fields():
     assert result["sector_name"] == "氟化工"
     assert result["risk_level"] == "低"
     assert result["reason_short"] == "技术放量，资金承接"
+    assert result["concept_tags"] == ["氟化工", "新能源"]

@@ -162,6 +162,7 @@ def merge_premarket_metadata(realtime_stock, premarket_stock=None):
         "total_score",
         "dimensions",
         "sector_name",
+        "concept_tags",
         "tag",
         "risk_level",
         "risk_flags",
@@ -236,7 +237,15 @@ def _render_stock_table(stocks):
     return "\n".join(lines) + "\n"
 
 
-def build_intraday_markdown(date, time, indices, stocks, open_positions=None, chain_summary=None):
+def build_intraday_markdown(
+    date,
+    time,
+    indices,
+    stocks,
+    open_positions=None,
+    chain_summary=None,
+    premarket_market_context=None,
+):
     label = get_timepoint_label(time)
     positions = open_positions or {}
     assessed = [
@@ -251,8 +260,12 @@ def build_intraday_markdown(date, time, indices, stocks, open_positions=None, ch
     held_count = sum(1 for s in assessed if str(s.get("position_state", "")).startswith("已持仓"))
     emotion = build_short_emotion_snapshot({"cycle": "混沌", "defense_mode": False}, {})
     emotion_missing = "无" if not emotion["missing_fields"] else ", ".join(emotion["missing_fields"])
+    market_for_funnel = {
+        "sentiment": market["label"],
+        "top_sector_name": (premarket_market_context or {}).get("top_sector_name", ""),
+    }
     for stock in assessed:
-        stock["funnel_checks"] = build_funnel_checks(stock, {"sentiment": market["label"]}, emotion)
+        stock["funnel_checks"] = build_funnel_checks(stock, market_for_funnel, emotion)
 
     sh = indices.get("000001.SH", {})
     cy = indices.get("399006.SZ", {})
@@ -386,6 +399,7 @@ def main():
         stock_snapshot,
         open_positions,
         chain_summary,
+        premarket_market_context=data.get("market_context", {}),
     )
     with open(markdown_path, "w", encoding="utf-8") as f:
         f.write(markdown)

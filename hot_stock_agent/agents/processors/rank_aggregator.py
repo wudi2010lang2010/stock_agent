@@ -48,6 +48,8 @@ def aggregate_ranks(
             "risk_level": sig.get("risk_level", "低"),
             "risk_flags": sig.get("risk_flags", []),
             "reason_short": sig.get("reason_short", ""),
+            "sector_name": sig.get("raw", {}).get("sector_name", sig.get("sector_name", "")),
+            "concept_tags": _build_concept_tags(sig.get("raw", {}), concept_detail_map.get(code, [])),
             "raw": sig.get("raw", {}),
             "data_quality": sig.get("data_quality", {}),
             "capital_tide": sig.get("capital_tide", {}),
@@ -70,6 +72,18 @@ def aggregate_ranks(
 
     results = apply_sector_limit(results, concept_detail_map)
     return results
+
+
+def _build_concept_tags(raw: dict, concept_names: list) -> list:
+    tags = []
+    for source in (raw.get("ths_reason_tags", []), concept_names or []):
+        if isinstance(source, str):
+            source = [source]
+        for item in source:
+            text = str(item or "").strip()
+            if text and text not in tags:
+                tags.append(text)
+    return tags[:8]
 
 
 def apply_sector_limit(top_candidates: list, concept_detail: dict) -> list:

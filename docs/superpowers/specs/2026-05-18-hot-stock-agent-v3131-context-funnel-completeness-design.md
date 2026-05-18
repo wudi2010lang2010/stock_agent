@@ -63,6 +63,15 @@ V3.13 已经把盘前、盘中、复盘串成了“大盘 -> 板块 -> 个股”
 - 个股没有任何题材文本：`待完善`。
 - 有题材但不相关：`谨慎`，不直接判死刑，因为短线题材常有名称差异。
 
+补充：2026-05-18 V3.13.1 验证发现，盘中已经能继承盘前 `dimensions`，但 `sector_confirmed` 仍然大面积待完善。根因不是实时行情缺字段，而是盘前 `top20_report_input.json` 没有把 `raw.ths_reason_tags`、`raw.sector_name`、`concept_detail_map` 中已有的题材信息提升为报告字段。追加最小修复：
+
+- `rank_aggregator.aggregate_ranks()` 从 `raw.ths_reason_tags` 和 `concept_detail_map` 生成 `concept_tags`。
+- 如果 `sector_name` 顶层为空，但 `raw.sector_name` 有值，则提升为顶层 `sector_name`。
+- `generator.generate_outputs()` 把 `concept_tags` 写入 `top20_report_input.json`。
+- `run_intraday_check.merge_premarket_metadata()` 继承 `concept_tags`。
+
+这只补报告解释链路，不改变评分、排名和候选池。
+
 ### 3. 盘中合并盘前元数据
 
 在 `run_intraday_check.py` 增加纯函数：
@@ -76,6 +85,7 @@ V3.13 已经把盘前、盘中、复盘串成了“大盘 -> 板块 -> 个股”
 - `total_score`
 - `dimensions`
 - `sector_name`
+- `concept_tags`
 - `tag`
 - `risk_level`
 - `risk_flags`
@@ -84,6 +94,8 @@ V3.13 已经把盘前、盘中、复盘串成了“大盘 -> 板块 -> 个股”
 - `data_quality`
 
 这样盘中 `build_funnel_checks()` 能拿到完整对象，避免技术、资金、风控字段大面积待完善。
+
+补充：盘中 Markdown 生成漏斗时也必须传入盘前 `market_context.top_sector_name`。否则即使 `stock_snapshot` 已有 `sector_name` / `concept_tags`，`match_sector_theme()` 仍会因为缺少市场主线而返回 `待完善`。该修复只把盘前报告头部里的主线板块作为解释上下文传给盘中渲染，不读取历史文件伪装实时结果，也不重算排名。
 
 ### 4. 漏斗检查增强
 

@@ -53,11 +53,25 @@
 - [x] 修改 `funnel_checks.py`，让 `technical_trigger` 和 `capital_confirmed` 支持盘中量价 fallback。
 - [x] 运行聚焦测试。
 
-## 任务 5：最终验证
+## 任务 5：补齐报告链路里的个股题材标签
 
-- [ ] 运行：`pytest hot_stock_agent/tests/test_v3131_market_context_emotion.py hot_stock_agent/tests/test_v3131_sector_funnel.py hot_stock_agent/tests/test_v3131_intraday_metadata_merge.py -q`
-- [ ] 运行：`pytest hot_stock_agent/tests -q`
-- [ ] 运行真实流程验证：
+- [x] 写红灯测试：`aggregate_ranks()` 应从 `raw.ths_reason_tags` 和 `concept_detail_map` 输出 `concept_tags`，并从 `raw.sector_name` 提升顶层 `sector_name`。
+- [x] 写红灯测试：`generate_outputs()` 应把 `concept_tags` 写入 `top20_report_input.json`，但仍不泄露 `raw` 明细字段。
+- [x] 写红灯测试：`merge_premarket_metadata()` 应在盘中继承 `concept_tags`。
+- [x] 修改 `rank_aggregator.py`、`generator.py`、`run_intraday_check.py`，只做字段传递，不改评分和排序。
+- [x] 运行聚焦测试确认通过。
+
+## 任务 6：盘中漏斗传入盘前主线板块
+
+- [x] 写红灯测试：`build_intraday_markdown()` 在传入 `premarket_market_context.top_sector_name` 时，漏斗不应再缺 `sector_confirmed`。
+- [x] 修改 `build_intraday_markdown()` 支持盘前市场上下文，并在 `main()` 从 `top20_report_input.json` 传入 `market_context`。
+- [x] 运行聚焦测试确认通过。
+
+## 任务 7：最终验证
+
+- [x] 运行：`pytest hot_stock_agent/tests/test_v3131_market_context_emotion.py hot_stock_agent/tests/test_v3131_sector_funnel.py hot_stock_agent/tests/test_v3131_intraday_metadata_merge.py -q`
+- [x] 运行：`pytest hot_stock_agent/tests -q`
+- [x] 运行真实流程验证：
 
 ```powershell
 python hot_stock_agent/main.py --mode pre_market --date 20260518 --force --output-suffix v3131_verify --news-cutoff "2026-05-18 08:30:00"
@@ -66,4 +80,4 @@ python hot_stock_agent/main.py --mode intraday --date 20260518 --time 1430
 python hot_stock_agent/main.py --mode review --date 20260518
 ```
 
-- [ ] 抽查报告：盘前短线情绪缺失字段减少；盘中不再大面积同时缺 `sector_confirmed,technical_trigger,capital_confirmed`。
+- [x] 抽查报告：盘前短线情绪缺失字段减少；盘中不再大面积同时缺 `sector_confirmed,technical_trigger,capital_confirmed`。

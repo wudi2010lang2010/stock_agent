@@ -156,6 +156,39 @@ def test_build_intraday_markdown_distinguishes_held_and_unheld_positions():
     assert "当日不可卖，隔夜高危" in markdown
 
 
+def test_build_intraday_markdown_uses_premarket_market_context_for_sector_funnel():
+    indices = {
+        "000001.SH": {"ts_code": "000001.SH", "name": "上证指数", "close": 4135.39, "pct_chg": 0.2},
+        "399006.SZ": {"ts_code": "399006.SZ", "name": "创业板指", "close": 3929.06, "pct_chg": 0.1},
+    }
+    stocks = [
+        {
+            "ts_code": "002421.SZ",
+            "name": "达实智能",
+            "close": 3.53,
+            "pct_chg": 9.97,
+            "amount": 1_138_000_000,
+            "turnover_rate": 17.05,
+            "volume_ratio": 3.48,
+            "sector_name": "AI智能体",
+            "concept_tags": ["AI应用", "机器人概念"],
+            "dimensions": {"technical": 82, "capital_flow": 71},
+            "risk_level": "低",
+        }
+    ]
+
+    markdown = build_intraday_markdown(
+        "20260515",
+        "1030",
+        indices,
+        stocks,
+        premarket_market_context={"top_sector_name": "AI智能体"},
+    )
+
+    assert "板块通过" in markdown
+    assert "缺少 sector_confirmed" not in markdown
+
+
 def test_load_open_positions_ignores_closed_trades(tmp_path):
     ledger_path = tmp_path / "trades.json"
     open_trade = record_buy(

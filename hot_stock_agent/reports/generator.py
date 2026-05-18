@@ -101,6 +101,7 @@ def generate_outputs(
             "is_alpha": p.get("is_alpha", False),
             "alpha_type": p.get("alpha_type", ""),
             "sector_name": p.get("sector_name", ""),
+            "concept_tags": p.get("concept_tags", []),
             "tag": p.get("tag", ""),
             "data_quality": p.get("data_quality", {}),
             "trading_strategy": p.get("trading_strategy", {}),
