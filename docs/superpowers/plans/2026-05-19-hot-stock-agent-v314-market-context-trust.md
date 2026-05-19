@@ -24,7 +24,7 @@
 
 ## 任务 1：MarketContext 增加数据基准和质量字段
 
-- [ ] 写红灯测试：`test_v314_market_context_basis.py`
+- [x] 写红灯测试：`test_v314_market_context_basis.py`
 
 ```python
 from hot_stock_agent.models.state import MarketContext
@@ -45,7 +45,7 @@ def test_market_context_has_basis_quality_and_permission_defaults():
     assert ctx.market_permission_reason == ""
 ```
 
-- [ ] 运行红灯测试：
+- [x] 运行红灯测试：
 
 ```powershell
 $env:PYTHONPATH='D:/claude_project'; pytest hot_stock_agent/tests/test_v314_market_context_basis.py -q
@@ -53,7 +53,7 @@ $env:PYTHONPATH='D:/claude_project'; pytest hot_stock_agent/tests/test_v314_mark
 
 预期：失败，字段尚不存在。
 
-- [ ] 修改 `hot_stock_agent/models/state.py` 的 `MarketContext`：
+- [x] 修改 `hot_stock_agent/models/state.py` 的 `MarketContext`：
 
 ```python
 class MarketContext(BaseModel):
@@ -71,13 +71,13 @@ class MarketContext(BaseModel):
     ...
 ```
 
-并在需要时通过 model 初始化逻辑或采集器填充 `data_basis_date`；测试里的默认 `data_basis_date` 可以在采集器任务中进一步覆盖。
+用 Pydantic 校验器让 `data_basis_date` 在未显式传入时默认等于 `trade_date`。显式传入 `basis_date` 时必须保留调用方给定值。
 
-- [ ] 运行测试确认通过。
+- [x] 运行测试确认通过。
 
 ## 任务 2：MarketContext 采集器区分真实 0 和缺失
 
-- [ ] 写红灯测试：`test_v314_market_context_basis.py`
+- [x] 写红灯测试：`test_v314_market_context_basis.py`
 
 ```python
 import pandas as pd
@@ -106,11 +106,12 @@ def test_market_context_marks_missing_breadth_as_data_insufficient(monkeypatch):
     assert "涨跌家数缺失" in ctx.market_context_warnings
 ```
 
-- [ ] 运行红灯测试，预期失败。
+- [x] 运行红灯测试，预期失败。
 
-- [ ] 修改 `hot_stock_agent/agents/collectors/market_context.py`：
+- [x] 修改 `hot_stock_agent/agents/collectors/market_context.py`：
 
   - `get_daily_info()` 有非空数据时设置 `daily_info_available=True`。
+  - `daily_info.amount` 保持亿元口径，并优先用 `SH_A + SZ_MARKET` 计算两市成交额，避免重复累加和二次除以 `1e8`。
   - `get_daily()` 有非空数据且含 `pct_chg` 时设置 `breadth_available=True`。
   - `get_limit_list_d_all()` 有非空数据时设置 `limit_stats_available=True`。
   - `get_top_sectors()` 或 `dc_concept` 有主线板块时设置 `sector_available=True`。
@@ -130,13 +131,15 @@ def _finalize_quality(ctx: MarketContext) -> None:
     ctx.market_context_warnings = warnings
     if ctx.breadth_available and ctx.daily_info_available and ctx.limit_stats_available:
         ctx.market_context_quality = "high"
-    elif ctx.breadth_available or ctx.limit_stats_available or ctx.sector_available:
+    elif ctx.breadth_available or (ctx.daily_info_available and ctx.limit_stats_available):
         ctx.market_context_quality = "medium"
     else:
         ctx.market_context_quality = "low"
 ```
 
-- [ ] 修改情绪判断：
+只拿到板块数据不能把质量升为 `medium`。板块只作为解释补充，不足以支撑市场环境判断。
+
+- [x] 修改情绪判断：
 
 ```python
 if not ctx.breadth_available:
@@ -149,11 +152,21 @@ else:
     ctx.sentiment = "弱势"
 ```
 
-- [ ] 运行测试确认通过。
+- [x] 修改亏钱效应与题材持续性：
+
+```python
+if ctx.breadth_available or ctx.limit_stats_available:
+    ctx.money_loss_effect = _describe_money_loss_effect(ctx.advance_rate, ctx.limit_down_count, ctx.up_down_ratio)
+else:
+    ctx.money_loss_effect = "待确认"
+ctx.theme_persistence = _describe_theme_persistence(ctx.top_sector_name, ctx.top_sector_pct, ctx.sentiment)
+```
+
+- [x] 运行测试确认通过。
 
 ## 任务 3：盘前采集 MarketContext 使用上一交易日作为日线基准
 
-- [ ] 写红灯测试：`test_v314_premarket_market_context.py`
+- [x] 写红灯测试：`test_v314_premarket_market_context.py`
 
 ```python
 from hot_stock_agent.agents import supervisor
@@ -186,9 +199,9 @@ def test_collect_market_context_uses_prev_date_for_premarket_basis(monkeypatch):
     assert result.data_basis_date == "20260518"
 ```
 
-- [ ] 运行红灯测试，预期失败，因为 `_collect_market_context()` 还不支持 `basis_date`。
+- [x] 运行红灯测试，预期失败，因为 `_collect_market_context()` 还不支持 `basis_date`。
 
-- [ ] 修改 `hot_stock_agent/agents/supervisor.py`：
+- [x] 修改 `hot_stock_agent/agents/supervisor.py`：
 
   - `run_collectors()` 增加可选参数 `market_context_basis_date=None`、`market_context_basis_label=""`。
   - 当 collector 名称为 `market_context` 时，把 basis 传给 `_collect_market_context()`。
@@ -204,7 +217,7 @@ def _collect_market_context(pool, trade_date, prev_date, prev_date2, north_flow=
     return ctx
 ```
 
-- [ ] 修改 `hot_stock_agent/scripts/run_premarket.py`：
+- [x] 修改 `hot_stock_agent/scripts/run_premarket.py`：
 
 ```python
 collector_results = run_collectors(
@@ -218,11 +231,11 @@ collector_results = run_collectors(
 )
 ```
 
-- [ ] 运行测试确认通过。
+- [x] 运行测试确认通过。
 
 ## 任务 4：统一市场许可仲裁
 
-- [ ] 新建红灯测试：`test_v314_market_permission.py`
+- [x] 新建红灯测试：`test_v314_market_permission.py`
 
 ```python
 from hot_stock_agent.context.market_permission import resolve_market_permission
@@ -261,11 +274,24 @@ def test_strong_money_loss_caps_permission_to_watch_only():
 
     assert result["permission"] == "只观察"
     assert "亏钱效应强" in result["reason"]
+
+
+def test_freezing_tide_blocks_new_positions():
+    ctx = MarketContext(
+        trade_date="20260519",
+        market_context_quality="high",
+        sentiment="中性",
+        money_loss_effect="中",
+    )
+    result = resolve_market_permission(ctx, {"cycle": "主升"}, {"phase": "冰点"})
+
+    assert result["permission"] == "禁开新仓"
+    assert "冰点" in result["reason"]
 ```
 
-- [ ] 运行红灯测试，预期失败，因为模块尚不存在。
+- [x] 运行红灯测试，预期失败，因为模块尚不存在。
 
-- [ ] 新建 `hot_stock_agent/context/market_permission.py`：
+- [x] 新建 `hot_stock_agent/context/market_permission.py`：
 
 ```python
 def resolve_market_permission(market_context, cycle_state=None, capital_tide=None) -> dict:
@@ -277,8 +303,10 @@ def resolve_market_permission(market_context, cycle_state=None, capital_tide=Non
 
     if quality == "low":
         return {"permission": "数据不足", "reason": "市场数据质量低，禁止输出确定性市场判断。"}
-    if phase in ("退潮", "冰点"):
-        return {"permission": "只观察", "reason": f"资金潮汐{phase}，即使短线周期为{cycle or '未知'}，也不允许激进开仓。"}
+    if phase == "冰点":
+        return {"permission": "禁开新仓", "reason": f"资金潮汐冰点，即使短线周期为{cycle or '未知'}，也禁止新开仓。"}
+    if phase == "退潮":
+        return {"permission": "只观察", "reason": f"资金潮汐退潮，即使短线周期为{cycle or '未知'}，也不允许激进开仓。"}
     if money_loss == "强":
         return {"permission": "只观察", "reason": "亏钱效应强，优先防守。"}
     if "弱" in sentiment:
@@ -288,11 +316,11 @@ def resolve_market_permission(market_context, cycle_state=None, capital_tide=Non
     return {"permission": "低仓试错", "reason": "市场条件未形成强一致，只能低仓试错。"}
 ```
 
-- [ ] 运行测试确认通过。
+- [x] 运行测试确认通过。
 
 ## 任务 5：把市场许可写入盘前上下文和报告
 
-- [ ] 写红灯测试：`test_v314_market_permission.py`
+- [x] 写红灯测试：`test_v314_market_permission.py`
 
 ```python
 from hot_stock_agent.context.market_permission import apply_market_permission_to_context
@@ -313,7 +341,7 @@ def test_apply_market_permission_writes_fields_to_context():
     assert "退潮" in ctx.market_permission_reason
 ```
 
-- [ ] 实现 `apply_market_permission_to_context()`：
+- [x] 实现 `apply_market_permission_to_context()`：
 
 ```python
 def apply_market_permission_to_context(market_context, cycle_state=None, capital_tide=None):
@@ -323,7 +351,7 @@ def apply_market_permission_to_context(market_context, cycle_state=None, capital
     return market_context
 ```
 
-- [ ] 修改 `run_premarket.py`：
+- [x] 修改 `run_premarket.py`：
 
   - 在 `overnight_context = apply_capital_tide_to_context(...)` 之后，调用：
 
@@ -339,7 +367,7 @@ apply_market_permission_to_context(
 
   - 注意 `cycle` 当前在代码中较晚读取，需要把 `cycle_data` 读取提前到 `apply_capital_tide_to_context()` 之前，或在读取后再调用市场许可。
 
-- [ ] 修改 `reports/generator.py`：
+- [x] 修改 `reports/generator.py`：
 
   - 大盘段增加：
 
@@ -351,35 +379,35 @@ f"- 市场许可：{getattr(market_context, 'market_permission', '数据不足')
 
   - `_market_permission_text()` 改为优先读取 `market_context.market_permission`，不再自己重新判断。
 
-- [ ] 运行聚焦测试确认通过。
+- [x] 运行聚焦测试确认通过。
 
 ## 任务 6：最终验证
 
-- [ ] 运行新增测试：
+- [x] 运行新增测试：
 
 ```powershell
 $env:PYTHONPATH='D:/claude_project'; pytest hot_stock_agent/tests/test_v314_market_context_basis.py hot_stock_agent/tests/test_v314_market_permission.py hot_stock_agent/tests/test_v314_premarket_market_context.py -q
 ```
 
-- [ ] 运行相关旧测试：
+- [x] 运行相关旧测试：
 
 ```powershell
 $env:PYTHONPATH='D:/claude_project'; pytest hot_stock_agent/tests/test_v3131_market_context_emotion.py hot_stock_agent/tests/test_v3_outputs.py -q
 ```
 
-- [ ] 运行全量测试：
+- [x] 运行全量测试：
 
 ```powershell
 $env:PYTHONPATH='D:/claude_project'; pytest hot_stock_agent/tests -q
 ```
 
-- [ ] 真实流程验证：
+- [x] 真实流程验证：
 
 ```powershell
 $env:PYTHONPATH='D:/claude_project'; python hot_stock_agent/main.py --mode pre_market --date 20260519 --force --output-suffix v314_verify --news-cutoff "2026-05-19 08:30:00"
 ```
 
-- [ ] 抽查：
+- [x] 抽查：
 
 ```powershell
 Select-String -LiteralPath D:/claude_project/hot_stock_agent/output/reports/20260519_v314_verify/prediction.md -Encoding UTF8 -Pattern '数据基准|数据质量|市场许可|市场情绪|涨停/跌停|缺失字段'

@@ -60,7 +60,15 @@ def main():
         print("[run_premarket] 候选池为空，退出。")
         return
 
-    collector_results = run_collectors(candidates, trade_date, prev_date, prev_date2, include_concept=False)
+    collector_results = run_collectors(
+        candidates,
+        trade_date,
+        prev_date,
+        prev_date2,
+        include_concept=False,
+        market_context_basis_date=prev_date,
+        market_context_basis_label="上一交易日收盘",
+    )
     stage_start = mark_stage("collectors", stage_start)
     from hot_stock_agent.agents.collectors import concept as concept_collector
 
@@ -77,6 +85,15 @@ def main():
     cycle = cycle_data.get("cycle", "混沌")
     defense_mode = cycle_data.get("defense_mode", False)
     weights = settings.ADAPTIVE_WEIGHTS.get(cycle, settings.DEFAULT_WEIGHTS)
+    from hot_stock_agent.context.market_permission import apply_market_permission_to_context
+
+    market_ctx = collector_results.get("market_context")
+    if market_ctx is not None:
+        apply_market_permission_to_context(
+            market_ctx,
+            {"cycle": cycle, "defense_mode": defense_mode},
+            overnight_context.get("capital_tide", {}),
+        )
 
     sorted_signals = scoring_engine.calculate_scores(
         collector_results.get("popularity", {}),
@@ -179,8 +196,6 @@ def main():
     for code in signals:
         if code in overnight_context.get("stock_news_risks", {}):
             signals[code].setdefault("raw", {})["stock_news_risks"] = overnight_context["stock_news_risks"][code]
-
-    market_ctx = collector_results.get("market_context")
 
     report_stage_start = time.perf_counter()
     write_overnight_context_files(overnight_context, output_dir)

@@ -85,6 +85,8 @@ market_context.collect(pool, trade_date)
 - `data_basis_date`: 实际用于日线、成交额、涨跌停、连板统计的数据日期。
 - `data_basis_label`: 数据基准说明，例如 `上一交易日收盘`、`当日盘后`、`实时盘中`。
 
+`data_basis_date` 默认等于 `trade_date`。只有盘前这类明确需要上一交易日收盘数据的流程才覆盖它，避免采集器或测试构造对象时出现空基准日。
+
 盘前流程中：
 
 - 报告日期仍是 `trade_date`。
@@ -102,11 +104,19 @@ market_context.collect(pool, trade_date)
 - `market_context_quality`: `high` / `medium` / `low`。
 - `market_context_warnings`: 字符串列表，记录缺失原因。
 
+成交额口径：
+
+- `daily_info.amount` 保持接口返回的亿元口径，不再二次除以 `1e8`。
+- 优先使用 `SH_A + SZ_MARKET` 作为两市成交额，避免把 `SH_MARKET/基金/科创/创业板` 等重复分类行累加。
+- 若缺少优先口径，则回退到 `SH_MARKET + SZ_MARKET`，再不满足才退回全表求和。
+
 质量规则：
 
 - `breadth_available` 和 `daily_info_available` 都为真，且 `limit_stats_available` 为真：`high`。
-- 只有部分字段可用：`medium`。
+- `breadth_available=True`，或 `daily_info_available=True` 且 `limit_stats_available=True`：`medium`。
 - 涨跌家数缺失，且涨跌停缺失：`low`。
+
+只拿到板块数据不能撑起市场环境判断。`sector_available=True` 只能作为报告补充，不能单独把质量提升到 `medium`。
 
 ### 3. 缺数据不输出硬结论
 
@@ -118,6 +128,8 @@ market_context.collect(pool, trade_date)
 - `breadth_available=True` 且 `up_down_ratio < 1.0`：`弱势`
 
 短线情绪快照的 missing 判断也要把“关键字段为 0 且对应 available=false”视为缺失，而不是默认可用。
+
+`money_loss_effect` 依赖涨跌家数、涨跌停和涨跌比。若 `breadth_available=False` 且 `limit_stats_available=False`，该字段必须为 `待确认`，不能用默认 0 推出“强亏钱效应”。
 
 ### 4. 统一市场许可
 
@@ -134,10 +146,11 @@ market_context.collect(pool, trade_date)
 仲裁优先级：
 
 1. `market_context_quality=low`：`数据不足`
-2. `capital_tide.phase in ("退潮", "冰点")`：最多 `只观察`
-3. `money_loss_effect="强"`：最多 `只观察`
-4. `sentiment="弱势"`：最多 `低仓试错`
-5. `cycle in ("启动", "主升", "修复")` 且 `sentiment` 不弱、亏钱效应不强：可到 `低仓试错` 或 `可进攻`
+2. `capital_tide.phase="冰点"`：`禁开新仓`
+3. `capital_tide.phase="退潮"`：最多 `只观察`
+4. `money_loss_effect="强"`：最多 `只观察`
+5. `sentiment="弱势"`：最多 `低仓试错`
+6. `cycle in ("启动", "主升", "修复")` 且 `sentiment` 不弱、亏钱效应不强：可到 `低仓试错` 或 `可进攻`
 
 报告中的“大盘结论”“短线情绪支持”“买入纪律”都应引用 `market_permission`，避免各模块互相打架。
 
@@ -157,6 +170,8 @@ market_context.collect(pool, trade_date)
 市场许可：只观察
 原因：资金潮汐退潮，亏钱效应强，即使短线周期文件显示主升，也不允许激进开仓。
 ```
+
+盘中流程本次不改造成 `MarketContext` 全量采集。盘中报告仍使用实时指数与候选股快照判断盘面，并显示盘中实时情绪字段不足。V3.14 只保证盘前 MarketContext 不再用当天未收盘日线硬判。
 
 ## 验证标准
 

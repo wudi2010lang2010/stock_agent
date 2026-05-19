@@ -139,6 +139,39 @@ def test_generate_outputs_writes_v312_premarket_trading_loop_sections(tmp_path):
     assert "测试股票4" in markdown
 
 
+def test_generate_outputs_writes_v314_market_context_trust_lines(tmp_path):
+    ctx = MarketContext(
+        trade_date="20260519",
+        data_basis_date="20260518",
+        data_basis_label="上一交易日收盘",
+        market_context_quality="medium",
+        market_context_warnings=["涨跌停与连板数据缺失"],
+        market_permission="只观察",
+        market_permission_reason="资金潮汐退潮，优先防守。",
+        sentiment="中性",
+        up_down_ratio=1.2,
+    )
+
+    generate_outputs(
+        predictions=[_prediction(rank=1)],
+        market_context=ctx,
+        reference_date="20260519",
+        mode="pre_market",
+        cycle="主升",
+        defense_mode=False,
+        weights_used={"popularity": 0.3},
+        output_dir=tmp_path,
+    )
+
+    markdown = (tmp_path / "prediction.md").read_text(encoding="utf-8")
+
+    assert "**报告日期**: 20260519" in markdown
+    assert "**数据基准**: 20260519" not in markdown
+    assert "数据基准：20260518 上一交易日收盘" in markdown
+    assert "数据质量：medium；缺失说明：涨跌停与连板数据缺失" in markdown
+    assert "市场许可：只观察；资金潮汐退潮，优先防守。" in markdown
+
+
 def test_resolve_report_input_prefers_v3_file(tmp_path):
     legacy = tmp_path / "top20_claude.json"
     v3 = tmp_path / "top20_report_input.json"

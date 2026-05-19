@@ -17,7 +17,11 @@ FIELDS = [
 
 
 def build_short_emotion_snapshot(cycle_state: dict[str, Any], market_context: Any) -> dict[str, Any]:
-    missing = [field for field in FIELDS if _get_value(market_context, field) in (None, "")]
+    missing = [
+        field
+        for field in FIELDS
+        if _field_missing(market_context, field)
+    ]
     confidence = "高" if not missing else "中" if len(missing) <= 3 else "低"
     return {
         "cycle": cycle_state.get("cycle", "混沌"),
@@ -39,3 +43,21 @@ def _get_value(source: Any, field: str, default: Any = None) -> Any:
     if isinstance(source, dict):
         return source.get(field, default)
     return getattr(source, field, default)
+
+
+def _field_missing(source: Any, field: str) -> bool:
+    value = _get_value(source, field)
+    if value in (None, ""):
+        return True
+    if field in {"limit_up_count", "limit_down_count", "max_ladder", "blow_up_rate"}:
+        return not bool(_get_value(source, "limit_stats_available", True))
+    if field in {"advance_rate", "money_loss_effect"}:
+        return not (
+            bool(_get_value(source, "breadth_available", True))
+            or bool(_get_value(source, "limit_stats_available", True))
+        )
+    if field == "theme_persistence":
+        return not bool(_get_value(source, "sector_available", True))
+    if field == "high_position_feedback":
+        return not bool(_get_value(source, "limit_stats_available", True))
+    return False

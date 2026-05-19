@@ -267,6 +267,8 @@ def run_collectors(
     prev_date2: str,
     include_concept: bool = True,
     collector_order: list | None = None,
+    market_context_basis_date: str | None = None,
+    market_context_basis_label: str = "",
 ) -> dict:
     """Sequential collector execution"""
     results = {}
@@ -294,7 +296,13 @@ def run_collectors(
         started = time.perf_counter()
         print(f"[collector] {name} start")
         try:
-            if use_shared_north_flow and name in {"capital_flow", "market_context"}:
+            if name == "market_context":
+                kwargs = {"north_flow": get_shared_north_flow() if use_shared_north_flow else None}
+                if market_context_basis_date or market_context_basis_label:
+                    kwargs["basis_date"] = market_context_basis_date
+                    kwargs["basis_label"] = market_context_basis_label
+                results[name] = fn(candidate_pool, trade_date, prev_date, prev_date2, **kwargs)
+            elif use_shared_north_flow and name == "capital_flow":
                 results[name] = fn(
                     candidate_pool,
                     trade_date,
@@ -358,9 +366,13 @@ def _collect_concept(pool, trade_date, prev_date, prev_date2):
     from .collectors.concept import collect
     return collect(pool, trade_date)
 
-def _collect_market_context(pool, trade_date, prev_date, prev_date2, north_flow=None):
+def _collect_market_context(pool, trade_date, prev_date, prev_date2, north_flow=None, basis_date=None, basis_label=""):
     from .collectors.market_context import collect
-    return collect(pool, trade_date, north_flow=north_flow)
+    ctx = collect(pool, basis_date or trade_date, north_flow=north_flow)
+    ctx.trade_date = trade_date
+    ctx.data_basis_date = basis_date or trade_date
+    ctx.data_basis_label = basis_label
+    return ctx
 
 def _collect_institutional(pool, trade_date, prev_date, prev_date2):
     from .collectors.institutional import collect

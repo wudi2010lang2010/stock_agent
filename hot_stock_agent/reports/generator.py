@@ -168,12 +168,15 @@ def _write_markdown_report(predictions, market_context, reference_date, mode, cy
 
     lines = [
         "# A股热门股票盘前交易辅助报告",
-        f"**预测时间**: {datetime.now().strftime('%Y-%m-%d %H:%M')} | **数据基准**: {reference_date} | **模式**: {mode}",
+        f"**预测时间**: {datetime.now().strftime('%Y-%m-%d %H:%M')} | **报告日期**: {reference_date} | **模式**: {mode}",
         "",
         "> 本报告只做分析、提醒和风控辅助，不自动下单，不构成确定性买卖指令。",
         "",
         "## 大盘",
         "",
+        f"- 数据基准：{getattr(market_context, 'data_basis_date', reference_date)} {getattr(market_context, 'data_basis_label', '')}".rstrip(),
+        f"- 数据质量：{getattr(market_context, 'market_context_quality', 'low')}；缺失说明：{_warnings_text(market_context)}",
+        f"- 市场许可：{getattr(market_context, 'market_permission', '数据不足')}；{getattr(market_context, 'market_permission_reason', '')}",
         f"- 市场情绪：{_value_or_pending(getattr(market_context, 'sentiment', ''))}",
         f"- 涨跌比：{_value_or_pending(getattr(market_context, 'up_down_ratio', None))}",
         f"- 上涨家数：{_value_or_pending(getattr(market_context, 'up_count', None))}，下跌家数：{_value_or_pending(getattr(market_context, 'down_count', None))}",
@@ -302,6 +305,12 @@ def _format_north_flow(market_context):
 
 
 def _market_permission_text(market_context, defense_mode):
+    permission = getattr(market_context, "market_permission", "")
+    reason = getattr(market_context, "market_permission_reason", "")
+    if permission and permission != "数据不足":
+        return f"{permission}；{reason}".strip("；")
+    if permission == "数据不足":
+        return f"{permission}；{reason}".strip("；")
     if defense_mode:
         return "防守模式开启，大盘不支持激进开仓。"
     sentiment = str(getattr(market_context, "sentiment", "") or "")
@@ -333,3 +342,10 @@ def _sector_text(market_context):
     if pct is None:
         return f"{name}；涨幅数据缺失，降低置信度。"
     return f"{name}（{pct:+.2f}%）"
+
+
+def _warnings_text(market_context):
+    warnings = getattr(market_context, "market_context_warnings", []) or []
+    if not warnings:
+        return "无"
+    return "，".join(str(item) for item in warnings if item)

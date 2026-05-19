@@ -1,10 +1,20 @@
 """数据模型定义"""
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from typing import Optional, List
 
 
 class MarketContext(BaseModel):
     trade_date: str
+    data_basis_date: str = ""
+    data_basis_label: str = ""
+    breadth_available: bool = False
+    daily_info_available: bool = False
+    limit_stats_available: bool = False
+    sector_available: bool = False
+    market_context_quality: str = "low"
+    market_context_warnings: List[str] = Field(default_factory=list)
+    market_permission: str = "数据不足"
+    market_permission_reason: str = ""
     up_count: int = 0
     down_count: int = 0
     up_down_ratio: float = 0.0
@@ -25,6 +35,12 @@ class MarketContext(BaseModel):
     market_volatility_detail: str = ""
     north_flow_total: float = 0.0
     north_flow_detail: str = ""
+
+    @model_validator(mode="after")
+    def _default_data_basis_date(self):
+        if not self.data_basis_date:
+            self.data_basis_date = self.trade_date
+        return self
 
 
 class DimensionScores(BaseModel):
