@@ -1,4 +1,4 @@
-# Hot Stock Agent V3.15 Report Executability Implementation Plan
+﻿# Hot Stock Agent V3.15 Report Executability Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -44,7 +44,7 @@
 - Create: `hot_stock_agent/reports/executability.py`
 - Test: `hot_stock_agent/tests/test_v315_report_executability.py`
 
-- [ ] **Step 1: 写红灯测试，覆盖 09:29/09:30 边界**
+- [x] **Step 1: 写红灯测试，覆盖 09:29/09:30 边界**
 
 在 `hot_stock_agent/tests/test_v315_report_executability.py` 新增：
 
@@ -70,7 +70,7 @@ def test_premarket_0930_is_late_premarket():
     assert result["late_warning"] == "当前已过开盘时间，本报告只能作为盘中补充观察，不可按盘前计划直接执行。"
 ```
 
-- [ ] **Step 2: 运行红灯测试**
+- [x] **Step 2: 运行红灯测试**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -79,7 +79,7 @@ pytest hot_stock_agent/tests/test_v315_report_executability.py::test_premarket_0
 
 预期：失败，`hot_stock_agent.reports.executability` 尚不存在。
 
-- [ ] **Step 3: 实现 `build_run_phase()`**
+- [x] **Step 3: 实现 `build_run_phase()`**
 
 创建 `hot_stock_agent/reports/executability.py`：
 
@@ -108,7 +108,7 @@ def build_run_phase(mode: str, generated_dt: datetime | None = None) -> dict:
     return {"run_phase": mode, "is_late_premarket": False, "late_warning": ""}
 ```
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -125,7 +125,7 @@ pytest hot_stock_agent/tests/test_v315_report_executability.py::test_premarket_0
 - Create: `hot_stock_agent/trading/personal_filter.py`
 - Test: `hot_stock_agent/tests/test_v315_personal_filter.py`
 
-- [ ] **Step 1: 写红灯测试**
+- [x] **Step 1: 写红灯测试**
 
 创建 `hot_stock_agent/tests/test_v315_personal_filter.py`：
 
@@ -165,7 +165,7 @@ def test_bj_market_is_not_tradable():
     assert "北交所权限/风险不适合当前账户" in result["block_reasons"]
 ```
 
-- [ ] **Step 2: 运行红灯测试**
+- [x] **Step 2: 运行红灯测试**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -174,7 +174,7 @@ pytest hot_stock_agent/tests/test_v315_personal_filter.py -q
 
 预期：失败，模块尚不存在。
 
-- [ ] **Step 3: 实现 personal_filter**
+- [x] **Step 3: 实现 personal_filter**
 
 创建 `hot_stock_agent/trading/personal_filter.py`：
 
@@ -264,7 +264,7 @@ def _is_new_third_board(ts_code: str) -> bool:
     return ts_code.startswith("4") or ts_code.startswith("8")
 ```
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -283,7 +283,7 @@ pytest hot_stock_agent/tests/test_v315_personal_filter.py -q
 - Test: `hot_stock_agent/tests/test_v315_report_executability.py`
 - Test: `hot_stock_agent/tests/test_v3_outputs.py`
 
-- [ ] **Step 1: 写红灯测试，覆盖市场许可降级和结构化字段**
+- [x] **Step 1: 写红灯测试，覆盖市场许可降级和结构化字段**
 
 追加到 `hot_stock_agent/tests/test_v315_report_executability.py`：
 
@@ -402,7 +402,7 @@ def test_market_allowed_failed_downgrades_top3_even_when_permission_can_attack(t
     assert "大盘不通过" in "；".join(report_input["predictions"][0]["execution_downgrade_reasons"])
 ```
 
-- [ ] **Step 2: 运行红灯测试**
+- [x] **Step 2: 运行红灯测试**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -411,7 +411,7 @@ pytest hot_stock_agent/tests/test_v315_report_executability.py -q
 
 预期：失败，`generate_outputs()` 尚不支持 `generated_dt`，也未生成执行适配字段。
 
-- [ ] **Step 3: 扩展 `executability.py`**
+- [x] **Step 3: 扩展 `executability.py`**
 
 在 `hot_stock_agent/reports/executability.py` 追加：
 
@@ -479,7 +479,7 @@ def personal_filter_text(personal_filter: dict) -> str:
     return "可交易"
 ```
 
-- [ ] **Step 4: 修改 `generate_outputs()` 接收 `generated_dt` 并生成执行态 report_predictions**
+- [x] **Step 4: 修改 `generate_outputs()` 接收 `generated_dt` 并生成执行态 report_predictions**
 
 修改 `hot_stock_agent/reports/generator.py`：
 
@@ -591,7 +591,7 @@ def generate_outputs(
     )
 ```
 
-- [ ] **Step 5: 修改 Markdown 输出降级标题和单票可交易性**
+- [x] **Step 5: 修改 Markdown 输出降级标题和单票可交易性**
 
 修改 `_write_markdown_report()` 签名：
 
@@ -652,7 +652,7 @@ def _write_markdown_report(
         lines.append(f"- 降级原因：{'；'.join(reasons) if reasons else '无'}")
 ```
 
-- [ ] **Step 6: 运行报告执行性测试**
+- [x] **Step 6: 运行报告执行性测试**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -661,7 +661,7 @@ pytest hot_stock_agent/tests/test_v315_report_executability.py -q
 
 预期：全部通过。
 
-- [ ] **Step 7: 运行既有报告测试**
+- [x] **Step 7: 运行既有报告测试**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -679,7 +679,7 @@ pytest hot_stock_agent/tests/test_v3_outputs.py -q
 - Modify: `hot_stock_agent/agents/processors/signal_processor.py`
 - Test: `hot_stock_agent/tests/test_v315_turnover_risk.py`
 
-- [ ] **Step 1: 写红灯测试**
+- [x] **Step 1: 写红灯测试**
 
 创建 `hot_stock_agent/tests/test_v315_turnover_risk.py`：
 
@@ -743,7 +743,7 @@ def test_high_volume_ratio_but_weak_gain_is_volume_stagnation():
     assert result == "放量滞涨"
 ```
 
-- [ ] **Step 2: 运行红灯测试**
+- [x] **Step 2: 运行红灯测试**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -752,7 +752,7 @@ pytest hot_stock_agent/tests/test_v315_turnover_risk.py -q
 
 预期：失败，模块尚不存在。
 
-- [ ] **Step 3: 实现 `classify_turnover_risk()`**
+- [x] **Step 3: 实现 `classify_turnover_risk()`**
 
 创建 `hot_stock_agent/trading/turnover_risk.py`：
 
@@ -807,7 +807,7 @@ def _safe_float(value) -> float:
         return 0.0
 ```
 
-- [ ] **Step 4: 修改 `signal_processor.py` 使用细分标签**
+- [x] **Step 4: 修改 `signal_processor.py` 使用细分标签**
 
 在 `hot_stock_agent/agents/processors/signal_processor.py` 导入：
 
@@ -845,7 +845,7 @@ from ...trading.turnover_risk import classify_turnover_risk
             )
 ```
 
-- [ ] **Step 5: 运行换手测试**
+- [x] **Step 5: 运行换手测试**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -862,7 +862,7 @@ pytest hot_stock_agent/tests/test_v315_turnover_risk.py -q
 - Modify: `hot_stock_agent/reports/quality_report.py`
 - Test: `hot_stock_agent/tests/test_v315_turnover_risk.py`
 
-- [ ] **Step 1: 写红灯测试**
+- [x] **Step 1: 写红灯测试**
 
 追加到 `hot_stock_agent/tests/test_v315_turnover_risk.py`：
 
@@ -916,7 +916,7 @@ def test_quality_report_markdown_renders_turnover_risk_summary():
     assert "- 冲高回落: 1" in markdown
 ```
 
-- [ ] **Step 2: 运行红灯测试**
+- [x] **Step 2: 运行红灯测试**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -925,7 +925,7 @@ pytest hot_stock_agent/tests/test_v315_turnover_risk.py::test_quality_report_cou
 
 预期：失败，报告尚未输出 `turnover_risk_flags`。
 
-- [ ] **Step 3: 修改 quality_report**
+- [x] **Step 3: 修改 quality_report**
 
 在 `hot_stock_agent/reports/quality_report.py` 导入：
 
@@ -960,7 +960,7 @@ def _count_turnover_flags(predictions: list) -> dict:
             lines.append(f"- {flag}: {count}")
 ```
 
-- [ ] **Step 4: 运行测试确认通过**
+- [x] **Step 4: 运行测试确认通过**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -976,7 +976,7 @@ pytest hot_stock_agent/tests/test_v315_turnover_risk.py -q
 **Files:**
 - Modify: `docs/superpowers/plans/2026-05-19-hot-stock-agent-v315-report-executability.md`
 
-- [ ] **Step 1: 运行 V3.15 聚焦测试**
+- [x] **Step 1: 运行 V3.15 聚焦测试**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -985,7 +985,7 @@ pytest hot_stock_agent/tests/test_v315_report_executability.py hot_stock_agent/t
 
 预期：全部通过。
 
-- [ ] **Step 2: 运行相关旧报告测试**
+- [x] **Step 2: 运行相关旧报告测试**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -994,7 +994,7 @@ pytest hot_stock_agent/tests/test_v3_outputs.py hot_stock_agent/tests/test_v314_
 
 预期：全部通过。
 
-- [ ] **Step 3: 运行全量测试**
+- [x] **Step 3: 运行全量测试**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -1003,7 +1003,7 @@ pytest hot_stock_agent/tests -q
 
 预期：全部通过。允许已有 pandas/numpy deprecation warnings。
 
-- [ ] **Step 4: 真实流程验证**
+- [x] **Step 4: 真实流程验证**
 
 ```powershell
 $env:PYTHONPATH='D:\claude_project'
@@ -1018,7 +1018,7 @@ D:\claude_project\hot_stock_agent\output\reports\20260519_v315_executability_ver
 D:\claude_project\hot_stock_agent\output\reports\20260519_v315_executability_verify\data_quality_report.md
 ```
 
-- [ ] **Step 5: 抽查报告关键行**
+- [x] **Step 5: 抽查报告关键行**
 
 ```powershell
 Select-String -LiteralPath D:/claude_project/hot_stock_agent/output/reports/20260519_v315_executability_verify/prediction.md -Encoding UTF8 -Pattern '盘中补跑观察报告|当前已过开盘时间|Top3 优先观察候选|当前市场许可不足|可交易性|最大可买|降级原因|等待盘中确认'
@@ -1035,7 +1035,7 @@ Select-String -LiteralPath D:/claude_project/hot_stock_agent/output/reports/2026
 - `降级原因`
 - `等待盘中确认，不追高`
 
-- [ ] **Step 6: 抽查 JSON 字段**
+- [x] **Step 6: 抽查 JSON 字段**
 
 ```powershell
 $json = Get-Content -LiteralPath D:/claude_project/hot_stock_agent/output/reports/20260519_v315_executability_verify/top20_report_input.json -Encoding UTF8 -Raw | ConvertFrom-Json
@@ -1052,7 +1052,7 @@ $json.predictions[0].execution_downgrade_reasons
 - `personal_filter` 字段存在
 - `execution_downgrade_reasons` 字段存在
 
-- [ ] **Step 7: 抽查数据质量报告**
+- [x] **Step 7: 抽查数据质量报告**
 
 ```powershell
 Select-String -LiteralPath D:/claude_project/hot_stock_agent/output/reports/20260519_v315_executability_verify/data_quality_report.md -Encoding UTF8 -Pattern '换手风险细分|健康高换手|高位爆量分歧|放量滞涨|冲高回落|换手异常'
@@ -1060,7 +1060,7 @@ Select-String -LiteralPath D:/claude_project/hot_stock_agent/output/reports/2026
 
 预期：如果 Top20 存在高换手风险标签，则展示 `### 换手风险细分` 和具体标签计数；如果当日无高换手风险标签，则命令可以无输出，但 JSON 中 `turnover_risk_flags` 应为空对象。
 
-- [ ] **Step 8: 提交实现**
+- [x] **Step 8: 提交实现**
 
 ```powershell
 git status --short

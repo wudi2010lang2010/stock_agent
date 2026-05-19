@@ -11,6 +11,12 @@ from ..utils.formatters import NpEncoder
 from ..config import settings
 from ..context.short_emotion import build_short_emotion_snapshot
 from ..models.state import MarketContext
+from .executability import (
+    adapt_prediction_for_report,
+    build_run_phase,
+    personal_filter_text,
+    should_downgrade_top3,
+)
 from .funnel_checks import build_funnel_checks
 
 console = Console()
@@ -44,18 +50,24 @@ def generate_outputs(
     weights_used: dict,
     watch_list: list = None,
     output_dir: Path = None,
+    generated_dt: datetime = None,
 ):
     """生成 top20_full.json + top20_report_input.json + prediction.md"""
     if output_dir is None:
         output_dir = settings.REPORTS_DIR / reference_date
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    generated_at = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    generated_dt = generated_dt or datetime.now()
+    generated_at = generated_dt.strftime("%Y-%m-%dT%H:%M:%S")
+    run_phase = build_run_phase(mode, generated_dt)
 
     header = {
         "generated_at": generated_at,
         "mode": mode,
         "reference_date": reference_date,
+        "run_phase": run_phase["run_phase"],
+        "is_late_premarket": run_phase["is_late_premarket"],
+        "late_warning": run_phase["late_warning"],
         "market_context": market_context.model_dump() if hasattr(market_context, "model_dump") else market_context,
         "cycle": cycle,
         "defense_mode": defense_mode,
@@ -85,29 +97,51 @@ def generate_outputs(
         {"cycle": cycle, "defense_mode": defense_mode},
         market_context,
     )
-    report_predictions = []
+    base_report_predictions = []
     for p in predictions[:settings.OUTPUT_TOP_N]:
+        funnel_checks = build_funnel_checks(p, market_for_funnel, emotion_for_funnel)
+        base_report_predictions.append(
+            adapt_prediction_for_report(
+                p,
+                market_context,
+                funnel_checks,
+                report_downgraded=False,
+            )
+        )
+
+    report_downgraded = should_downgrade_top3(market_context, base_report_predictions[:3])
+    report_predictions = []
+    for p in base_report_predictions:
+        adapted = adapt_prediction_for_report(
+            p,
+            market_context,
+            p.get("funnel_checks", {}),
+            report_downgraded=report_downgraded,
+        )
         report_predictions.append({
-            "rank": p.get("rank"),
-            "ts_code": p.get("ts_code"),
-            "name": p.get("name"),
-            "total_score": p.get("total_score"),
-            "dimensions": p.get("dimensions"),
-            "risk_level": p.get("risk_level"),
-            "risk_flags": p.get("risk_flags"),
-            "reason_short": p.get("reason_short"),
-            "conflict_alerts": p.get("conflict_alerts", []),
-            "game_state": p.get("game_state", ""),
-            "is_alpha": p.get("is_alpha", False),
-            "alpha_type": p.get("alpha_type", ""),
-            "sector_name": p.get("sector_name", ""),
-            "concept_tags": p.get("concept_tags", []),
-            "tag": p.get("tag", ""),
-            "data_quality": p.get("data_quality", {}),
-            "trading_strategy": p.get("trading_strategy", {}),
-            "watch_strategy": p.get("watch_strategy", ""),
-            "capital_tide": p.get("capital_tide", {}),
-            "funnel_checks": build_funnel_checks(p, market_for_funnel, emotion_for_funnel),
+            "rank": adapted.get("rank"),
+            "ts_code": adapted.get("ts_code"),
+            "name": adapted.get("name"),
+            "total_score": adapted.get("total_score"),
+            "dimensions": adapted.get("dimensions"),
+            "risk_level": adapted.get("risk_level"),
+            "risk_flags": adapted.get("risk_flags"),
+            "reason_short": adapted.get("reason_short"),
+            "conflict_alerts": adapted.get("conflict_alerts", []),
+            "game_state": adapted.get("game_state", ""),
+            "is_alpha": adapted.get("is_alpha", False),
+            "alpha_type": adapted.get("alpha_type", ""),
+            "sector_name": adapted.get("sector_name", ""),
+            "concept_tags": adapted.get("concept_tags", []),
+            "tag": adapted.get("tag", ""),
+            "data_quality": adapted.get("data_quality", {}),
+            "trading_strategy": adapted.get("trading_strategy", {}),
+            "trading_strategy_original": adapted.get("trading_strategy_original", {}),
+            "watch_strategy": adapted.get("watch_strategy", ""),
+            "capital_tide": adapted.get("capital_tide", {}),
+            "funnel_checks": adapted.get("funnel_checks", {}),
+            "personal_filter": adapted.get("personal_filter", {}),
+            "execution_downgrade_reasons": adapted.get("execution_downgrade_reasons", []),
         })
 
     report_input_data = {**header, "predictions": report_predictions}
@@ -127,7 +161,18 @@ def generate_outputs(
 
     # ── prediction.md ──
     md_path = output_dir / "prediction.md"
-    _write_markdown_report(predictions, market_context, reference_date, mode, cycle, defense_mode, md_path)
+    _write_markdown_report(
+        report_predictions,
+        market_context,
+        reference_date,
+        mode,
+        cycle,
+        defense_mode,
+        md_path,
+        run_phase=run_phase,
+        report_downgraded=report_downgraded,
+        generated_dt=generated_dt,
+    )
     console.print(f"[green]prediction.md → {md_path}[/green]")
 
     return full_data, report_input_data
@@ -150,7 +195,18 @@ def print_risk_panels(predictions: list):
             print(f"[ALPHA] {p.get('ts_code')} {p.get('name')} | type={p.get('alpha_type')}")
 
 
-def _write_markdown_report(predictions, market_context, reference_date, mode, cycle, defense_mode, path):
+def _write_markdown_report(
+    predictions,
+    market_context,
+    reference_date,
+    mode,
+    cycle,
+    defense_mode,
+    path,
+    run_phase=None,
+    report_downgraded=False,
+    generated_dt=None,
+):
     output_n = settings.DEFENSE_TOP_N if defense_mode else settings.FINAL_TOP_N
     top_candidates = predictions[:min(3, output_n)]
     backup_candidates = predictions[3:output_n]
@@ -165,13 +221,22 @@ def _write_markdown_report(predictions, market_context, reference_date, mode, cy
     )
     market_for_funnel = _market_context_to_funnel_dict(market_context)
     emotion_missing = "无" if not emotion["missing_fields"] else ", ".join(emotion["missing_fields"])
+    run_phase = run_phase or build_run_phase(mode, generated_dt)
+    generated_dt = generated_dt or datetime.now()
+    title = "# A股热门股票盘中补跑观察报告" if run_phase.get("is_late_premarket") else "# A股热门股票盘前交易辅助报告"
+    top3_title = "## Top3 优先观察候选" if report_downgraded else "## Top3 核心候选"
 
     lines = [
-        "# A股热门股票盘前交易辅助报告",
-        f"**预测时间**: {datetime.now().strftime('%Y-%m-%d %H:%M')} | **报告日期**: {reference_date} | **模式**: {mode}",
+        title,
+        f"**预测时间**: {generated_dt.strftime('%Y-%m-%d %H:%M')} | **报告日期**: {reference_date} | **模式**: {mode}",
         "",
         "> 本报告只做分析、提醒和风控辅助，不自动下单，不构成确定性买卖指令。",
         "",
+    ]
+    if run_phase.get("late_warning"):
+        lines.extend([f"> {run_phase['late_warning']}", ""])
+
+    lines.extend([
         "## 大盘",
         "",
         f"- 数据基准：{getattr(market_context, 'data_basis_date', reference_date)} {getattr(market_context, 'data_basis_label', '')}".rstrip(),
@@ -216,10 +281,15 @@ def _write_markdown_report(predictions, market_context, reference_date, mode, cy
         "| 第七层 | 风控过滤 | 使用风险等级、风险标签和维度冲突过滤，单票纪律线按 -5% 管理。 |",
         "| 第八层 | Top3/Top10 输出 | Top3 为核心候选，Top4-10 为备选观察，不等于买入清单。 |",
         "",
-        "## Top3 核心候选",
+        top3_title,
         "",
-    ]
-    lines.append("- 定位：核心候选，不等于无条件买入；盘中仍需验证大盘、板块和个股承接。")
+    ])
+    if report_downgraded:
+        lines.append("> 当前市场许可不足，Top3 只代表观察优先级，不代表开仓顺序。")
+        lines.append("")
+        lines.append("- 定位：优先观察候选，不代表开仓顺序；只有盘中确认后才考虑。")
+    else:
+        lines.append("- 定位：核心候选，不等于无条件买入；盘中仍需验证大盘、板块和个股承接。")
     lines.append(_render_premarket_candidate_table(top_candidates))
     lines.extend([
         "",
@@ -248,9 +318,14 @@ def _write_markdown_report(predictions, market_context, reference_date, mode, cy
     lines.extend(["", "### Top3 条件化交易策略", ""])
     for p in top_candidates:
         strategy = p.get("trading_strategy", {})
-        funnel = build_funnel_checks(p, market_for_funnel, emotion)
+        funnel = p.get("funnel_checks") or build_funnel_checks(p, market_for_funnel, emotion)
+        personal = p.get("personal_filter", {})
+        reasons = p.get("execution_downgrade_reasons", [])
         lines.append(f"### {p.get('rank')}、{p.get('name', '')}（{p.get('ts_code', '')}）")
         lines.append(f"- 漏斗检查：{funnel['summary']}")
+        lines.append(f"- 可交易性：{personal_filter_text(personal)}")
+        lines.append(f"- 最大可买：{personal.get('max_affordable_lots', 0)} 手，约 {personal.get('estimated_position_amount', 0)} 元")
+        lines.append(f"- 降级原因：{'；'.join(reasons) if reasons else '无'}")
         lines.append(f"- 买入时机：{strategy.get('buy_timing', '缺少盘中确认，策略可信度下降。')}")
         lines.append(f"- 仓位建议：{strategy.get('position_suggestion', '谨慎观察。')}")
         lines.append(f"- 触发条件：{'；'.join(strategy.get('entry_conditions', []))}")

@@ -1,4 +1,5 @@
 from pathlib import Path
+from datetime import datetime
 
 from hot_stock_agent.models.state import MarketContext
 from hot_stock_agent.context.overnight_context import write_overnight_context_files
@@ -97,6 +98,7 @@ def test_generate_outputs_writes_v312_premarket_trading_loop_sections(tmp_path):
         top_sector_pct=2.35,
         north_flow_total=12.5,
         north_flow_detail="北向资金净流入",
+        market_permission="可进攻",
     )
     generate_outputs(
         predictions=[_prediction(rank=i) for i in range(1, 11)],
@@ -107,6 +109,7 @@ def test_generate_outputs_writes_v312_premarket_trading_loop_sections(tmp_path):
         defense_mode=False,
         weights_used={"popularity": 0.3},
         output_dir=tmp_path,
+        generated_dt=datetime(2026, 5, 14, 9, 29),
     )
 
     markdown = (tmp_path / "prediction.md").read_text(encoding="utf-8")

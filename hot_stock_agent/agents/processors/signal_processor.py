@@ -3,6 +3,7 @@ import pandas as pd
 import numpy as np
 from typing import Optional
 from ...config import settings
+from ...trading.turnover_risk import classify_turnover_risk
 
 
 CRITICAL_RISK_FLAGS = {"连板过热", "即将解禁", "业绩预警"}
@@ -466,10 +467,22 @@ def _detect_risks(scores: dict, technical_data: dict, popularity_data: dict, cap
         if rsi > settings.RISK_RSI_OVERBOUGHT:
             flags.append("高位超买")
 
-        # 换手异常
+        # 换手风险细分：只替换标签表达，不修改评分权重和排序。
         turn = float(db_map.get(code, {}).get("turnover_rate", 0))
         if turn > settings.RISK_TURNOVER_ABNORMAL:
-            flags.append("换手异常")
+            raw = scores[code].get("raw", {})
+            daily_row = db_map.get(code, {})
+            flags.append(
+                classify_turnover_risk(
+                    turnover_rate=turn,
+                    pct_chg=raw.get("pct_chg", daily_row.get("pct_chg", 0)),
+                    close=raw.get("close", daily_row.get("close", 0)),
+                    open=raw.get("open", daily_row.get("open", 0)),
+                    high=raw.get("high", daily_row.get("high", 0)),
+                    low=raw.get("low", daily_row.get("low", 0)),
+                    volume_ratio=raw.get("volume_ratio", daily_row.get("volume_ratio", 0)),
+                )
+            )
 
         # 炸板风险
         if code in limit_map:

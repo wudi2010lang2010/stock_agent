@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ..utils.local_data_store import concept_detail_path
 from ..utils.formatters import NpEncoder
+from ..trading.turnover_risk import is_turnover_risk_label
 
 
 def build_quality_report(
@@ -53,6 +54,7 @@ def build_quality_report(
         "high_risk_count": sum(1 for item in (predictions or [])[:20] if item.get("risk_level") == "高"),
         "medium_risk_count": sum(1 for item in (predictions or [])[:20] if item.get("risk_level") == "中"),
         "risk_flags": _count_flags(predictions or []),
+        "turnover_risk_flags": _count_turnover_flags(predictions or []),
     }
 
     return {
@@ -193,6 +195,15 @@ def _count_flags(predictions: list) -> dict:
     return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
 
 
+def _count_turnover_flags(predictions: list) -> dict:
+    counts = {}
+    for item in predictions[:20]:
+        for flag in item.get("risk_flags", []) or []:
+            if is_turnover_risk_label(flag):
+                counts[flag] = counts.get(flag, 0) + 1
+    return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
+
+
 def _render_markdown(report: dict) -> str:
     lines = [
         "# 数据质量报告",
@@ -261,5 +272,9 @@ def _render_markdown(report: dict) -> str:
     ])
     if risks.get("risk_flags"):
         for flag, count in risks["risk_flags"].items():
+            lines.append(f"- {flag}: {count}")
+    if risks.get("turnover_risk_flags"):
+        lines.extend(["", "### 换手风险细分"])
+        for flag, count in risks["turnover_risk_flags"].items():
             lines.append(f"- {flag}: {count}")
     return "\n".join(lines)

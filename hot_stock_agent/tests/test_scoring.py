@@ -7,6 +7,7 @@ from hot_stock_agent.agents.processors.signal_processor import process_signals
 from hot_stock_agent.agents.processors.scoring_engine import calculate_scores
 from hot_stock_agent.agents.processors.rank_aggregator import build_reason_short, aggregate_ranks
 from hot_stock_agent.agents.processors.copilot_reasoning import detect_conflicts
+from hot_stock_agent.trading.turnover_risk import is_turnover_risk_label
 
 
 def _make_mock_popularity(codes_with_ranks):
@@ -193,7 +194,7 @@ def test_risk_detection():
 
     assert "连板过热" in flags, f"应有连板过热, got {flags}"
     assert "高位超买" in flags, f"应有高位超买, got {flags}"
-    assert "换手异常" in flags, f"应有换手异常, got {flags}"
+    assert any(is_turnover_risk_label(flag) for flag in flags), f"应有换手风险细分标签, got {flags}"
     assert "资金背离" in flags, f"应有资金背离, got {flags}"
 
     print(f"[PASS] risk detection: 4 risk flags triggered {flags}")
