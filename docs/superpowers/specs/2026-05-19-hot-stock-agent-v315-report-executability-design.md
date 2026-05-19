@@ -29,6 +29,7 @@ V3.15 的目标不是让系统自动交易，也不是改变模型评分，而�
 - 不新增自动下单。
 - 不重构数据源。
 - 不把个人过滤规则变成硬删除规则。不可交易股票仍可作为观察池中的市场风向样本，但不能输出交易计划。
+- `personal_filter` 只影响报告表达，不改变 `rank`，不删除候选股，不改变评分，不改变 `top20_full.json` 的原始排序。
 
 ## 总体方案
 
@@ -62,6 +63,11 @@ run_phase = "盘中补跑"
 is_late_premarket = True
 late_warning = "当前已过开盘时间，本报告只能作为盘中补充观察，不可按盘前计划直接执行。"
 ```
+
+时间边界：
+
+- `09:29` 不算盘中补跑。
+- `09:30` 及以后算盘中补跑。
 
 ### Markdown 表达
 
@@ -213,6 +219,10 @@ def classify_turnover_risk(turnover_rate, pct_chg, close, open, high, low, volum
 
 具体阈值在计划阶段结合现有风险标签逻辑确定，原则是先保持保守、可测试、可解释。
 
+### 范围约束
+
+换手风险细分只替换风险标签表达和质量报告统计，不修改评分权重，不改变排序，不扩大候选池。
+
 ## Task 5：报告输出改造
 
 ### Top3 区块
@@ -299,6 +309,16 @@ python hot_stock_agent/main.py --mode pre_market --date 20260519 --force --outpu
 - `data_quality_report.md` 能统计细分换手标签。
 - 全量测试通过。
 - 不改变原始评分权重和排名逻辑。
+- `prediction.md`、`top20_report_input.json`、`data_quality_report.md` 三处输出保持一致。
+
+## 执行补充要求
+
+1. `personal_filter` 只影响报告表达，不改变原始排名，不删除候选股，不改变评分。
+2. 不可交易股票可以保留在 Top10/观察池中，但不能输出完整交易计划，只能输出观察说明。
+3. `09:29` 不算盘中补跑；`09:30` 及以后算盘中补跑。
+4. 换手风险细分只替换风险标签表达，不修改评分权重和排序。
+5. 本版本优先保证 `prediction.md`、`top20_report_input.json`、`data_quality_report.md` 三处输出一致。
+6. 如果实现过程中发现改动范围过大，优先完成 Task 1、Task 2、Task 3，Task 4 换手细分可以单独提交。
 
 ## 风险与后续
 
