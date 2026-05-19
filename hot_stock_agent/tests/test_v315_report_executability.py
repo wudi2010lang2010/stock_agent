@@ -6,12 +6,13 @@ from hot_stock_agent.reports.executability import build_run_phase
 from hot_stock_agent.reports.generator import generate_outputs
 
 
-def test_premarket_0929_is_not_late_premarket():
+def test_premarket_0929_is_auction_stage():
+    """V3.16: 09:15-09:30 is auction stage, not pre-market."""
     result = build_run_phase("pre_market", datetime(2026, 5, 19, 9, 29))
 
-    assert result["run_phase"] == "盘前"
-    assert result["is_late_premarket"] is False
-    assert result["late_warning"] == ""
+    assert result["run_phase"] == "竞价阶段"
+    assert result["is_late_premarket"] is True
+    assert "竞价" in result["late_warning"]
 
 
 def test_premarket_0930_is_late_premarket():

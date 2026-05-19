@@ -16,13 +16,22 @@ FIELDS = [
 ]
 
 
-def build_short_emotion_snapshot(cycle_state: dict[str, Any], market_context: Any) -> dict[str, Any]:
+def build_short_emotion_snapshot(
+    cycle_state: dict[str, Any],
+    market_context: Any,
+    basis_date: str = "",
+    source: str = "",
+) -> dict[str, Any]:
     missing = [
         field
         for field in FIELDS
         if _field_missing(market_context, field)
     ]
     confidence = "高" if not missing else "中" if len(missing) <= 3 else "低"
+    if not basis_date:
+        basis_date = _get_value(market_context, "data_basis_date", "")
+    if not source:
+        source = _get_value(market_context, "data_basis_label", "上一交易日收盘")
     return {
         "cycle": cycle_state.get("cycle", "混沌"),
         "defense_mode": bool(cycle_state.get("defense_mode", False)),
@@ -36,6 +45,8 @@ def build_short_emotion_snapshot(cycle_state: dict[str, Any], market_context: An
         "theme_persistence": _get_value(market_context, "theme_persistence", "待完善"),
         "confidence": confidence,
         "missing_fields": missing,
+        "basis_date": basis_date,
+        "source": source,
     }
 
 

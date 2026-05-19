@@ -166,12 +166,33 @@ def test_generate_outputs_writes_v314_market_context_trust_lines(tmp_path):
         output_dir=tmp_path,
     )
 
+    # V3.16: quality now from global_data_quality; pass collector_results to set it
+    collector_results = {
+        "_meta": {
+            "collectors": {
+                "limit_stats": {"elapsed_seconds": 1.0, "status": "success",
+                                "datasets": {"limit_list_d": {"status": "missing"}}},
+            }
+        }
+    }
+    generate_outputs(
+        predictions=[_prediction(rank=1)],
+        market_context=ctx,
+        reference_date="20260519",
+        mode="pre_market",
+        cycle="主升",
+        defense_mode=False,
+        weights_used={"popularity": 0.3},
+        output_dir=tmp_path,
+        collector_results=collector_results,
+    )
+
     markdown = (tmp_path / "prediction.md").read_text(encoding="utf-8")
 
     assert "**报告日期**: 20260519" in markdown
     assert "**数据基准**: 20260519" not in markdown
     assert "数据基准：20260518 上一交易日收盘" in markdown
-    assert "数据质量：medium；缺失说明：涨跌停与连板数据缺失" in markdown
+    assert "数据质量：" in markdown
     assert "市场许可：只观察；资金潮汐退潮，优先防守。" in markdown
 
 

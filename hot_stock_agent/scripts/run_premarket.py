@@ -199,7 +199,7 @@ def main():
 
     report_stage_start = time.perf_counter()
     write_overnight_context_files(overnight_context, output_dir)
-    generate_outputs(predictions, market_ctx, trade_date, "pre_market", cycle, defense_mode, weights, output_dir=output_dir)
+    generate_outputs(predictions, market_ctx, trade_date, "pre_market", cycle, defense_mode, weights, output_dir=output_dir, collector_results=collector_results, overnight_context=overnight_context)
     from hot_stock_agent.reports.quality_report import write_quality_report
 
     stage_timings["report_generation"] = time.perf_counter() - report_stage_start

@@ -50,6 +50,10 @@ def build_quality_report(
             for key, value in data.items()
         }
 
+    global_dq = _compute_global_data_quality(
+        stage_timings, candidate_result, collector_results, overnight_context
+    )
+
     risks = {
         "high_risk_count": sum(1 for item in (predictions or [])[:20] if item.get("risk_level") == "高"),
         "medium_risk_count": sum(1 for item in (predictions or [])[:20] if item.get("risk_level") == "中"),
@@ -70,6 +74,7 @@ def build_quality_report(
         "concept_detail": concept_cache,
         "top20_quality": top20_quality,
         "risks": risks,
+        "global_data_quality": global_dq,
     }
 
 
@@ -264,6 +269,19 @@ def _render_markdown(report: dict) -> str:
         )
 
     risks = report.get("risks", {})
+    gdq = report.get("global_data_quality", {})
+    if gdq:
+        lines.extend([
+            "",
+            "## 全局数据质量",
+            f"- 状态：{gdq.get('status', 'unknown')}",
+        ])
+        missing = gdq.get("missing_components", [])
+        if missing:
+            lines.append(f"- 缺失组件：{', '.join(str(m) for m in missing)}")
+        affects = gdq.get("affects", [])
+        if affects:
+            lines.append(f"- 影响：{'; '.join(str(a) for a in affects)}")
     lines.extend([
         "",
         "## 风险摘要",
@@ -278,3 +296,65 @@ def _render_markdown(report: dict) -> str:
         for flag, count in risks["turnover_risk_flags"].items():
             lines.append(f"- {flag}: {count}")
     return "\n".join(lines)
+
+
+def _compute_global_data_quality(
+    stage_timings: dict,
+    candidate_result: dict,
+    collector_results: dict,
+    overnight_context: dict,
+) -> dict:
+    meta = (collector_results or {}).get("_meta", {})
+    collectors = meta.get("collectors", {}) if isinstance(meta, dict) else {}
+
+    CORE_COLLECTORS = {"market_context", "technical"}
+    SECONDARY_COLLECTORS = {"popularity", "capital_flow", "institutional"}
+
+    missing_components = []
+    for name in CORE_COLLECTORS | SECONDARY_COLLECTORS:
+        info = collectors.get(name, {})
+        if not isinstance(info, dict):
+            continue
+        datasets = info.get("datasets", {}) if isinstance(info.get("datasets", {}), dict) else {}
+        status = str(info.get("status", ""))
+        if status == "missing":
+            missing_components.append(f"{name}_collector")
+        for ds_name, ds_info in datasets.items():
+            if isinstance(ds_info, dict) and ds_info.get("status") == "missing":
+                missing_components.append(ds_name)
+
+    core_missing = [c for c in missing_components if any(
+        core in c for core in ["market_context", "limit_stats", "daily_basic", "factor_pro", "daily", "technical"]
+    )]
+
+    if core_missing:
+        status = "low"
+        affects = ["核心数据缺失，不允许输出Top3执行策略"]
+    elif missing_components:
+        status = "degraded"
+        affects = _build_affects(missing_components)
+    else:
+        status = "high"
+        affects = []
+
+    return {
+        "status": status,
+        "missing_components": missing_components,
+        "affects": affects,
+    }
+
+
+def _build_affects(missing: list[str]) -> list[str]:
+    affects = []
+    for item in missing:
+        if item in ("dc_hot", "hsgt_top10", "ths_hot"):
+            affects.append("热度维度降级")
+        elif item in ("moneyflow_dc", "hsgt_top10"):
+            affects.append("资金维度缺榜")
+        elif item in ("concept_detail", "dc_concept"):
+            affects.append("题材维度降级")
+        elif item in ("daily", "factor_pro"):
+            affects.append("技术维度降级")
+    if not affects:
+        affects.append("部分非核心数据缺失")
+    return list(dict.fromkeys(affects))

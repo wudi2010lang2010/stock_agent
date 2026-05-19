@@ -2,6 +2,8 @@ import json
 from datetime import datetime
 from pathlib import Path
 
+from hot_stock_agent.reports.theme_filter import is_excluded_theme
+
 
 def build_empty_overnight_context(trade_date: str, prev_trade_date: str) -> dict:
     return {
@@ -49,7 +51,7 @@ def summarize_market_review(limit_df, concept_detail) -> dict:
     if concept_detail is not None and not concept_detail.empty and "concept_name" in concept_detail.columns:
         up_codes = set(limit_up["ts_code"].dropna().astype(str).tolist())
         concept_up = concept_detail[concept_detail["ts_code"].isin(up_codes)]
-        counts = concept_up["concept_name"].value_counts().head(10)
+        counts = concept_up["concept_name"].value_counts().head(20)
         strong_themes = [
             {
                 "theme_name": name,
@@ -57,7 +59,8 @@ def summarize_market_review(limit_df, concept_detail) -> dict:
                 "reason": f"昨日涨停股中有 {int(count)} 只属于该题材。",
             }
             for name, count in counts.items()
-        ]
+            if not is_excluded_theme(name)
+        ][:10]
 
     limit_up_count = int(len(limit_up))
     if limit_up_count >= 80 and max_ladder >= 4:

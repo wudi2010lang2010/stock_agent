@@ -3,25 +3,69 @@ from __future__ import annotations
 
 from copy import deepcopy
 from datetime import datetime, time
+from zoneinfo import ZoneInfo
 
 from hot_stock_agent.trading.personal_filter import apply_personal_filter
+from hot_stock_agent.reports.theme_filter import is_excluded_theme
 
 
+CST = ZoneInfo("Asia/Shanghai")
+AUCTION_START = time(9, 15)
+MARKET_OPEN = time(9, 30)
+MARKET_CLOSE = time(15, 0)
+
+AUCTION_WARNING = "当前处于竞价阶段，不可按盘前计划直接执行。"
 LATE_PREMARKET_WARNING = "当前已过开盘时间，本报告只能作为盘中补充观察，不可按盘前计划直接执行。"
+POST_MARKET_WARNING = "报告生成时间已过当日收盘，不可用于当天实盘执行，只能用于复盘验证。"
 DOWNGRADED_BUY_TIMING = "等待盘中确认，不追高"
 
 
+def _now_cst() -> datetime:
+    return datetime.now(CST)
+
+
 def build_run_phase(mode: str, generated_dt: datetime | None = None) -> dict:
-    generated_dt = generated_dt or datetime.now()
-    if mode == "pre_market" and generated_dt.time() >= time(9, 30):
-        return {
-            "run_phase": "盘中补跑",
-            "is_late_premarket": True,
-            "late_warning": LATE_PREMARKET_WARNING,
-        }
+    generated_dt = generated_dt or _now_cst()
     if mode == "pre_market":
-        return {"run_phase": "盘前", "is_late_premarket": False, "late_warning": ""}
-    return {"run_phase": mode, "is_late_premarket": False, "late_warning": ""}
+        t = generated_dt.time()
+        if t >= MARKET_CLOSE:
+            return {
+                "run_phase": "盘后回放",
+                "is_late_premarket": True,
+                "is_post_market": True,
+                "late_warning": POST_MARKET_WARNING,
+            }
+        if t >= MARKET_OPEN:
+            return {
+                "run_phase": "盘中补跑",
+                "is_late_premarket": True,
+                "is_post_market": False,
+                "late_warning": LATE_PREMARKET_WARNING,
+            }
+        if t >= AUCTION_START:
+            return {
+                "run_phase": "竞价阶段",
+                "is_late_premarket": True,
+                "is_post_market": False,
+                "late_warning": AUCTION_WARNING,
+            }
+        return {
+            "run_phase": "盘前",
+            "is_late_premarket": False,
+            "is_post_market": False,
+            "late_warning": "",
+        }
+    return {"run_phase": mode, "is_late_premarket": False, "is_post_market": False, "late_warning": ""}
+
+
+def resolve_report_mode(mode: str, run_phase: dict) -> str:
+    if run_phase.get("is_post_market"):
+        return "post_market_replay"
+    if run_phase.get("is_late_premarket"):
+        if run_phase.get("run_phase") == "竞价阶段":
+            return "auction"
+        return "late_premarket"
+    return mode
 
 
 def market_permission_allows_attack(market_context) -> bool:
@@ -109,10 +153,10 @@ def _select_execution_theme(entry: dict, market_context) -> str:
 
     ths_tags = entry.get("ths_reason_tags") or raw.get("ths_reason_tags") or []
     if isinstance(ths_tags, str):
-        ths_tags = [ths_tags]
+        ths_tags = [tag.strip() for tag in ths_tags.split("，")]
     for tag in ths_tags:
         tag_text = str(tag).strip()
-        if tag_text:
+        if tag_text and not is_excluded_theme(tag_text):
             return tag_text
 
     return str(raw.get("context_theme_name", "") or "").strip()

@@ -16,8 +16,10 @@ from .executability import (
     build_run_phase,
     personal_filter_text,
     should_downgrade_top3,
+    resolve_report_mode,
 )
 from .funnel_checks import build_funnel_checks
+from .sector_matcher import classify_sector_membership, get_excluded_theme_tags
 
 console = Console()
 
@@ -51,6 +53,11 @@ def generate_outputs(
     watch_list: list = None,
     output_dir: Path = None,
     generated_dt: datetime = None,
+    collector_results: dict = None,
+    stage_timings: dict = None,
+    candidate_result: dict = None,
+    global_data_quality: dict = None,
+    overnight_context: dict = None,
 ):
     """生成 top20_full.json + top20_report_input.json + prediction.md"""
     if output_dir is None:
@@ -61,25 +68,39 @@ def generate_outputs(
     generated_at = generated_dt.strftime("%Y-%m-%dT%H:%M:%S")
     run_phase = build_run_phase(mode, generated_dt)
 
+    # ── 执行层辅助数据：必须在 header 之前构建 ──
+    market_for_funnel = _market_context_to_funnel_dict(market_context)
+    emotion_for_funnel = build_short_emotion_snapshot(
+        {"cycle": cycle, "defense_mode": defense_mode},
+        market_context,
+    )
+    global_dq = global_data_quality if global_data_quality is not None else _compute_global_dq(collector_results)
+
+    # 情绪双口径对比
+    overnight_review = (overnight_context or {}).get("market_review", {})
+    emotion_basis_compare = _build_emotion_basis_compare(
+        overnight_review, emotion_for_funnel, getattr(market_context, "data_basis_date", ""),
+    )
+
+    resolved_mode = resolve_report_mode(mode, run_phase)
     header = {
         "generated_at": generated_at,
-        "mode": mode,
+        "mode": resolved_mode,
         "reference_date": reference_date,
         "run_phase": run_phase["run_phase"],
         "is_late_premarket": run_phase["is_late_premarket"],
+        "is_post_market": run_phase.get("is_post_market", False),
         "late_warning": run_phase["late_warning"],
         "market_context": market_context.model_dump() if hasattr(market_context, "model_dump") else market_context,
+        "short_emotion": emotion_for_funnel,
+        "emotion_basis_compare": emotion_basis_compare,
+        "global_data_quality": global_dq,
         "cycle": cycle,
         "defense_mode": defense_mode,
         "weights_used": weights_used,
     }
 
     # ── 执行层适配：只影响报告表达和复盘视图，不改变原始排名/评分 ──
-    market_for_funnel = _market_context_to_funnel_dict(market_context)
-    emotion_for_funnel = build_short_emotion_snapshot(
-        {"cycle": cycle, "defense_mode": defense_mode},
-        market_context,
-    )
     base_report_predictions = []
     for p in predictions[:settings.OUTPUT_TOP_N]:
         funnel_checks = build_funnel_checks(p, market_for_funnel, emotion_for_funnel)
@@ -92,6 +113,7 @@ def generate_outputs(
             )
         )
 
+    top_sector = getattr(market_context, "top_sector_name", "")
     report_downgraded = should_downgrade_top3(market_context, base_report_predictions[:3])
     report_predictions = []
     for p in base_report_predictions:
@@ -101,7 +123,10 @@ def generate_outputs(
             p.get("funnel_checks", {}),
             report_downgraded=report_downgraded,
         )
-        report_predictions.append(_to_report_prediction(adapted))
+        rp = _to_report_prediction(adapted, top_sector)
+        if global_dq.get("status") == "low":
+            rp["trading_strategy"] = {**rp.get("trading_strategy", {}), "report_suppressed_by_quality": True}
+        report_predictions.append(rp)
 
     execution_by_key = {
         (item.get("rank"), item.get("ts_code")): {
@@ -124,7 +149,7 @@ def generate_outputs(
         )
         full_predictions.append(entry)
 
-    full_data = {**header, "predictions": full_predictions}
+    full_data = {**header, "predictions": full_predictions, "artifact_role": "debug_full_dump"}
     if watch_list:
         full_data["watch_list"] = watch_list
 
@@ -134,7 +159,7 @@ def generate_outputs(
     console.print(f"[green]top20_full.json → {full_path}[/green]")
 
     # ── top20_report_input.json（报告输入：仅维度分 + 标签，不传原始指标）──
-    report_input_data = {**header, "predictions": report_predictions}
+    report_input_data = {**header, "predictions": report_predictions, "artifact_role": "report_input"}
     if watch_list:
         report_input_data["watch_list"] = watch_list
 
@@ -145,23 +170,28 @@ def generate_outputs(
 
     if settings.WRITE_LEGACY_REPORT_INPUT:
         legacy_path = output_dir / settings.LEGACY_REPORT_INPUT_FILE
+        legacy_data = {**report_input_data, "artifact_role": "model_compression_input"}
         with open(legacy_path, "w", encoding="utf-8") as f:
-            json.dump(report_input_data, f, ensure_ascii=False, indent=2, cls=NpEncoder)
+            json.dump(legacy_data, f, ensure_ascii=False, indent=2, cls=NpEncoder)
         console.print(f"[yellow]{settings.LEGACY_REPORT_INPUT_FILE} → {legacy_path}[/yellow]")
 
     # ── prediction.md ──
     md_path = output_dir / "prediction.md"
+    resolved_mode_for_md = resolve_report_mode(mode, run_phase)
     _write_markdown_report(
         report_predictions,
         market_context,
         reference_date,
-        mode,
+        resolved_mode_for_md,
         cycle,
         defense_mode,
         md_path,
         run_phase=run_phase,
         report_downgraded=report_downgraded,
         generated_dt=generated_dt,
+        emotion=emotion_for_funnel,
+        global_data_quality=header.get("global_data_quality", {}),
+        emotion_basis_compare=emotion_basis_compare,
     )
     console.print(f"[green]prediction.md → {md_path}[/green]")
 
@@ -185,7 +215,8 @@ def print_risk_panels(predictions: list):
             print(f"[ALPHA] {p.get('ts_code')} {p.get('name')} | type={p.get('alpha_type')}")
 
 
-def _to_report_prediction(adapted: dict) -> dict:
+def _to_report_prediction(adapted: dict, top_sector_name: str = "") -> dict:
+    concept_tags = adapted.get("concept_tags", [])
     return {
         "rank": adapted.get("rank"),
         "ts_code": adapted.get("ts_code"),
@@ -200,7 +231,9 @@ def _to_report_prediction(adapted: dict) -> dict:
         "is_alpha": adapted.get("is_alpha", False),
         "alpha_type": adapted.get("alpha_type", ""),
         "sector_name": adapted.get("sector_name", ""),
-        "concept_tags": adapted.get("concept_tags", []),
+        "concept_tags": concept_tags,
+        "excluded_theme_tags": get_excluded_theme_tags(concept_tags),
+        "sector_membership": classify_sector_membership(adapted, top_sector_name),
         "tag": adapted.get("tag", ""),
         "data_quality": adapted.get("data_quality", {}),
         "trading_strategy": adapted.get("trading_strategy", {}),
@@ -224,6 +257,9 @@ def _write_markdown_report(
     run_phase=None,
     report_downgraded=False,
     generated_dt=None,
+    emotion=None,
+    global_data_quality=None,
+    emotion_basis_compare=None,
 ):
     output_n = settings.DEFENSE_TOP_N if defense_mode else settings.FINAL_TOP_N
     top_candidates = predictions[:min(3, output_n)]
@@ -233,16 +269,35 @@ def _write_markdown_report(
         if p.get("capital_tide"):
             tide = p.get("capital_tide")
             break
-    emotion = build_short_emotion_snapshot(
+    emotion = emotion or build_short_emotion_snapshot(
         {"cycle": cycle, "defense_mode": defense_mode},
         market_context,
     )
+    global_dq = global_data_quality or {}
+    gdq_status = str(global_dq.get("status", "unknown"))
+    gdq_missing = global_dq.get("missing_components", [])
     market_for_funnel = _market_context_to_funnel_dict(market_context)
     emotion_missing = "无" if not emotion["missing_fields"] else ", ".join(emotion["missing_fields"])
     run_phase = run_phase or build_run_phase(mode, generated_dt)
     generated_dt = generated_dt or datetime.now()
-    title = "# A股热门股票盘中补跑观察报告" if run_phase.get("is_late_premarket") else "# A股热门股票盘前交易辅助报告"
+    if run_phase.get("is_post_market"):
+        title = "# A股热门股票盘后回放观察报告"
+    elif run_phase.get("is_late_premarket"):
+        title = "# A股热门股票盘中补跑观察报告"
+    else:
+        title = "# A股热门股票盘前交易辅助报告"
     top3_title = "## Top3 优先观察候选" if report_downgraded else "## Top3 核心候选"
+
+    # Build data quality line from global_data_quality
+    core_missing = global_dq.get("core_missing", [])
+    non_core_missing = global_dq.get("non_core_missing", [])
+    quality_line = f"- 数据质量：{gdq_status}"
+    if core_missing:
+        quality_line += f"；核心缺失：{', '.join(str(m) for m in core_missing[:8])}"
+    if non_core_missing:
+        quality_line += f"；非核心缺失：{', '.join(str(m) for m in non_core_missing[:8])}"
+    if not core_missing and not non_core_missing and (not gdq_status or gdq_status in ("high", "unknown")):
+        quality_line += "；缺失说明：无"
 
     lines = [
         title,
@@ -258,7 +313,7 @@ def _write_markdown_report(
         "## 大盘",
         "",
         f"- 数据基准：{getattr(market_context, 'data_basis_date', reference_date)} {getattr(market_context, 'data_basis_label', '')}".rstrip(),
-        f"- 数据质量：{getattr(market_context, 'market_context_quality', 'low')}；缺失说明：{_warnings_text(market_context)}",
+        quality_line,
         f"- 市场许可：{getattr(market_context, 'market_permission', '数据不足')}；{getattr(market_context, 'market_permission_reason', '')}",
         f"- 市场情绪：{_value_or_pending(getattr(market_context, 'sentiment', ''))}",
         f"- 涨跌比：{_value_or_pending(getattr(market_context, 'up_down_ratio', None))}",
@@ -268,6 +323,12 @@ def _write_markdown_report(
         "",
         "## 短线情绪周期",
         "",
+    ])
+    # Dual-source emotion display
+    ebc = emotion_basis_compare or {}
+    if emotion.get("source"):
+        lines.append(f"- 口径：{emotion['source']}（{emotion.get('basis_date', '')}）")
+    lines.extend([
         f"- 当前周期：{cycle or '待完善'}",
         f"- 防守模式：{'是' if defense_mode else '否'}",
         f"- 置信度：{emotion['confidence']}",
@@ -280,6 +341,24 @@ def _write_markdown_report(
         "- 数据说明：缺失字段只降低置信度，不用本地历史文件伪装实时情绪。",
         f"- 连板高度：{_value_or_pending(getattr(market_context, 'max_ladder', None))}",
         f"- 情绪说明：{_cycle_text(cycle, defense_mode)}",
+    ])
+    # 情绪口径对比
+    if ebc and ebc.get("overnight"):
+        lines.extend(["", "### 情绪口径说明", ""])
+        o = ebc["overnight"]
+        m = ebc["market_context"]
+        lines.append(
+            f"- 复盘口径（overnight_review，{o.get('source', '')}{o.get('basis_date', '')}）："
+            f"涨停{o.get('limit_up_count', 0)}，连板高度{o.get('max_ladder', 0)}，"
+            f"regime={o.get('regime', '未知')}"
+        )
+        lines.append(
+            f"- 市场上下文口径（market_context，{m.get('source', '')}{m.get('basis_date', '')}）："
+            f"涨停{m.get('limit_up_count', 0)}，连板高度{m.get('max_ladder', 0)}"
+        )
+        if ebc.get("is_inconsistent"):
+            lines.append("- ⚠️ 两个口径不一致，以上数据不可混写成一个结论。请分别参考复盘口径和市场上下文口径。")
+    lines.extend([
         "",
         "## 板块",
         "",
@@ -333,29 +412,44 @@ def _write_markdown_report(
             f"- 判断依据：{tide.get('reason', '')}",
         ])
 
-    lines.extend(["", "### Top3 条件化观察策略" if report_downgraded else "### Top3 条件化交易策略", ""])
-    for p in top_candidates:
-        strategy = p.get("trading_strategy", {})
-        funnel = p.get("funnel_checks") or build_funnel_checks(p, market_for_funnel, emotion)
-        personal = p.get("personal_filter", {})
-        reasons = p.get("execution_downgrade_reasons", [])
-        lines.append(f"### {p.get('rank')}、{p.get('name', '')}（{p.get('ts_code', '')}）")
-        lines.append(f"- 漏斗检查：{funnel['summary']}")
-        lines.append(f"- 可交易性：{personal_filter_text(personal)}")
-        lines.append(f"- 最大可买：{personal.get('max_affordable_lots', 0)} 手，约 {personal.get('estimated_position_amount', 0)} 元")
-        lines.append(f"- 降级原因：{'；'.join(reasons) if reasons else '无'}")
-        if report_downgraded:
-            lines.append(f"- 观察条件：{'；'.join(strategy.get('entry_conditions', [])) or '等待盘中量价、板块和承接同步确认。'}")
-            lines.append(f"- 放弃观察条件：{'；'.join(strategy.get('invalid_conditions', [])) or '大盘、板块或个股承接不确认。'}")
-            lines.append(f"- 风险提醒：{strategy.get('buy_timing', '等待盘中确认，不追高')}；T+1 下不把观察优先级当作开仓顺序。")
-        else:
-            lines.append(f"- 买入时机：{strategy.get('buy_timing', '缺少盘中确认，策略可信度下降。')}")
-            lines.append(f"- 仓位建议：{strategy.get('position_suggestion', '谨慎观察。')}")
-            lines.append(f"- 触发条件：{'；'.join(strategy.get('entry_conditions', []))}")
-            lines.append(f"- 止盈策略：{'；'.join(strategy.get('take_profit_strategy', []))}")
-            lines.append(f"- 止损策略：{'；'.join(strategy.get('stop_loss_strategy', []))}")
-            lines.append(f"- 失效条件：{'；'.join(strategy.get('invalid_conditions', []))}")
+    # Top3 strategy section — suppressed when global_data_quality is low
+    if gdq_status == "low":
+        lines.extend(["", "### Top3 数据不足，仅作观察", ""])
+        lines.append("> 全局数据质量为低，核心数据源缺失，以下仅保留观察排序和降级原因，不输出执行策略。")
         lines.append("")
+        for p in top_candidates:
+            member = p.get("sector_membership", {})
+            reasons = p.get("execution_downgrade_reasons", [])
+            lines.append(f"### {p.get('rank')}、{p.get('name', '')}（{p.get('ts_code', '')}）")
+            lines.append(f"- 板块归属：{member.get('label', '未知')}（{member.get('reason', '')}）")
+            lines.append(f"- 降级原因：{'；'.join(reasons) if reasons else '数据质量不足，仅作观察'}")
+            lines.append("")
+    else:
+        lines.extend(["", "### Top3 条件化观察策略" if report_downgraded else "### Top3 条件化交易策略", ""])
+        for p in top_candidates:
+            strategy = p.get("trading_strategy", {})
+            funnel = p.get("funnel_checks") or build_funnel_checks(p, market_for_funnel, emotion)
+            personal = p.get("personal_filter", {})
+            reasons = p.get("execution_downgrade_reasons", [])
+            member = p.get("sector_membership", {})
+            lines.append(f"### {p.get('rank')}、{p.get('name', '')}（{p.get('ts_code', '')}）")
+            lines.append(f"- 板块归属：{member.get('label', '未知')}（{member.get('reason', '')}）")
+            lines.append(f"- 漏斗检查：{funnel['summary']}")
+            lines.append(f"- 可交易性：{personal_filter_text(personal)}")
+            lines.append(f"- 最大可买：{personal.get('max_affordable_lots', 0)} 手，约 {personal.get('estimated_position_amount', 0)} 元")
+            lines.append(f"- 降级原因：{'；'.join(reasons) if reasons else '无'}")
+            if report_downgraded:
+                lines.append(f"- 观察条件：{'；'.join(strategy.get('entry_conditions', [])) or '等待盘中量价、板块和承接同步确认。'}")
+                lines.append(f"- 放弃观察条件：{'；'.join(strategy.get('invalid_conditions', [])) or '大盘、板块或个股承接不确认。'}")
+                lines.append(f"- 风险提醒：{strategy.get('buy_timing', '等待盘中确认，不追高')}；T+1 下不把观察优先级当作开仓顺序。")
+            else:
+                lines.append(f"- 买入时机：{strategy.get('buy_timing', '缺少盘中确认，策略可信度下降。')}")
+                lines.append(f"- 仓位建议：{strategy.get('position_suggestion', '谨慎观察。')}")
+                lines.append(f"- 触发条件：{'；'.join(strategy.get('entry_conditions', []))}")
+                lines.append(f"- 止盈策略：{'；'.join(strategy.get('take_profit_strategy', []))}")
+                lines.append(f"- 止损策略：{'；'.join(strategy.get('stop_loss_strategy', []))}")
+                lines.append(f"- 失效条件：{'；'.join(strategy.get('invalid_conditions', []))}")
+            lines.append("")
     if report_downgraded:
         lines = [line.replace("核心候选", "优先观察候选") for line in lines]
     with open(path, "w", encoding="utf-8") as f:
@@ -449,3 +543,80 @@ def _warnings_text(market_context):
     if not warnings:
         return "无"
     return "，".join(str(item) for item in warnings if item)
+
+
+def _build_emotion_basis_compare(
+    overnight_review: dict,
+    market_emotion: dict,
+    default_basis_date: str = "",
+) -> dict:
+    overnight = {
+        "basis_date": overnight_review.get("prev_trade_date", default_basis_date) or default_basis_date,
+        "source": "昨日复盘",
+        "limit_up_count": overnight_review.get("limit_up_count", 0),
+        "limit_down_count": overnight_review.get("limit_down_count", 0),
+        "max_ladder": overnight_review.get("max_ladder", 0),
+        "regime": overnight_review.get("market_regime", "未知"),
+    }
+    market = {
+        "basis_date": market_emotion.get("basis_date", default_basis_date),
+        "source": market_emotion.get("source", "市场上下文"),
+        "limit_up_count": market_emotion.get("limit_up_count", 0),
+        "limit_down_count": market_emotion.get("limit_down_count", 0),
+        "max_ladder": market_emotion.get("max_ladder", 0),
+    }
+    is_inconsistent = (
+        overnight["limit_up_count"] != market["limit_up_count"]
+        or overnight["max_ladder"] != market["max_ladder"]
+    )
+    return {
+        "overnight": overnight,
+        "market_context": market,
+        "is_inconsistent": is_inconsistent,
+    }
+
+
+def _compute_global_dq(collector_results: dict | None) -> dict:
+    if not collector_results:
+        return {"status": "unknown", "missing_components": [], "core_missing": [], "non_core_missing": [], "affects": []}
+    meta = collector_results.get("_meta", {})
+    collectors = meta.get("collectors", {}) if isinstance(meta, dict) else {}
+
+    CORE_KEYWORDS = ["market_context", "limit_stats", "daily_basic", "factor_pro", "daily", "technical"]
+    missing_all = []
+    for name, info in collectors.items():
+        if not isinstance(info, dict):
+            continue
+        status = str(info.get("status", ""))
+        if status == "missing":
+            missing_all.append(f"{name}_collector")
+        datasets = info.get("datasets", {}) if isinstance(info.get("datasets", {}), dict) else {}
+        for ds_name, ds_info in datasets.items():
+            if isinstance(ds_info, dict) and ds_info.get("status") == "missing":
+                missing_all.append(ds_name)
+
+    core_missing = [m for m in missing_all if any(kw in m for kw in CORE_KEYWORDS)]
+    non_core_missing = [m for m in missing_all if m not in core_missing]
+    if core_missing:
+        return {"status": "low", "missing_components": missing_all,
+                "core_missing": core_missing, "non_core_missing": non_core_missing,
+                "affects": ["核心数据缺失，不允许输出Top3执行策略"]}
+    if missing_all:
+        return {"status": "degraded", "missing_components": missing_all,
+                "core_missing": core_missing, "non_core_missing": non_core_missing,
+                "affects": _build_dq_affects(missing_all)}
+    return {"status": "high", "missing_components": [], "core_missing": [], "non_core_missing": [], "affects": []}
+
+
+def _build_dq_affects(missing: list[str]) -> list[str]:
+    affects = []
+    for item in missing:
+        if any(k in item for k in ("dc_hot", "hsgt_top10", "ths_hot")):
+            affects.append("热度维度降级")
+        elif any(k in item for k in ("moneyflow_dc",)):
+            affects.append("资金维度缺榜")
+        elif any(k in item for k in ("concept_detail", "dc_concept")):
+            affects.append("题材维度降级")
+    if not affects:
+        affects.append("非核心数据缺失")
+    return list(dict.fromkeys(affects))
