@@ -30,6 +30,20 @@ def test_high_turnover_with_upper_shadow_is_intraday_pullback():
     assert result == "冲高回落"
 
 
+def test_upper_shadow_with_weak_close_is_pullback_even_after_large_gain():
+    result = classify_turnover_risk(
+        turnover_rate=12,
+        pct_chg=7,
+        close=10.0,
+        open=10.1,
+        high=11.2,
+        low=9.8,
+        volume_ratio=1.6,
+    )
+
+    assert result == "冲高回落"
+
+
 def test_high_turnover_and_high_volume_ratio_is_blowup_divergence():
     result = classify_turnover_risk(
         turnover_rate=18,
@@ -39,6 +53,20 @@ def test_high_turnover_and_high_volume_ratio_is_blowup_divergence():
         high=10.7,
         low=9.9,
         volume_ratio=3.2,
+    )
+
+    assert result == "高位爆量分歧"
+
+
+def test_turnover_with_extreme_volume_ratio_is_blowup_divergence():
+    result = classify_turnover_risk(
+        turnover_rate=12,
+        pct_chg=6,
+        close=10.6,
+        open=10.0,
+        high=10.8,
+        low=9.9,
+        volume_ratio=3.4,
     )
 
     assert result == "高位爆量分歧"
@@ -56,6 +84,34 @@ def test_high_volume_ratio_but_weak_gain_is_volume_stagnation():
     )
 
     assert result == "放量滞涨"
+
+
+def test_extreme_turnover_without_volume_ratio_is_divergence_not_generic():
+    result = classify_turnover_risk(
+        turnover_rate=25,
+        pct_chg=1,
+        close=10.1,
+        open=10.0,
+        high=10.2,
+        low=9.9,
+        volume_ratio=0,
+    )
+
+    assert result == "高位爆量分歧"
+
+
+def test_fractional_turnover_rate_is_normalized_before_classification():
+    result = classify_turnover_risk(
+        turnover_rate=0.25,
+        pct_chg=3,
+        close=10.3,
+        open=10.0,
+        high=10.5,
+        low=9.9,
+        volume_ratio=2.4,
+    )
+
+    assert result == "高位爆量分歧"
 
 
 def test_quality_report_counts_turnover_risk_labels():

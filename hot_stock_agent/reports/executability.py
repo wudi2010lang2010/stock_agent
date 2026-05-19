@@ -54,7 +54,7 @@ def adapt_prediction_for_report(
     if original_strategy:
         entry["trading_strategy_original"] = original_strategy
     if report_downgraded or not entry["personal_filter"]["tradable"]:
-        strategy = deepcopy(original_strategy)
+        strategy = _strategy_for_report(entry, market_context, original_strategy)
         strategy["buy_timing"] = DOWNGRADED_BUY_TIMING
         entry["trading_strategy"] = strategy
     return entry
@@ -66,6 +66,56 @@ def personal_filter_text(personal_filter: dict) -> str:
     if personal_filter.get("warnings"):
         return "需降低仓位"
     return "可交易"
+
+
+def _strategy_for_report(entry: dict, market_context, strategy: dict) -> dict:
+    result = deepcopy(strategy)
+    conditions = list(result.get("entry_conditions", []) or [])
+    theme_text = _theme_condition_text(entry, market_context)
+    replaced = False
+    normalized = []
+    for condition in conditions:
+        text = str(condition)
+        if "所属题材" in text or "所属板块" in text:
+            normalized.append(theme_text)
+            replaced = True
+        else:
+            normalized.append(text)
+    if not replaced:
+        normalized.append(theme_text)
+    result["entry_conditions"] = normalized
+    return result
+
+
+def _theme_condition_text(entry: dict, market_context) -> str:
+    theme = _select_execution_theme(entry, market_context)
+    if theme:
+        return f"所属题材 {theme} 需要同步走强。"
+    return "所属题材未强确认，需等待盘中板块共振。"
+
+
+def _select_execution_theme(entry: dict, market_context) -> str:
+    raw = entry.get("raw", {}) or {}
+    sector_name = str(entry.get("sector_name") or raw.get("sector_name") or "").strip()
+    if sector_name:
+        return sector_name
+
+    top_sector = str(getattr(market_context, "top_sector_name", "") or "").strip()
+    concept_tags = entry.get("concept_tags") or raw.get("concept_tags") or []
+    for tag in concept_tags:
+        tag_text = str(tag).strip()
+        if tag_text and top_sector and (tag_text in top_sector or top_sector in tag_text):
+            return tag_text
+
+    ths_tags = entry.get("ths_reason_tags") or raw.get("ths_reason_tags") or []
+    if isinstance(ths_tags, str):
+        ths_tags = [ths_tags]
+    for tag in ths_tags:
+        tag_text = str(tag).strip()
+        if tag_text:
+            return tag_text
+
+    return str(raw.get("context_theme_name", "") or "").strip()
 
 
 def _downgrade_reasons(

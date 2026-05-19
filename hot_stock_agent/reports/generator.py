@@ -74,24 +74,7 @@ def generate_outputs(
         "weights_used": weights_used,
     }
 
-    # ── top20_full.json（含原始指标）──
-    full_predictions = []
-    for p in predictions[:settings.OUTPUT_TOP_N]:
-        entry = dict(p)
-        if "raw" in entry:
-            entry["dimension_scores_raw"] = entry.pop("raw")
-        full_predictions.append(entry)
-
-    full_data = {**header, "predictions": full_predictions}
-    if watch_list:
-        full_data["watch_list"] = watch_list
-
-    full_path = output_dir / "top20_full.json"
-    with open(full_path, "w", encoding="utf-8") as f:
-        json.dump(full_data, f, ensure_ascii=False, indent=2, cls=NpEncoder)
-    console.print(f"[green]top20_full.json → {full_path}[/green]")
-
-    # ── top20_report_input.json（报告输入：仅维度分 + 标签，不传原始指标）──
+    # ── 执行层适配：只影响报告表达和复盘视图，不改变原始排名/评分 ──
     market_for_funnel = _market_context_to_funnel_dict(market_context)
     emotion_for_funnel = build_short_emotion_snapshot(
         {"cycle": cycle, "defense_mode": defense_mode},
@@ -118,32 +101,39 @@ def generate_outputs(
             p.get("funnel_checks", {}),
             report_downgraded=report_downgraded,
         )
-        report_predictions.append({
-            "rank": adapted.get("rank"),
-            "ts_code": adapted.get("ts_code"),
-            "name": adapted.get("name"),
-            "total_score": adapted.get("total_score"),
-            "dimensions": adapted.get("dimensions"),
-            "risk_level": adapted.get("risk_level"),
-            "risk_flags": adapted.get("risk_flags"),
-            "reason_short": adapted.get("reason_short"),
-            "conflict_alerts": adapted.get("conflict_alerts", []),
-            "game_state": adapted.get("game_state", ""),
-            "is_alpha": adapted.get("is_alpha", False),
-            "alpha_type": adapted.get("alpha_type", ""),
-            "sector_name": adapted.get("sector_name", ""),
-            "concept_tags": adapted.get("concept_tags", []),
-            "tag": adapted.get("tag", ""),
-            "data_quality": adapted.get("data_quality", {}),
-            "trading_strategy": adapted.get("trading_strategy", {}),
-            "trading_strategy_original": adapted.get("trading_strategy_original", {}),
-            "watch_strategy": adapted.get("watch_strategy", ""),
-            "capital_tide": adapted.get("capital_tide", {}),
-            "funnel_checks": adapted.get("funnel_checks", {}),
-            "personal_filter": adapted.get("personal_filter", {}),
-            "execution_downgrade_reasons": adapted.get("execution_downgrade_reasons", []),
-        })
+        report_predictions.append(_to_report_prediction(adapted))
 
+    execution_by_key = {
+        (item.get("rank"), item.get("ts_code")): {
+            "personal_filter": item.get("personal_filter", {}),
+            "trading_strategy_for_report": item.get("trading_strategy", {}),
+            "execution_downgrade_reasons": item.get("execution_downgrade_reasons", []),
+        }
+        for item in report_predictions
+    }
+
+    # ── top20_full.json（含原始指标）──
+    full_predictions = []
+    for p in predictions[:settings.OUTPUT_TOP_N]:
+        entry = dict(p)
+        if "raw" in entry:
+            entry["dimension_scores_raw"] = entry.pop("raw")
+        entry["execution_view"] = execution_by_key.get(
+            (entry.get("rank"), entry.get("ts_code")),
+            {"personal_filter": {}, "trading_strategy_for_report": {}, "execution_downgrade_reasons": []},
+        )
+        full_predictions.append(entry)
+
+    full_data = {**header, "predictions": full_predictions}
+    if watch_list:
+        full_data["watch_list"] = watch_list
+
+    full_path = output_dir / "top20_full.json"
+    with open(full_path, "w", encoding="utf-8") as f:
+        json.dump(full_data, f, ensure_ascii=False, indent=2, cls=NpEncoder)
+    console.print(f"[green]top20_full.json → {full_path}[/green]")
+
+    # ── top20_report_input.json（报告输入：仅维度分 + 标签，不传原始指标）──
     report_input_data = {**header, "predictions": report_predictions}
     if watch_list:
         report_input_data["watch_list"] = watch_list
@@ -193,6 +183,34 @@ def print_risk_panels(predictions: list):
 
         if p.get("is_alpha"):
             print(f"[ALPHA] {p.get('ts_code')} {p.get('name')} | type={p.get('alpha_type')}")
+
+
+def _to_report_prediction(adapted: dict) -> dict:
+    return {
+        "rank": adapted.get("rank"),
+        "ts_code": adapted.get("ts_code"),
+        "name": adapted.get("name"),
+        "total_score": adapted.get("total_score"),
+        "dimensions": adapted.get("dimensions"),
+        "risk_level": adapted.get("risk_level"),
+        "risk_flags": adapted.get("risk_flags"),
+        "reason_short": adapted.get("reason_short"),
+        "conflict_alerts": adapted.get("conflict_alerts", []),
+        "game_state": adapted.get("game_state", ""),
+        "is_alpha": adapted.get("is_alpha", False),
+        "alpha_type": adapted.get("alpha_type", ""),
+        "sector_name": adapted.get("sector_name", ""),
+        "concept_tags": adapted.get("concept_tags", []),
+        "tag": adapted.get("tag", ""),
+        "data_quality": adapted.get("data_quality", {}),
+        "trading_strategy": adapted.get("trading_strategy", {}),
+        "trading_strategy_original": adapted.get("trading_strategy_original", {}),
+        "watch_strategy": adapted.get("watch_strategy", ""),
+        "capital_tide": adapted.get("capital_tide", {}),
+        "funnel_checks": adapted.get("funnel_checks", {}),
+        "personal_filter": adapted.get("personal_filter", {}),
+        "execution_downgrade_reasons": adapted.get("execution_downgrade_reasons", []),
+    }
 
 
 def _write_markdown_report(
@@ -279,7 +297,7 @@ def _write_markdown_report(
         "| 第五层 | 技术启动确认 | 使用技术维度评分；缺少形态明细时按数据缺失降低置信度。 |",
         "| 第六层 | 资金确认 | 使用资金维度评分与资金潮汐；缺少明细时不补造结论。 |",
         "| 第七层 | 风控过滤 | 使用风险等级、风险标签和维度冲突过滤，单票纪律线按 -5% 管理。 |",
-        "| 第八层 | Top3/Top10 输出 | Top3 为核心候选，Top4-10 为备选观察，不等于买入清单。 |",
+        f"| 第八层 | Top3/Top10 输出 | {'Top3 为优先观察候选' if report_downgraded else 'Top3 为核心候选'}，Top4-10 为备选观察，不等于买入清单。 |",
         "",
         top3_title,
         "",
@@ -315,7 +333,7 @@ def _write_markdown_report(
             f"- 判断依据：{tide.get('reason', '')}",
         ])
 
-    lines.extend(["", "### Top3 条件化交易策略", ""])
+    lines.extend(["", "### Top3 条件化观察策略" if report_downgraded else "### Top3 条件化交易策略", ""])
     for p in top_candidates:
         strategy = p.get("trading_strategy", {})
         funnel = p.get("funnel_checks") or build_funnel_checks(p, market_for_funnel, emotion)
@@ -326,13 +344,20 @@ def _write_markdown_report(
         lines.append(f"- 可交易性：{personal_filter_text(personal)}")
         lines.append(f"- 最大可买：{personal.get('max_affordable_lots', 0)} 手，约 {personal.get('estimated_position_amount', 0)} 元")
         lines.append(f"- 降级原因：{'；'.join(reasons) if reasons else '无'}")
-        lines.append(f"- 买入时机：{strategy.get('buy_timing', '缺少盘中确认，策略可信度下降。')}")
-        lines.append(f"- 仓位建议：{strategy.get('position_suggestion', '谨慎观察。')}")
-        lines.append(f"- 触发条件：{'；'.join(strategy.get('entry_conditions', []))}")
-        lines.append(f"- 止盈策略：{'；'.join(strategy.get('take_profit_strategy', []))}")
-        lines.append(f"- 止损策略：{'；'.join(strategy.get('stop_loss_strategy', []))}")
-        lines.append(f"- 失效条件：{'；'.join(strategy.get('invalid_conditions', []))}")
+        if report_downgraded:
+            lines.append(f"- 观察条件：{'；'.join(strategy.get('entry_conditions', [])) or '等待盘中量价、板块和承接同步确认。'}")
+            lines.append(f"- 放弃观察条件：{'；'.join(strategy.get('invalid_conditions', [])) or '大盘、板块或个股承接不确认。'}")
+            lines.append(f"- 风险提醒：{strategy.get('buy_timing', '等待盘中确认，不追高')}；T+1 下不把观察优先级当作开仓顺序。")
+        else:
+            lines.append(f"- 买入时机：{strategy.get('buy_timing', '缺少盘中确认，策略可信度下降。')}")
+            lines.append(f"- 仓位建议：{strategy.get('position_suggestion', '谨慎观察。')}")
+            lines.append(f"- 触发条件：{'；'.join(strategy.get('entry_conditions', []))}")
+            lines.append(f"- 止盈策略：{'；'.join(strategy.get('take_profit_strategy', []))}")
+            lines.append(f"- 止损策略：{'；'.join(strategy.get('stop_loss_strategy', []))}")
+            lines.append(f"- 失效条件：{'；'.join(strategy.get('invalid_conditions', []))}")
         lines.append("")
+    if report_downgraded:
+        lines = [line.replace("核心候选", "优先观察候选") for line in lines]
     with open(path, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
 

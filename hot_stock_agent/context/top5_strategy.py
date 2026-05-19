@@ -1,7 +1,7 @@
 def build_top5_strategy(stock: dict) -> dict:
     raw = stock.get("raw", {})
     risk_level = stock.get("risk_level", "中")
-    theme = raw.get("context_theme_name", "")
+    theme = _select_theme(stock)
     volume_ratio = float(raw.get("volume_ratio", 0) or 0)
     tide_phase = (stock.get("capital_tide") or {}).get("phase", "")
 
@@ -18,7 +18,7 @@ def build_top5_strategy(stock: dict) -> dict:
     else:
         position = "轻仓试探，优先等待回踩确认。"
 
-    theme_text = f"所属题材 {theme} 需要同步走强。" if theme else "所属板块需要同步走强。"
+    theme_text = f"所属题材 {theme} 需要同步走强。" if theme else "所属题材未强确认，需等待盘中板块共振。"
 
     return {
         "buy_timing": _buy_timing_by_tide(tide_phase),
@@ -56,3 +56,27 @@ def _buy_timing_by_tide(tide_phase: str) -> str:
     if tide_phase == "回流":
         return "回流期只看核心股承接，放量站稳关键价位后再考虑。"
     return "优先等待竞价不弱、开盘后放量站稳分时均价线，或回踩均价线不破后再考虑。"
+
+
+def _select_theme(stock: dict) -> str:
+    raw = stock.get("raw", {}) or {}
+    sector_name = str(stock.get("sector_name") or raw.get("sector_name") or "").strip()
+    if sector_name:
+        return sector_name
+
+    top_sector = str(stock.get("top_sector_name") or raw.get("market_top_sector_name") or "").strip()
+    concept_tags = stock.get("concept_tags") or raw.get("concept_tags") or []
+    for tag in concept_tags:
+        tag_text = str(tag).strip()
+        if tag_text and top_sector and (tag_text in top_sector or top_sector in tag_text):
+            return tag_text
+
+    ths_tags = stock.get("ths_reason_tags") or raw.get("ths_reason_tags") or []
+    if isinstance(ths_tags, str):
+        ths_tags = [ths_tags]
+    for tag in ths_tags:
+        tag_text = str(tag).strip()
+        if tag_text:
+            return tag_text
+
+    return str(raw.get("context_theme_name", "") or "").strip()
