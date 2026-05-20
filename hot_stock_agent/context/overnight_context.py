@@ -92,7 +92,7 @@ def enrich_overnight_context_from_collectors(context: dict, collector_results: d
     limit_df = None
     try:
         from hot_stock_agent.utils.iwencai_client import get_limit_up_candidates
-        query_date = context.get("trade_date", "") or context.get("prev_trade_date", "")
+        query_date = context.get("prev_trade_date", "") or context.get("trade_date", "")
         if query_date:
             limit_df = get_limit_up_candidates(query_date)
             if limit_df is not None and not limit_df.empty:
