@@ -10,8 +10,10 @@ PROJECT_ROOT = BASE_DIR
 
 # ── tushare ──────────────────────────────────────────
 TUSHARE_TOKEN = os.environ.get("TUSHARE_TOKEN", "")
-IWENCAI_KEY = os.environ.get("IWENCAI_API_KEY", "")
-IWENCAI_BASE = os.environ.get("IWENCAI_BASE_URL", "https://openapi.iwencai.com")
+IWENCAI_API_KEY = os.environ.get("IWENCAI_API_KEY", "")
+IWENCAI_KEY = IWENCAI_API_KEY  # backward compat
+IWENCAI_BASE_URL = os.environ.get("IWENCAI_BASE_URL", "")
+IWENCAI_BASE = IWENCAI_BASE_URL or os.environ.get("IWENCAI_BASE", "") or "https://openapi.iwencai.com"
 
 # ── 限流（秒）────────────────────────────────────────
 LONG_WAVE = 0.8           # Phase 1 实测：5/5 成功，0.6-0.8s/次，取最大耗时

@@ -144,24 +144,17 @@ class TestGlobalDataQualityDisplay:
                 assert "dc_hot" in md or "hsgt_top10" in md or "daily" in md or "缺失" in md
 
     def test_low_quality_suppresses_top3_strategy(self):
-        """When global_data_quality is low, report must not output execution strategy lines."""
+        """V3.17: When global_data_quality is low (passed explicitly), report suppresses strategy."""
         from hot_stock_agent.reports.generator import generate_outputs
         predictions = [_dummy_prediction()]
-        meta = self._make_collector_meta(
-            market_context={"elapsed_seconds": 0, "status": "missing", "datasets": {}},
-            limit_stats={"elapsed_seconds": 0, "status": "missing", "datasets": {}},
-            technical={"elapsed_seconds": 0, "status": "missing",
-                       "datasets": {"daily": {"status": "missing"}, "factor_pro": {"status": "missing"}}},
-        )
+        gdq = {"status": "low", "core_missing": ["ohlcv_snapshot"], "non_core_missing": [],
+               "missing_components": ["daily"], "affects": ["核心数据缺失"]}
         with tempfile.TemporaryDirectory() as tmpdir:
             out = Path(tmpdir)
             generate_outputs(predictions, _ctx(), "20260519", "pre_market",
                              "主升", False, {}, output_dir=out, generated_dt=_dt(8, 0),
-                             collector_results={"_meta": meta},
-                             stage_timings={"total": 60},
-                             candidate_result={"candidates": list(range(100))})
+                             global_data_quality=gdq)
             md = (out / "prediction.md").read_text(encoding="utf-8")
-            # Must NOT have execution strategy
             assert "可交易性" not in md
             assert "最大可买" not in md
             assert "买入时机" not in md
@@ -169,7 +162,6 @@ class TestGlobalDataQualityDisplay:
             assert "止损策略" not in md
             assert "条件化交易策略" not in md
             assert "条件化观察策略" not in md
-            # Must have observation-only notice
             assert "仅作观察" in md or "不可执行" in md or "数据不足" in md
 
 

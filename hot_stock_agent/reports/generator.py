@@ -603,7 +603,6 @@ def _compute_global_dq(collector_results: dict | None) -> dict:
     meta = collector_results.get("_meta", {})
     collectors = meta.get("collectors", {}) if isinstance(meta, dict) else {}
 
-    CORE_KEYWORDS = ["market_context", "limit_stats", "daily_basic", "factor_pro", "daily", "technical"]
     missing_all = []
     for name, info in collectors.items():
         if not isinstance(info, dict):
@@ -616,17 +615,21 @@ def _compute_global_dq(collector_results: dict | None) -> dict:
             if isinstance(ds_info, dict) and ds_info.get("status") == "missing":
                 missing_all.append(ds_name)
 
-    core_missing = [m for m in missing_all if any(kw in m for kw in CORE_KEYWORDS)]
-    non_core_missing = [m for m in missing_all if m not in core_missing]
-    if core_missing:
-        return {"status": "low", "missing_components": missing_all,
-                "core_missing": core_missing, "non_core_missing": non_core_missing,
-                "affects": ["核心数据缺失，不允许输出Top3执行策略"]}
-    if missing_all:
-        return {"status": "degraded", "missing_components": missing_all,
-                "core_missing": core_missing, "non_core_missing": non_core_missing,
-                "affects": _build_dq_affects(missing_all)}
-    return {"status": "high", "missing_components": [], "core_missing": [], "non_core_missing": [], "affects": []}
+    # Effective quality via capability-based judgment
+    from hot_stock_agent.adapters.effective_quality import compute_effective_quality
+    fallback_available = [a for a in ("ths_market", "ths_sector", "ths_astock", "ths_report")]
+    eq = compute_effective_quality(missing_all, collector_results, fallback_available)
+
+    return {
+        "status": eq["status"],
+        "missing_components": eq["raw_missing_components"],
+        "core_missing": eq["core_missing_after_fallback"],
+        "non_core_missing": eq["non_core_missing_after_fallback"],
+        "fallback_attempted": eq["fallback_attempted"],
+        "fallback_available": eq["fallback_available"],
+        "fallback_coverage": eq["fallback_coverage"],
+        "affects": eq["affects"],
+    }
 
 
 def _build_dq_affects(missing: list[str]) -> list[str]:

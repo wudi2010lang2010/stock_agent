@@ -14,6 +14,7 @@ THEME_EXCLUDE_TAGS: set[str] = {
     "标普道琼斯A股",
     "MSCI",
     "MSCI概念",
+    "商誉减值",
     "机构重仓",
     "富时罗素",
     "转融通",
