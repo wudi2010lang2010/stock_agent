@@ -15,6 +15,8 @@ def build_quality_report(
     collector_results: dict,
     overnight_context: dict,
     predictions: list,
+    market_context_quality: str = "high",
+    concept_available_count: int = 50,
 ) -> dict:
     refine_pool = (overnight_context or {}).get("refine_pool", {})
     refine_codes = list((refine_pool.get("reasons_by_code") or {}).keys())
@@ -50,8 +52,11 @@ def build_quality_report(
             for key, value in data.items()
         }
 
+    concept_avail = concept_cache.get("available_count", 50)  # compute inside, not from param
     global_dq = _compute_global_data_quality(
-        stage_timings, candidate_result, collector_results, overnight_context
+        stage_timings, candidate_result, collector_results, overnight_context,
+        market_context_quality=market_context_quality,
+        concept_available_count=concept_avail,
     )
 
     pop_coverage = _compute_popularity_coverage(predictions or [])
@@ -89,6 +94,8 @@ def write_quality_report(
     collector_results: dict,
     overnight_context: dict,
     predictions: list,
+    market_context_quality: str = "high",
+    concept_available_count: int = 50,
 ) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
     report = build_quality_report(
@@ -98,6 +105,8 @@ def write_quality_report(
         collector_results,
         overnight_context,
         predictions,
+        market_context_quality=market_context_quality,
+        concept_available_count=concept_available_count,
     )
     json_path = output_dir / "data_quality_report.json"
     md_path = output_dir / "data_quality_report.md"
@@ -369,6 +378,8 @@ def _compute_global_data_quality(
     candidate_result: dict,
     collector_results: dict,
     overnight_context: dict,
+    market_context_quality: str = "high",
+    concept_available_count: int = 50,
 ) -> dict:
     meta = (collector_results or {}).get("_meta", {})
     collectors = meta.get("collectors", {}) if isinstance(meta, dict) else {}
@@ -391,7 +402,10 @@ def _compute_global_data_quality(
 
     from hot_stock_agent.adapters.effective_quality import compute_effective_quality
     fallback_available = ["ths_market", "ths_sector", "ths_astock", "ths_report"]
-    eq = compute_effective_quality(missing_all, collector_results, fallback_available)
+    concept_ratio = min(1.0, concept_available_count / 50.0)
+    eq = compute_effective_quality(missing_all, collector_results, fallback_available,
+                                   market_context_quality=market_context_quality,
+                                   concept_available_ratio=concept_ratio)
 
     return {
         "status": eq["status"],

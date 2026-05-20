@@ -204,6 +204,8 @@ def main():
 
     stage_timings["report_generation"] = time.perf_counter() - report_stage_start
     stage_timings["total"] = time.perf_counter() - started_at
+    concept_detail = (collector_results.get("concept", {}) or {}).get("concept_detail")
+    concept_avail = len(concept_detail) if concept_detail is not None and hasattr(concept_detail, '__len__') else 0
     write_quality_report(
         output_dir,
         trade_date=trade_date,
@@ -212,6 +214,8 @@ def main():
         collector_results=collector_results,
         overnight_context=overnight_context,
         predictions=predictions,
+        market_context_quality=getattr(market_ctx, "market_context_quality", "high"),
+        concept_available_count=concept_avail,
     )
 
     print_risk_panels(predictions)

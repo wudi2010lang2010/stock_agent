@@ -31,7 +31,7 @@ def build_run_phase(mode: str, generated_dt: datetime | None = None) -> dict:
         if t >= MARKET_CLOSE:
             return {
                 "run_phase": "盘后回放",
-                "is_late_premarket": True,
+                "is_late_premarket": False,
                 "is_post_market": True,
                 "late_warning": POST_MARKET_WARNING,
             }

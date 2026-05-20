@@ -80,6 +80,8 @@ def generate_outputs(
     if global_dq.get("status") == "high" and mc_quality == "low":
         global_dq = {**global_dq, "status": "degraded",
                      "affects": global_dq.get("affects", []) + ["market_context 质量不足（涨跌家数/成交额缺失）"]}
+    if mc_quality == "low":
+        global_dq = {**global_dq, "fallback_coverage": "partial"}
 
     # 情绪双口径对比
     overnight_review = (overnight_context or {}).get("market_review", {})
@@ -106,7 +108,7 @@ def generate_outputs(
             market_context_quality=getattr(market_context, "market_context_quality", ""),
             market_permission=getattr(market_context, "market_permission", ""),
         ),
-        "cycle": cycle,
+        "cycle": emotion_for_funnel.get("cycle", cycle),
         "defense_mode": defense_mode,
         "weights_used": weights_used,
     }
@@ -552,6 +554,10 @@ def _market_permission_text(market_context, defense_mode):
 def _cycle_text(cycle, defense_mode):
     if not cycle:
         return "待完善"
+    if cycle == "高位分歧":
+        return "涨停和连板仍强，但亏钱效应明显，优先防守和风险控制。"
+    if cycle in ("高潮后谨慎"):
+        return "连板数据强劲但情绪过热，注意转向风险，优先防守。"
     if defense_mode or cycle in ("退潮", "冰点"):
         return f"{cycle}阶段，优先防守和风险控制。"
     if cycle in ("启动", "主升", "修复"):
