@@ -434,6 +434,41 @@ class TestNonMainTop3Language:
         assert _top3_all_unrelated(predictions) is True
 
 
+# ── V3.17.1 验收修复 ──
+
+class TestGlobalDQvsMarketContext:
+    def test_global_dq_degraded_when_market_context_low(self):
+        """global_data_quality must reflect market_context_quality."""
+        from hot_stock_agent.adapters.effective_quality import compute_effective_quality
+        eq = compute_effective_quality([], fallback_available=["ths_market", "ths_astock"],
+                                       market_context_quality="low")
+        assert eq["status"] != "high"
+
+class TestCycleNotIceForStrongMarket:
+    def test_cycle_not_ice_when_61_limit_ups(self):
+        """With 61 limit-ups and ladder 8, cycle should NOT be 冰点."""
+        from hot_stock_agent.context.short_emotion import _compute_cycle_label
+        label = _compute_cycle_label("冰点", limit_up=61, max_ladder=8, money_loss="弱", limit_stats_avail=True)
+        assert label != "冰点"
+
+class TestExecutionPostMarket:
+    def test_execution_false_when_post_market(self):
+        from hot_stock_agent.reports.generator import _execution_allowed
+        emotion = {"emotion_supported": "通过"}
+        gdq = {"status": "high"}
+        assert _execution_allowed(gdq, emotion, is_post_market=True, market_context_quality="high", market_permission="可进攻") is False
+
+class TestFunnelDataInsufficient:
+    def test_funnel_not_pass_when_data_insufficient(self):
+        from hot_stock_agent.reports.funnel_checks import build_funnel_checks
+        stock = {"dimensions": {"technical": 80}, "risk_level": "低"}
+        market = {"sentiment": "强势", "top_sector_name": "", "market_permission": "数据不足"}
+        emotion = {"cycle": "主升", "emotion_supported": "谨慎"}
+        funnel = build_funnel_checks(stock, market, emotion)
+        assert funnel["market_allowed"] != "通过"
+        assert funnel["market_allowed"] != "低仓通过"
+
+
 class TestCoreMissingLow:
     def test_all_core_missing_no_fallback_is_low(self):
         """When all core capabilities are missing and no fallback, quality is low."""

@@ -34,8 +34,13 @@ def build_short_emotion_snapshot(
         source = _get_value(market_context, "data_basis_label", "上一交易日收盘")
     limit_stats_avail = bool(_get_value(market_context, "limit_stats_available", True))
     emotion_supported = _compute_emotion_supported(cycle_state, limit_stats_avail)
+    raw_cycle = cycle_state.get("cycle", "混沌")
+    limit_up = _value_or_null(market_context, "limit_up_count")
+    max_ladder = _value_or_null(market_context, "max_ladder")
+    money_loss = _get_value(market_context, "money_loss_effect", "")
+    computed_cycle = _compute_cycle_label(raw_cycle, limit_up, max_ladder, money_loss, limit_stats_avail)
     return {
-        "cycle": cycle_state.get("cycle", "混沌") if limit_stats_avail else "待确认",
+        "cycle": computed_cycle,
         "defense_mode": bool(cycle_state.get("defense_mode", False)),
         "limit_up_count": _value_or_null(market_context, "limit_up_count"),
         "limit_down_count": _value_or_null(market_context, "limit_down_count"),
@@ -75,6 +80,25 @@ def _field_missing(source: Any, field: str) -> bool:
     if field == "high_position_feedback":
         return not bool(_get_value(source, "limit_stats_available", True))
     return False
+
+
+def _compute_cycle_label(top_cycle: str, limit_up: int | None = 0, max_ladder: int | None = 0,
+                         money_loss: str = "", limit_stats_avail: bool = True) -> str:
+    if not limit_stats_avail:
+        return "待确认"
+    lu = limit_up or 0
+    ml = max_ladder or 0
+    if lu >= 80 and ml >= 4:
+        return "高潮后谨慎" if money_loss in ("强", "中") else "主升"
+    if lu >= 50 and ml >= 3:
+        return "主升"
+    if lu >= 30 and ml >= 2:
+        return "分歧" if money_loss == "强" else "修复"
+    if lu >= 10:
+        return "启动"
+    if top_cycle in ("冰点", "退潮"):
+        return top_cycle
+    return "混沌"
 
 
 def _compute_emotion_supported(cycle_state: dict, limit_stats_available: bool) -> str:

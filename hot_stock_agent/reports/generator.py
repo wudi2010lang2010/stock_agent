@@ -75,6 +75,11 @@ def generate_outputs(
         market_context,
     )
     global_dq = global_data_quality if global_data_quality is not None else _compute_global_dq(collector_results)
+    # Downgrade if market_context itself is low quality
+    mc_quality = getattr(market_context, "market_context_quality", "high")
+    if global_dq.get("status") == "high" and mc_quality == "low":
+        global_dq = {**global_dq, "status": "degraded",
+                     "affects": global_dq.get("affects", []) + ["market_context 质量不足（涨跌家数/成交额缺失）"]}
 
     # 情绪双口径对比
     overnight_review = (overnight_context or {}).get("market_review", {})
@@ -95,7 +100,12 @@ def generate_outputs(
         "short_emotion": emotion_for_funnel,
         "emotion_basis_compare": emotion_basis_compare,
         "global_data_quality": global_dq,
-        "execution_strategy_allowed": _execution_allowed(global_dq, emotion_for_funnel),
+        "execution_strategy_allowed": _execution_allowed(
+            global_dq, emotion_for_funnel,
+            is_post_market=run_phase.get("is_post_market", False),
+            market_context_quality=getattr(market_context, "market_context_quality", ""),
+            market_permission=getattr(market_context, "market_permission", ""),
+        ),
         "cycle": cycle,
         "defense_mode": defense_mode,
         "weights_used": weights_used,
@@ -348,7 +358,7 @@ def _write_markdown_report(
         f"- 缺失字段：{emotion_missing}",
         "- 数据说明：缺失字段只降低置信度，不用本地历史文件伪装实时情绪。",
         f"- 连板高度：{_value_or_pending(emotion.get('max_ladder', getattr(market_context, 'max_ladder', None)))}",
-        f"- 情绪说明：{_cycle_text(emotion.get('cycle', cycle), defense_mode)}",
+        f"- 情绪说明：{_cycle_text(emotion.get('cycle', cycle) or cycle, defense_mode)}",
     ])
     # 情绪口径对比
     if ebc and ebc.get("overnight"):
@@ -551,8 +561,15 @@ def _cycle_text(cycle, defense_mode):
     return f"{cycle}阶段，情绪指标待盘中继续确认。"
 
 
-def _execution_allowed(global_dq: dict, emotion: dict) -> bool:
+def _execution_allowed(global_dq: dict, emotion: dict, is_post_market: bool = False,
+                       market_context_quality: str = "", market_permission: str = "") -> bool:
+    if is_post_market:
+        return False
     if global_dq.get("status") == "low":
+        return False
+    if market_context_quality == "low":
+        return False
+    if market_permission == "数据不足":
         return False
     if emotion.get("emotion_supported") in ("不判定",):
         return False
@@ -587,6 +604,18 @@ def _warnings_text(market_context):
     if not warnings:
         return "无"
     return "，".join(str(item) for item in warnings if item)
+
+
+def _concept_coverage_from_results(collector_results: dict | None) -> float:
+    if not collector_results:
+        return 1.0
+    concept = collector_results.get("concept", {})
+    if not isinstance(concept, dict):
+        return 1.0
+    cd = concept.get("concept_detail")
+    if cd is not None and hasattr(cd, '__len__'):
+        return min(1.0, len(cd) / 50.0)  # refine pool is 50
+    return 1.0
 
 
 def _popularity_coverage_from_results(collector_results: dict | None) -> float:
@@ -658,7 +687,9 @@ def _compute_global_dq(collector_results: dict | None) -> dict:
     from hot_stock_agent.adapters.effective_quality import compute_effective_quality
     fallback_available = [a for a in ("ths_market", "ths_sector", "ths_astock", "ths_report")]
     pop_cov = _popularity_coverage_from_results(collector_results)
-    eq = compute_effective_quality(missing_all, collector_results, fallback_available, popularity_coverage_ratio=pop_cov)
+    concept_cov = _concept_coverage_from_results(collector_results)
+    eq = compute_effective_quality(missing_all, collector_results, fallback_available,
+                                   popularity_coverage_ratio=pop_cov, concept_available_ratio=concept_cov)
 
     return {
         "status": eq["status"],

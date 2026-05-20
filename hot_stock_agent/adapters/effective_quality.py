@@ -43,6 +43,8 @@ def compute_effective_quality(
     fallback_available: list[str] = None,
     fallback_failed: list[str] = None,
     popularity_coverage_ratio: float = 1.0,
+    market_context_quality: str = "high",
+    concept_available_ratio: float = 1.0,
 ) -> dict:
     fallback_available = fallback_available or []
     fallback_failed = fallback_failed or []
@@ -90,12 +92,15 @@ def compute_effective_quality(
     elif non_core_missing_after:
         status = "degraded"
         affects = _build_affects(non_core_missing_after)
+    elif market_context_quality == "low":
+        status = "degraded"
+        affects = ["market_context 质量不足（涨跌家数/成交额缺失）"]
     else:
         status = "high"
         affects = []
 
     # Hot ranking: fallback may be available but actual stock-level coverage might be partial
-    if popularity_coverage_ratio < 1.0 and fallback_coverage == "full":
+    if (popularity_coverage_ratio < 1.0 or concept_available_ratio < 0.5) and fallback_coverage == "full":
         fallback_coverage = "partial"
 
     return {
