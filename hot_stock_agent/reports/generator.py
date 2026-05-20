@@ -347,8 +347,8 @@ def _write_markdown_report(
         f"- 题材持续性：{emotion['theme_persistence']}",
         f"- 缺失字段：{emotion_missing}",
         "- 数据说明：缺失字段只降低置信度，不用本地历史文件伪装实时情绪。",
-        f"- 连板高度：{_value_or_pending(getattr(market_context, 'max_ladder', None))}",
-        f"- 情绪说明：{_cycle_text(cycle, defense_mode)}",
+        f"- 连板高度：{_value_or_pending(emotion.get('max_ladder', getattr(market_context, 'max_ladder', None)))}",
+        f"- 情绪说明：{_cycle_text(emotion.get('cycle', cycle), defense_mode)}",
     ])
     # 情绪口径对比
     if ebc and ebc.get("overnight"):
@@ -378,7 +378,7 @@ def _write_markdown_report(
         "| 层级 | 判断项 | 当前结论 |",
         "| --- | --- | --- |",
         f"| 第一层 | 大盘允许 | {_market_permission_text(market_context, defense_mode)} |",
-        f"| 第二层 | 短线情绪支持 | {_cycle_text(cycle, defense_mode)} |",
+        f"| 第二层 | 短线情绪支持 | {_cycle_text(emotion.get('cycle', cycle), defense_mode)} |",
         f"| 第三层 | 主线板块确认 | {_sector_text(market_context)} |",
         "| 第四层 | 活跃股过滤 | 已由候选池分层和成交活跃度完成初筛。 |",
         "| 第五层 | 技术启动确认 | 使用技术维度评分；缺少形态明细时按数据缺失降低置信度。 |",
