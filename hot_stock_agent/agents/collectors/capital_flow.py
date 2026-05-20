@@ -15,7 +15,7 @@ BACKUP_FUND_FLOW_TIMEOUT = 8.0
 
 
 def collect(candidate_pool: list, trade_date: str, prev_date: str, prev_date2: str, north_flow: dict | None = None) -> dict:
-    result = {"moneyflow_dc": None, "moneyflow_dc_3d": None, "hsgt_top10": None, "margin_change": None}
+    result = {"moneyflow_dc": None, "moneyflow_dc_3d": None, "margin_change": None}
 
     # 同花顺北向 (primary — 零鉴权 262分钟实时)
     north = north_flow
