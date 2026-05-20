@@ -22,6 +22,9 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
         df = df[df["ts_code"].isin(candidate_pool)]
         result["dc_hot"] = df
         print(f"[popularity] dc_hot: {len(df)} rows")
+    else:
+        # V3.17: SkillHub fallback for dc_hot
+        result["dc_hot"] = _ths_astock_hot_fallback(candidate_pool)
 
     # 涨跌停 (tushare → akshare backup)
     df = tc.get_limit_list_d_all(trade_date)
@@ -34,3 +37,21 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
         print(f"[popularity] limit_list: {len(df)} rows")
 
     return result
+
+
+def _ths_astock_hot_fallback(candidate_pool: list) -> dict | None:
+    try:
+        from ...adapters.ths_astock_adapter import ThsAstockAdapter
+        adapter = ThsAstockAdapter()
+        data = adapter.fetch_hot_stocks(50)
+        if data and data.get("status") != "degraded" and data:
+            import pandas as pd
+            rows = [{"ts_code": s["ts_code"], "name": s.get("name", "")} for s in data if "ts_code" in s]
+            df = pd.DataFrame(rows)
+            if not df.empty:
+                df = df[df["ts_code"].isin(candidate_pool)]
+                print(f"[popularity] ths_astock hot fallback: {len(df)} rows")
+                return df
+    except Exception as e:
+        print(f"[popularity] ths_astock fallback failed: {e}")
+    return None

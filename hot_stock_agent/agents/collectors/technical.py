@@ -87,7 +87,24 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
     if result['daily'] is None:
         result['daily'] = _load_technical_frame("daily", trade_date, candidate_pool)
 
+    # ── V3.17: SkillHub fallback for daily ──
+    if result.get("daily") is None:
+        result["daily"] = _ths_market_fallback(candidate_pool)
+
     return result
+
+
+def _ths_market_fallback(candidate_pool: list) -> dict | None:
+    try:
+        from ...adapters.ths_market_adapter import ThsMarketAdapter
+        adapter = ThsMarketAdapter()
+        data = adapter.fetch_market_batch(candidate_pool[:50])
+        if data and data.get("status") != "degraded" and data:
+            print(f"[technical] ths_market fallback: {len(data)} stocks")
+            return {"ths_market_fallback": True, "snapshot": data}
+    except Exception as e:
+        print(f"[technical] ths_market fallback failed: {e}")
+    return None
 
 
 def _technical_path(kind: str, trade_date: str):

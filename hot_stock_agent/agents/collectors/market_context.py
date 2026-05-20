@@ -79,6 +79,10 @@ def collect(candidate_pool: list, trade_date: str, north_flow: dict | None = Non
     except Exception as e:
         print(f"[market_context] 连板梯度 获取失败: {e}")
 
+    # ── V3.17: SkillHub fallback for limit stats ──
+    if not ctx.limit_stats_available:
+        _ths_astock_limit_fallback(ctx, trade_date)
+
     # ── iwencai 实时板块排名（主数据源）──
     try:
         from ...utils.iwencai_client import get_top_sectors
@@ -130,6 +134,22 @@ def collect(candidate_pool: list, trade_date: str, north_flow: dict | None = Non
           f"强势板块={ctx.top_sector_name}({ctx.top_sector_pct:.1f}%)")
 
     return ctx
+
+
+def _ths_astock_limit_fallback(ctx: MarketContext, trade_date: str) -> None:
+    try:
+        from ...adapters.ths_astock_adapter import ThsAstockAdapter
+        adapter = ThsAstockAdapter()
+        data = adapter.fetch_limit_up(trade_date)
+        if data and data.get("status") != "degraded" and data:
+            ctx.limit_stats_available = True
+            ctx.limit_up_count = len(data)
+            times = [s.get("limit_times", 1) for s in data if isinstance(s, dict)]
+            ctx.max_ladder = max(times) if times else 0
+            ctx.ladder_healthy = ctx.max_ladder >= 2
+            print(f"[market_context] ths_astock limit fallback: {len(data)} limit-ups, max_ladder={ctx.max_ladder}")
+    except Exception as e:
+        print(f"[market_context] ths_astock limit fallback failed: {e}")
 
 
 def _finalize_quality(ctx: MarketContext) -> None:

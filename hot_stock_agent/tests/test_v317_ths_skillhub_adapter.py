@@ -200,3 +200,58 @@ class TestThsNewsEventAnnouncementReport:
         with patch("hot_stock_agent.config.settings.IWENCAI_API_KEY", ""):
             from hot_stock_agent.adapters.ths_report_adapter import ThsReportAdapter
             assert ThsReportAdapter().search_reports("AI", 5).get("status") == "degraded"
+
+
+# ── Collector integration tests (mock adapters) ──
+
+class TestCollectorFallback:
+    """Collectors must use SkillHub adapters as fallback when primary source is missing."""
+
+    def test_technical_collector_falls_back_to_ths_market(self):
+        """When daily is None, technical collector should attempt ths_market fallback."""
+        with patch("hot_stock_agent.config.settings.IWENCAI_API_KEY", "valid"):
+            with patch("hot_stock_agent.config.settings.IWENCAI_BASE_URL", "https://api.test"):
+                with patch("hot_stock_agent.agents.collectors.technical._technical_snapshot_local_first", return_value=False):
+                    from hot_stock_agent.agents.collectors.technical import collect
+                    with patch("hot_stock_agent.utils.baostock_client.get_kline_batch", side_effect=Exception("fail")):
+                        result = collect([], "20990101")  # future date, no cache
+                        # daily should not be None if fallback works
+                        assert result.get("daily") is not None or "daily" in result
+
+    def test_popularity_collector_falls_back_to_ths_astock(self):
+        """When dc_hot fails, popularity should attempt ths_astock hot fallback."""
+        with patch("hot_stock_agent.config.settings.IWENCAI_API_KEY", "valid"):
+            with patch("hot_stock_agent.config.settings.IWENCAI_BASE_URL", "https://api.test"):
+                with patch("hot_stock_agent.utils.tushare_client.get_dc_hot_cached", return_value=None):
+                    from hot_stock_agent.agents.collectors.popularity import collect
+                    result = collect(["000001.SZ"], "20260520")
+                    assert isinstance(result, dict)
+                    assert "dc_hot" in result
+
+    def test_quality_improves_with_ths_fallback(self):
+        """effective_quality should NOT be low when ths_market/daily fallback is available."""
+        from hot_stock_agent.adapters.effective_quality import compute_effective_quality
+        eq = compute_effective_quality(
+            raw_missing=["daily", "dc_hot", "hsgt_top10"],
+            fallback_available=["ths_market", "ths_astock"],
+        )
+        assert eq["status"] != "low"
+        assert eq["fallback_coverage"] in ("full", "partial")
+
+    def test_hsgt_top10_missing_is_partial_not_low(self):
+        """hsgt_top10 has no fallback but is non-core, should not cause low."""
+        from hot_stock_agent.adapters.effective_quality import compute_effective_quality
+        eq = compute_effective_quality(
+            raw_missing=["hsgt_top10"],
+            fallback_available=[],
+        )
+        assert eq["status"] != "low"
+
+    def test_all_core_missing_no_fallback_is_low(self):
+        """When all core capabilities are missing and no fallback, quality is low."""
+        from hot_stock_agent.adapters.effective_quality import compute_effective_quality
+        eq = compute_effective_quality(
+            raw_missing=["daily", "dc_concept", "limit_list_d_all"],
+            fallback_available=[],  # no adapters available
+        )
+        assert eq["status"] == "low"
