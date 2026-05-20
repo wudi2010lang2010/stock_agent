@@ -50,8 +50,11 @@ def collect(candidate_pool: list, trade_date: str, north_flow: dict | None = Non
     else:
         ctx.sentiment = "弱势"
 
+    # ── V3.17: SkillHub limit first (fast, reliable) ──
+    _ths_astock_limit_fallback(ctx, trade_date)
+
     try:
-        limit_all = tc.get_limit_list_d_all(trade_date)
+        limit_all = tc.get_limit_list_d_all(trade_date) if not ctx.limit_stats_available else None
         if limit_all is not None and not limit_all.empty:
             ctx.limit_stats_available = True
             up_stocks = limit_all[limit_all["limit"] == "U"] if "limit" in limit_all.columns else limit_all
@@ -78,10 +81,6 @@ def collect(candidate_pool: list, trade_date: str, north_flow: dict | None = Non
                     ctx.ladder_healthy = True
     except Exception as e:
         print(f"[market_context] 连板梯度 获取失败: {e}")
-
-    # ── V3.17: SkillHub fallback for limit stats ──
-    if not ctx.limit_stats_available:
-        _ths_astock_limit_fallback(ctx, trade_date)
 
     # ── iwencai 实时板块排名（主数据源）──
     try:

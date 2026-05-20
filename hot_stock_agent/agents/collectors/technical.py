@@ -26,7 +26,12 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
         }
         if local_result["factor_pro"] is not None and local_result["daily_basic"] is not None:
             print("[technical] local snapshot hit, skip remote technical collectors")
+            if local_result["daily"] is None:
+                local_result["daily"] = _ths_market_fallback(candidate_pool)
             return local_result
+
+    # ── V3.17: SkillHub market adapter first (fast, cached) ──
+    result["daily"] = _ths_market_fallback(candidate_pool)
 
     # ── Primary: baostock OHLCV + indicator calculation ──
     try:
@@ -88,9 +93,6 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
         result['daily'] = _load_technical_frame("daily", trade_date, candidate_pool)
 
     # ── V3.17: SkillHub fallback for daily ──
-    if result.get("daily") is None:
-        result["daily"] = _ths_market_fallback(candidate_pool)
-
     return result
 
 

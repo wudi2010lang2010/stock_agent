@@ -8,23 +8,29 @@ from ...utils import tushare_client as tc
 def collect(candidate_pool: list, trade_date: str) -> dict:
     result = {"ths_hot": None, "dc_hot": None, "limit_list": None}
 
-    # 同花顺热点 (primary — 独家题材归因)
-    from ...utils.ths_client import get_hot_stocks
-    df = get_hot_stocks()
-    if df is not None and not df.empty:
-        df = df[df["ts_code"].isin(candidate_pool)]
-        result["ths_hot"] = df
-        print(f"[popularity] ths_hot: {len(df)} rows (同花顺热点)")
+    # ── V3.17: SkillHub hot first (fast, reliable) ──
+    ths_hot_df = _ths_astock_hot_fallback(candidate_pool)
+    if ths_hot_df is not None and not ths_hot_df.empty:
+        result["dc_hot"] = ths_hot_df
+        result["ths_hot"] = ths_hot_df  # Use same data for ths_hot
+        print(f"[popularity] ths_astock hot primary: {len(ths_hot_df)} rows")
 
-    # 东财热榜 (backup)
-    df = tc.get_dc_hot_cached(trade_date)
-    if df is not None and not df.empty:
-        df = df[df["ts_code"].isin(candidate_pool)]
-        result["dc_hot"] = df
-        print(f"[popularity] dc_hot: {len(df)} rows")
-    else:
-        # V3.17: SkillHub fallback for dc_hot
-        result["dc_hot"] = _ths_astock_hot_fallback(candidate_pool)
+    # 同花顺热点 (fallback if SkillHub didn't provide reason tags)
+    if result["ths_hot"] is None:
+        from ...utils.ths_client import get_hot_stocks
+        df = get_hot_stocks()
+        if df is not None and not df.empty:
+            df = df[df["ts_code"].isin(candidate_pool)]
+            result["ths_hot"] = df
+            print(f"[popularity] ths_hot: {len(df)} rows (同花顺热点)")
+
+    # 东财热榜 (fallback if SkillHub failed)
+    if result["dc_hot"] is None:
+        df = tc.get_dc_hot_cached(trade_date)
+        if df is not None and not df.empty:
+            df = df[df["ts_code"].isin(candidate_pool)]
+            result["dc_hot"] = df
+            print(f"[popularity] dc_hot: {len(df)} rows")
 
     # 涨跌停 (tushare → akshare backup)
     df = tc.get_limit_list_d_all(trade_date)
