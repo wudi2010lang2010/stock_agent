@@ -96,14 +96,31 @@ def collect(candidate_pool: list, trade_date: str) -> dict:
     return result
 
 
-def _ths_market_fallback(candidate_pool: list) -> dict | None:
+def _ths_market_fallback(candidate_pool: list):
     try:
         from ...adapters.ths_market_adapter import ThsMarketAdapter
         adapter = ThsMarketAdapter()
         data = adapter.fetch_market_batch(candidate_pool[:50])
-        if data and data.get("status") != "degraded" and data:
-            print(f"[technical] ths_market fallback: {len(data)} stocks")
-            return {"ths_market_fallback": True, "snapshot": data}
+        if isinstance(data, dict) and data.get("status") == "degraded":
+            return None
+        if isinstance(data, dict) and data:
+            rows = []
+            for code, snap in data.items():
+                if isinstance(snap, dict):
+                    rows.append({
+                        "ts_code": code,
+                        "open": snap.get("open"),
+                        "high": snap.get("high"),
+                        "low": snap.get("low"),
+                        "close": snap.get("close"),
+                        "pct_chg": snap.get("pct_change") or 0.0,
+                        "turnover_rate": snap.get("turnover_rate"),
+                        "volume_ratio": snap.get("volume_ratio"),
+                    })
+            if rows:
+                print(f"[technical] ths_market fallback: {len(rows)} stocks")
+                import pandas as pd
+                return pd.DataFrame(rows)
     except Exception as e:
         print(f"[technical] ths_market fallback failed: {e}")
     return None

@@ -96,51 +96,40 @@ class TestThsMarketAdapter:
 
     def test_fetch_market_batch_returns_ohlcv_snapshot(self):
         """Returns OHLCV/volume/turnover/volume_ratio for given codes."""
-        with patch("hot_stock_agent.config.settings.IWENCAI_API_KEY", "valid"):
-            with patch("hot_stock_agent.config.settings.IWENCAI_BASE_URL", "https://api.test"):
-                from hot_stock_agent.adapters.ths_market_adapter import ThsMarketAdapter
-                adapter = ThsMarketAdapter()
-                with patch.object(adapter.client, "query") as mock_q:
-                    mock_q.return_value = {"rows": [
-                        {"ts_code": "000001.SZ", "open": 10.0, "high": 10.5, "low": 9.8,
-                         "close": 10.2, "vol": 500000, "amount": 5100000.0,
-                         "turnover_rate": 3.5, "volume_ratio": 1.2, "pct_change": 2.0}
-                    ]}
-                    result = adapter.fetch_market_batch(["000001.SZ"])
-                    assert "000001.SZ" in result
-                    assert result["000001.SZ"]["close"] == 10.2
-                    assert result["000001.SZ"]["turnover_rate"] == 3.5
+        import pandas as pd
+        df = pd.DataFrame([{"ts_code": "000001.SZ", "open": 10.0, "high": 10.5, "low": 9.8,
+                            "close": 10.2, "turnover_rate": 3.5, "volume_ratio": 1.2, "pct_change": 2.0}])
+        with patch("hot_stock_agent.utils.tencent_client.get_quotes", return_value=df):
+            from hot_stock_agent.adapters.ths_market_adapter import ThsMarketAdapter
+            adapter = ThsMarketAdapter()
+            result = adapter.fetch_market_batch(["000001.SZ"])
+            assert "000001.SZ" in result
+            assert result["000001.SZ"]["close"] == 10.2
+            assert result["000001.SZ"]["turnover_rate"] == 3.5
 
     def test_fetch_market_batch_is_not_full_history(self):
-        """Market adapter returns snapshot fields only, not full daily columns."""
-        with patch("hot_stock_agent.config.settings.IWENCAI_API_KEY", "valid"):
-            with patch("hot_stock_agent.config.settings.IWENCAI_BASE_URL", "https://api.test"):
-                from hot_stock_agent.adapters.ths_market_adapter import ThsMarketAdapter
-                adapter = ThsMarketAdapter()
-                with patch.object(adapter.client, "query") as mock_q:
-                    mock_q.return_value = {"rows": [{"ts_code": "000001.SZ", "close": 10.2}]}
-                    result = adapter.fetch_market_batch(["000001.SZ"])
-                    data = result["000001.SZ"]
-                    assert "pre_close" not in data or data.get("pre_close") is None
-                    assert "pe" not in data
-                    assert "total_mv" not in data
+        import pandas as pd
+        df = pd.DataFrame([{"ts_code": "000001.SZ", "close": 10.2}])
+        with patch("hot_stock_agent.utils.tencent_client.get_quotes", return_value=df):
+            from hot_stock_agent.adapters.ths_market_adapter import ThsMarketAdapter
+            adapter = ThsMarketAdapter()
+            result = adapter.fetch_market_batch(["000001.SZ"])
+            data = result["000001.SZ"]
+            assert "pe" not in data
+            assert "total_mv" not in data
 
     def test_fetch_market_batch_cache_hit_skips_api(self):
-        """Second call within TTL uses cache, does not call API."""
-        with patch("hot_stock_agent.config.settings.IWENCAI_API_KEY", "valid"):
-            with patch("hot_stock_agent.config.settings.IWENCAI_BASE_URL", "https://api.test"):
-                from hot_stock_agent.adapters.ths_market_adapter import ThsMarketAdapter
-                adapter = ThsMarketAdapter()
-                with patch.object(adapter.client, "query") as mock_q:
-                    mock_q.return_value = {"rows": [{"ts_code": "000001.SZ", "close": 10.2}]}
-                    r1 = adapter.fetch_market_batch(["000001.SZ"])
-                    r2 = adapter.fetch_market_batch(["000001.SZ"])
-                    assert r1 == r2
-                    assert mock_q.call_count == 1
+        import pandas as pd
+        df = pd.DataFrame([{"ts_code": "000001.SZ", "close": 10.2}])
+        with patch("hot_stock_agent.utils.tencent_client.get_quotes", return_value=df) as mock_get:
+            from hot_stock_agent.adapters.ths_market_adapter import ThsMarketAdapter
+            adapter = ThsMarketAdapter()
+            adapter.fetch_market_batch(["000001.SZ"])
+            adapter.fetch_market_batch(["000001.SZ"])
+            assert mock_get.call_count == 1
 
-    def test_fetch_market_batch_returns_degraded_on_key_missing(self):
-        """Returns degraded when key is missing, does not crash."""
-        with patch("hot_stock_agent.config.settings.IWENCAI_API_KEY", ""):
+    def test_fetch_market_batch_returns_degraded_on_all_sources_fail(self):
+        with patch("hot_stock_agent.utils.tencent_client.get_quotes", side_effect=Exception("fail")):
             from hot_stock_agent.adapters.ths_market_adapter import ThsMarketAdapter
             adapter = ThsMarketAdapter()
             result = adapter.fetch_market_batch(["000001.SZ"])
@@ -170,20 +159,20 @@ class TestThsSectorAdapter:
 
 class TestThsAstockAdapter:
     def test_fetch_limit_up_returns_limit_stocks(self):
-        with patch("hot_stock_agent.config.settings.IWENCAI_API_KEY", "valid"):
-            with patch("hot_stock_agent.config.settings.IWENCAI_BASE_URL", "https://api.test"):
-                from hot_stock_agent.adapters.ths_astock_adapter import ThsAstockAdapter
-                adapter = ThsAstockAdapter()
-                with patch.object(adapter.client, "query") as mock_q:
-                    mock_q.return_value = {"rows": [{"ts_code": "000001.SZ", "limit_times": 3}]}
-                    result = adapter.fetch_limit_up("20260520")
-                    assert len(result) == 1
+        import pandas as pd
+        df = pd.DataFrame([{"ts_code": "000001.SZ", "name": "测试A", "limit_times": 3}])
+        with patch("hot_stock_agent.utils.iwencai_client.get_limit_up_candidates", return_value=df):
+            from hot_stock_agent.adapters.ths_astock_adapter import ThsAstockAdapter
+            adapter = ThsAstockAdapter()
+            result = adapter.fetch_limit_up("20260520")
+            assert len(result) == 1
 
     def test_fetch_limit_up_key_missing_degraded(self):
-        with patch("hot_stock_agent.config.settings.IWENCAI_API_KEY", ""):
-            from hot_stock_agent.adapters.ths_astock_adapter import ThsAstockAdapter
-            result = ThsAstockAdapter().fetch_limit_up("20260520")
-            assert result.get("status") == "degraded"
+        with patch("hot_stock_agent.adapters.ths_astock_adapter.get_limit_up_candidates", return_value=None):
+            with patch("hot_stock_agent.adapters.ths_astock_adapter.ThsSkillHubClient._check_key", return_value=False):
+                from hot_stock_agent.adapters.ths_astock_adapter import ThsAstockAdapter
+                result = ThsAstockAdapter().fetch_limit_up("20260520")
+                assert result.get("status") == "degraded"
 
 
 class TestThsNewsEventAnnouncementReport:

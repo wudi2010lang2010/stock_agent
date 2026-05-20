@@ -140,13 +140,17 @@ def _ths_astock_limit_fallback(ctx: MarketContext, trade_date: str) -> None:
         from ...adapters.ths_astock_adapter import ThsAstockAdapter
         adapter = ThsAstockAdapter()
         data = adapter.fetch_limit_up(trade_date)
-        if data and data.get("status") != "degraded" and data:
-            ctx.limit_stats_available = True
-            ctx.limit_up_count = len(data)
-            times = [s.get("limit_times", 1) for s in data if isinstance(s, dict)]
-            ctx.max_ladder = max(times) if times else 0
-            ctx.ladder_healthy = ctx.max_ladder >= 2
-            print(f"[market_context] ths_astock limit fallback: {len(data)} limit-ups, max_ladder={ctx.max_ladder}")
+        if isinstance(data, dict) and data.get("status") == "degraded":
+            return
+        if data and (isinstance(data, list) or hasattr(data, '__len__')):
+            items = data if isinstance(data, list) else data.get("rows", [])
+            if items:
+                ctx.limit_stats_available = True
+                ctx.limit_up_count = len(items)
+                times = [s.get("limit_times", 1) for s in items if isinstance(s, dict)]
+                ctx.max_ladder = max(times) if times else 0
+                ctx.ladder_healthy = ctx.max_ladder >= 2
+                print(f"[market_context] ths_astock limit fallback: {len(items)} limit-ups, max_ladder={ctx.max_ladder}")
     except Exception as e:
         print(f"[market_context] ths_astock limit fallback failed: {e}")
 

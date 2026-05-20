@@ -50,7 +50,9 @@ def _ths_astock_hot_fallback(candidate_pool: list) -> dict | None:
         from ...adapters.ths_astock_adapter import ThsAstockAdapter
         adapter = ThsAstockAdapter()
         data = adapter.fetch_hot_stocks(50)
-        if data and data.get("status") != "degraded" and data:
+        if isinstance(data, dict) and data.get("status") == "degraded":
+            return None
+        if data and isinstance(data, list):
             import pandas as pd
             rows = [{"ts_code": s["ts_code"], "name": s.get("name", "")} for s in data if "ts_code" in s]
             df = pd.DataFrame(rows)
