@@ -279,6 +279,16 @@ def _render_markdown(report: dict) -> str:
         missing = gdq.get("missing_components", [])
         if missing:
             lines.append(f"- 缺失组件：{', '.join(str(m) for m in missing)}")
+        # Effective quality details
+        fallback = gdq.get("fallback_coverage", "")
+        if fallback:
+            lines.append(f"- fallback_coverage：{fallback}")
+        core_after = gdq.get("core_missing_after_fallback", [])
+        non_core_after = gdq.get("non_core_missing_after_fallback", [])
+        if core_after:
+            lines.append(f"- 核心缺失（fallback后）：{', '.join(str(c) for c in core_after)}")
+        if non_core_after:
+            lines.append(f"- 非核心缺失（fallback后）：{', '.join(str(c) for c in non_core_after)}")
         affects = gdq.get("affects", [])
         if affects:
             lines.append(f"- 影响：{'; '.join(str(a) for a in affects)}")

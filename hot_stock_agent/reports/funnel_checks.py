@@ -11,11 +11,9 @@ def build_funnel_checks(stock: dict, market: dict, emotion: dict) -> dict:
     sector_match = match_sector_theme(market, stock)
 
     market_allowed = "待完善" if not sentiment else "不通过" if "弱" in str(sentiment) else "通过"
-    emotion_supported = (
-        "待完善"
-        if not emotion.get("cycle")
-        else "谨慎"
-        if emotion.get("cycle") in ("冰点", "退潮", "分歧")
+    emotion_supported = emotion.get("emotion_supported",
+        "待完善" if not emotion.get("cycle")
+        else "谨慎" if emotion.get("cycle") in ("冰点", "退潮", "分歧")
         else "通过"
     )
     sector_confirmed = sector_match["status"]

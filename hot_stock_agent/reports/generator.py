@@ -95,7 +95,7 @@ def generate_outputs(
         "short_emotion": emotion_for_funnel,
         "emotion_basis_compare": emotion_basis_compare,
         "global_data_quality": global_dq,
-        "execution_strategy_allowed": global_dq.get("status") != "low",
+        "execution_strategy_allowed": _execution_allowed(global_dq, emotion_for_funnel),
         "cycle": cycle,
         "defense_mode": defense_mode,
         "weights_used": weights_used,
@@ -193,6 +193,7 @@ def generate_outputs(
         emotion=emotion_for_funnel,
         global_data_quality=header.get("global_data_quality", {}),
         emotion_basis_compare=emotion_basis_compare,
+        execution_strategy_allowed=header.get("execution_strategy_allowed", True),
     )
     console.print(f"[green]prediction.md → {md_path}[/green]")
 
@@ -261,6 +262,7 @@ def _write_markdown_report(
     emotion=None,
     global_data_quality=None,
     emotion_basis_compare=None,
+    execution_strategy_allowed=True,
 ):
     output_n = settings.DEFENSE_TOP_N if defense_mode else settings.FINAL_TOP_N
     top_candidates = predictions[:min(3, output_n)]
@@ -335,7 +337,7 @@ def _write_markdown_report(
     if emotion.get("source"):
         lines.append(f"- 口径：{emotion['source']}（{emotion.get('basis_date', '')}）")
     lines.extend([
-        f"- 当前周期：{cycle or '待完善'}",
+        f"- 当前周期：{emotion.get('cycle', cycle) or '待完善'}",
         f"- 防守模式：{'是' if defense_mode else '否'}",
         f"- 置信度：{emotion['confidence']}",
         f"- 涨停/跌停：{_value_or_pending(emotion['limit_up_count'])} / {_value_or_pending(emotion['limit_down_count'])}",
@@ -418,10 +420,13 @@ def _write_markdown_report(
             f"- 判断依据：{tide.get('reason', '')}",
         ])
 
-    # Top3 strategy section — suppressed when global_data_quality is low
-    if gdq_status == "low":
+    # Top3 strategy section — suppressed when execution not allowed
+    if gdq_status == "low" or not execution_strategy_allowed:
         lines.extend(["", "### Top3 数据不足，仅作观察", ""])
-        lines.append("> 全局数据质量为低，核心数据源缺失，以下仅保留观察排序和降级原因，不输出执行策略。")
+        if gdq_status == "low":
+            lines.append("> 全局数据质量为低，核心数据源缺失，以下仅保留观察排序和降级原因，不输出执行策略。")
+        else:
+            lines.append("> 短线情绪关键字段缺失或 limit_stats 不可用，以下仅保留观察排序和降级原因，不输出执行策略。")
         lines.append("")
         for p in top_candidates:
             member = p.get("sector_membership", {})
@@ -534,6 +539,14 @@ def _cycle_text(cycle, defense_mode):
     if cycle in ("高潮", "分歧"):
         return f"{cycle}阶段，注意高位分歧和次日兑现风险。"
     return f"{cycle}阶段，情绪指标待盘中继续确认。"
+
+
+def _execution_allowed(global_dq: dict, emotion: dict) -> bool:
+    if global_dq.get("status") == "low":
+        return False
+    if emotion.get("emotion_supported") in ("不判定",):
+        return False
+    return True
 
 
 def _top3_all_unrelated(top_candidates: list) -> bool:

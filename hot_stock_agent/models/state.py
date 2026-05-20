@@ -20,11 +20,11 @@ class MarketContext(BaseModel):
     up_down_ratio: float = 0.0
     total_amount: float = 0.0
     sentiment: str = "中性"
-    limit_up_count: int = 0
-    limit_down_count: int = 0
+    limit_up_count: Optional[int] = 0
+    limit_down_count: Optional[int] = 0
     advance_rate: float = 0.0
     blow_up_rate: float = 0.0
-    max_ladder: int = 0
+    max_ladder: Optional[int] = 0
     ladder_healthy: bool = True
     high_position_feedback: str = ""
     money_loss_effect: str = ""

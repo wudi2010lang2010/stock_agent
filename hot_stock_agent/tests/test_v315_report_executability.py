@@ -54,7 +54,7 @@ def _prediction(rank=1, ts_code=None, close=20.0, concept_tags=None):
 
 
 def test_late_premarket_markdown_uses_intraday_rerun_title(tmp_path):
-    ctx = MarketContext(trade_date="20260519", market_permission="可进攻", sentiment="强势")
+    ctx = MarketContext(limit_stats_available=True,trade_date="20260519", market_permission="可进攻", sentiment="强势")
 
     generate_outputs(
         predictions=[_prediction(rank=1, concept_tags=["云办公"])],
@@ -78,7 +78,7 @@ def test_late_premarket_markdown_uses_intraday_rerun_title(tmp_path):
 
 
 def test_market_permission_low_downgrades_top3_title_and_buy_timing(tmp_path):
-    ctx = MarketContext(
+    ctx = MarketContext(limit_stats_available=True,
         trade_date="20260519",
         market_permission="低仓试错",
         market_permission_reason="市场情绪偏弱，只允许低仓试错。",
@@ -110,7 +110,7 @@ def test_market_permission_low_downgrades_top3_title_and_buy_timing(tmp_path):
 
 
 def test_downgraded_report_removes_core_candidate_and_full_trade_plan_words(tmp_path):
-    ctx = MarketContext(
+    ctx = MarketContext(limit_stats_available=True,
         trade_date="20260519",
         market_permission="低仓试错",
         market_permission_reason="市场情绪偏弱，只允许低仓试错。",
@@ -143,7 +143,7 @@ def test_downgraded_report_removes_core_candidate_and_full_trade_plan_words(tmp_
 
 
 def test_full_output_keeps_original_fields_and_adds_execution_view(tmp_path):
-    ctx = MarketContext(
+    ctx = MarketContext(limit_stats_available=True,
         trade_date="20260519",
         market_permission="低仓试错",
         sentiment="中性",
@@ -174,7 +174,7 @@ def test_full_output_keeps_original_fields_and_adds_execution_view(tmp_path):
 
 
 def test_execution_view_rewrites_theme_condition_from_sector_name(tmp_path):
-    ctx = MarketContext(
+    ctx = MarketContext(limit_stats_available=True,
         trade_date="20260519",
         market_permission="低仓试错",
         sentiment="中性",
@@ -206,7 +206,7 @@ def test_execution_view_rewrites_theme_condition_from_sector_name(tmp_path):
 
 
 def test_market_allowed_failed_downgrades_top3_even_when_permission_can_attack(tmp_path):
-    ctx = MarketContext(trade_date="20260519", market_permission="可进攻", sentiment="弱势")
+    ctx = MarketContext(limit_stats_available=True,trade_date="20260519", market_permission="可进攻", sentiment="弱势")
 
     generate_outputs(
         predictions=[_prediction(rank=1, concept_tags=["云办公"])],
