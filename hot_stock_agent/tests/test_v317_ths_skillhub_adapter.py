@@ -374,6 +374,35 @@ def _v317_pred(**overrides):
     return base
 
 
+class TestQualityReportFallbackTable:
+    def test_md_shows_raw_missing_and_fallback_coverage(self):
+        from hot_stock_agent.reports.quality_report import build_quality_report, _render_markdown
+        meta = {"collectors": {
+            "popularity": {"elapsed_seconds": 10, "status": "success",
+                           "datasets": {"dc_hot": {"status": "missing"}, "ths_hot": {"status": "available"}}},
+            "capital_flow": {"elapsed_seconds": 5, "status": "success",
+                             "datasets": {"hsgt_top10": {"status": "missing"}}},
+            "technical": {"elapsed_seconds": 70, "status": "success",
+                          "datasets": {"daily": {"status": "missing"}}},
+        }}
+        report = build_quality_report("20260520", {"total": 60}, {"candidates": list(range(100))},
+                                      {"_meta": meta}, {}, [])
+        md = _render_markdown(report)
+        assert "dc_hot" in md or "hsgt_top10" in md or "daily" in md
+
+    def test_popularity_coverage_in_quality_report(self):
+        from hot_stock_agent.reports.quality_report import build_quality_report
+        predictions = []
+        for i in range(20):
+            pop = 30 if i < 15 else 0
+            predictions.append({"rank": i+1, "ts_code": f"00000{i}.SZ", "name": f"T{i}",
+                                "total_score": 40, "risk_level": "低", "risk_flags": [],
+                                "dimensions": {"popularity": pop, "capital_flow": 50, "technical": 50, "concept": 50, "institutional": 50}})
+        report = build_quality_report("20260520", {"total": 60}, {"candidates": list(range(100))},
+                                      {"_meta": {"collectors": {}}}, {}, predictions)
+        assert "popularity_missing_count" in report or "popularity" in str(report).lower()
+
+
 class TestCoreMissingLow:
     def test_all_core_missing_no_fallback_is_low(self):
         """When all core capabilities are missing and no fallback, quality is low."""

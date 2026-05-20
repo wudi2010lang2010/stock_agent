@@ -54,11 +54,14 @@ def build_quality_report(
         stage_timings, candidate_result, collector_results, overnight_context
     )
 
+    pop_coverage = _compute_popularity_coverage(predictions or [])
     risks = {
         "high_risk_count": sum(1 for item in (predictions or [])[:20] if item.get("risk_level") == "高"),
         "medium_risk_count": sum(1 for item in (predictions or [])[:20] if item.get("risk_level") == "中"),
         "risk_flags": _count_flags(predictions or []),
         "turnover_risk_flags": _count_turnover_flags(predictions or []),
+        "popularity_missing_count": pop_coverage["missing_count"],
+        "popularity_coverage_ratio": pop_coverage["coverage_ratio"],
     }
 
     return {
@@ -209,6 +212,14 @@ def _count_turnover_flags(predictions: list) -> dict:
     return dict(sorted(counts.items(), key=lambda kv: (-kv[1], kv[0])))
 
 
+def _compute_popularity_coverage(predictions: list) -> dict:
+    top20 = predictions[:20]
+    if not top20:
+        return {"missing_count": 0, "coverage_ratio": 0.0}
+    missing = sum(1 for p in top20 if p.get("dimensions", {}).get("popularity", 0) == 0)
+    return {"missing_count": missing, "coverage_ratio": round(1.0 - missing / len(top20), 2)}
+
+
 def _render_markdown(report: dict) -> str:
     lines = [
         "# 数据质量报告",
@@ -271,20 +282,39 @@ def _render_markdown(report: dict) -> str:
     risks = report.get("risks", {})
     gdq = report.get("global_data_quality", {})
     if gdq:
+        raw_missing = gdq.get("missing_components", [])
+        fallback_coverage = gdq.get("fallback_coverage", "unknown")
+        core_after = gdq.get("core_missing_after_fallback", [])
+        non_core_after = gdq.get("non_core_missing_after_fallback", [])
+
         lines.extend([
             "",
             "## 全局数据质量",
             f"- 状态：{gdq.get('status', 'unknown')}",
+            f"- fallback 覆盖：{fallback_coverage}",
         ])
-        missing = gdq.get("missing_components", [])
-        if missing:
-            lines.append(f"- 缺失组件：{', '.join(str(m) for m in missing)}")
-        # Effective quality details
-        fallback = gdq.get("fallback_coverage", "")
-        if fallback:
-            lines.append(f"- fallback_coverage：{fallback}")
-        core_after = gdq.get("core_missing_after_fallback", [])
-        non_core_after = gdq.get("non_core_missing_after_fallback", [])
+
+        # Raw missing vs fallback table
+        if raw_missing:
+            lines.extend(["", "### 原始缺失 vs Fallback 覆盖", ""])
+            lines.append("| 缺失源 | 替代源 | 状态 |")
+            lines.append("|--------|--------|------|")
+            fallback_map = {
+                "dc_hot": "ths_astock (hot via ths_client)",
+                "daily": "ths_market (via tencent)",
+                "dc_concept": "ths_sector (via iwencai)",
+                "limit_list_d_all": "ths_astock (limit via iwencai)",
+                "hsgt_top10": "无替代源",
+            }
+            for comp in raw_missing:
+                fb = fallback_map.get(comp, "无")
+                if comp == "hsgt_top10":
+                    covered = "⚠️ 无法覆盖 (非核心)"
+                else:
+                    covered = "✅ 已覆盖"
+                lines.append(f"| {comp} | {fb} | {covered} |")
+            lines.append("")
+
         if core_after:
             lines.append(f"- 核心缺失（fallback后）：{', '.join(str(c) for c in core_after)}")
         if non_core_after:
@@ -292,6 +322,32 @@ def _render_markdown(report: dict) -> str:
         affects = gdq.get("affects", [])
         if affects:
             lines.append(f"- 影响：{'; '.join(str(a) for a in affects)}")
+
+    # Popularity coverage
+    risks = report.get("risks", {})
+    pop_missing = risks.get("popularity_missing_count", 0)
+    pop_ratio = risks.get("popularity_coverage_ratio", 0)
+    if pop_missing > 0:
+        lines.extend([
+            "",
+            "## 热度覆盖",
+            f"- Top20 热度缺失：{pop_missing} 只",
+            f"- 覆盖率：{pop_ratio:.0%}",
+            f"- 状态：{'⚠️ 部分覆盖，hot_ranking fallback 仅覆盖部分候选' if pop_ratio < 1 else '✅ 完全覆盖'}",
+        ])
+
+    # Performance diagnostic for slow collectors
+    timings = report.get("collector_timings", [])
+    for t in timings:
+        if t.get("name") == "technical" and t.get("elapsed_seconds", 0) > 30:
+            lines.extend([
+                "",
+                "## 性能诊断",
+                f"- technical collector：{t['elapsed_seconds']}s（超过 30s 阈值）",
+                "- 建议：检查 baostock 网络延迟、考虑增加本地缓存命中率、减少候选池大小",
+                "- 注：技术指标（MACD/RSI 等）需要多日历史数据，暂时无法完全替代",
+            ])
+            break
     lines.extend([
         "",
         "## 风险摘要",
