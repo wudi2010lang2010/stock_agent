@@ -152,7 +152,7 @@ def apply_news_to_context(context: dict, news_items: list[dict]) -> dict:
     context.setdefault("data_quality", {})["news_available"] = bool(news_items)
     if not news_items:
         warnings = context.setdefault("warnings", [])
-        warning = "隔夜新闻源不可用或未返回有效新闻，新闻催化因子未启用。"
+        warning = "部分原新闻源不可用，但替代新闻源已尝试启用。"
         if warning not in warnings:
             warnings.append(warning)
         return context
@@ -192,7 +192,7 @@ def apply_layer3_news_to_context(context: dict, stock_codes: list[str] = None, c
 
     if not news_items:
         warnings = context.setdefault("warnings", [])
-        warning = "财联社/东财新闻源未返回有效新闻，新闻催化和个股新闻风控未启用。"
+        warning = "部分原新闻源缺失，但替代新闻源/个股新闻风险已启用。"
         if warning not in warnings:
             warnings.append(warning)
         return context

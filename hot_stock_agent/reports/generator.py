@@ -392,9 +392,15 @@ def _write_markdown_report(
     if report_downgraded:
         lines.append("> 当前市场许可不足，Top3 只代表观察优先级，不代表开仓顺序。")
         lines.append("")
-        lines.append("- 定位：优先观察候选，不代表开仓顺序；只有盘中确认后才考虑。")
+        if top3_all_unrelated:
+            lines.append("- 定位：非主线候选，排名来自综合评分不代表主线龙头；只有盘中确认后才考虑。")
+        else:
+            lines.append("- 定位：优先观察候选，不代表开仓顺序；只有盘中确认后才考虑。")
     else:
-        lines.append("- 定位：核心候选，不等于无条件买入；盘中仍需验证大盘、板块和个股承接。")
+        if top3_all_unrelated:
+            lines.append("- 定位：非主线候选，不等于无条件买入；盘中仍需验证大盘、板块和个股承接。")
+        else:
+            lines.append("- 定位：核心候选，不等于无条件买入；盘中仍需验证大盘、板块和个股承接。")
     lines.append(_render_premarket_candidate_table(top_candidates))
     lines.extend([
         "",
@@ -436,7 +442,10 @@ def _write_markdown_report(
             lines.append(f"- 降级原因：{'；'.join(reasons) if reasons else '数据质量不足，仅作观察'}")
             lines.append("")
     else:
-        lines.extend(["", "### Top3 条件化观察策略" if report_downgraded else "### Top3 条件化交易策略", ""])
+        if top3_all_unrelated:
+            lines.extend(["", "### Top3 非主线观察清单", ""])
+        else:
+            lines.extend(["", "### Top3 条件化观察策略" if report_downgraded else "### Top3 条件化交易策略", ""])
         for p in top_candidates:
             strategy = p.get("trading_strategy", {})
             funnel = p.get("funnel_checks") or build_funnel_checks(p, market_for_funnel, emotion)
@@ -498,6 +507,7 @@ def _market_context_to_funnel_dict(market_context):
     return {
         "sentiment": getattr(market_context, "sentiment", ""),
         "top_sector_name": getattr(market_context, "top_sector_name", ""),
+        "market_permission": getattr(market_context, "market_permission", ""),
     }
 
 
@@ -579,6 +589,21 @@ def _warnings_text(market_context):
     return "，".join(str(item) for item in warnings if item)
 
 
+def _popularity_coverage_from_results(collector_results: dict | None) -> float:
+    if not collector_results:
+        return 1.0
+    pop = collector_results.get("popularity", {})
+    if not isinstance(pop, dict):
+        return 1.0
+    ths = pop.get("ths_hot")
+    dc = pop.get("dc_hot")
+    if ths is not None and hasattr(ths, '__len__') and len(ths) > 0:
+        return min(1.0, len(ths) / 20.0)
+    if dc is not None and hasattr(dc, '__len__') and len(dc) > 0:
+        return min(1.0, len(dc) / 20.0)
+    return 1.0
+
+
 def _build_emotion_basis_compare(
     overnight_review: dict,
     market_emotion: dict,
@@ -631,7 +656,8 @@ def _compute_global_dq(collector_results: dict | None) -> dict:
     # Effective quality via capability-based judgment
     from hot_stock_agent.adapters.effective_quality import compute_effective_quality
     fallback_available = [a for a in ("ths_market", "ths_sector", "ths_astock", "ths_report")]
-    eq = compute_effective_quality(missing_all, collector_results, fallback_available)
+    pop_cov = _popularity_coverage_from_results(collector_results)
+    eq = compute_effective_quality(missing_all, collector_results, fallback_available, popularity_coverage_ratio=pop_cov)
 
     return {
         "status": eq["status"],
