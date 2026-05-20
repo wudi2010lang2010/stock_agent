@@ -45,7 +45,8 @@ def build_run_phase(mode: str, generated_dt: datetime | None = None) -> dict:
         if t >= AUCTION_START:
             return {
                 "run_phase": "竞价阶段",
-                "is_late_premarket": True,
+                "is_late_premarket": False,
+                "is_auction": True,
                 "is_post_market": False,
                 "late_warning": AUCTION_WARNING,
             }
@@ -61,9 +62,9 @@ def build_run_phase(mode: str, generated_dt: datetime | None = None) -> dict:
 def resolve_report_mode(mode: str, run_phase: dict) -> str:
     if run_phase.get("is_post_market"):
         return "post_market_replay"
+    if run_phase.get("is_auction"):
+        return "auction"
     if run_phase.get("is_late_premarket"):
-        if run_phase.get("run_phase") == "竞价阶段":
-            return "auction"
         return "late_premarket"
     return mode
 

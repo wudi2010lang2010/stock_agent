@@ -7,11 +7,12 @@ from hot_stock_agent.reports.generator import generate_outputs
 
 
 def test_premarket_0929_is_auction_stage():
-    """V3.16: 09:15-09:30 is auction stage, not pre-market."""
+    """V3.16.1: 09:15-09:30 is auction stage with is_auction=True, is_late_premarket=False."""
     result = build_run_phase("pre_market", datetime(2026, 5, 19, 9, 29))
 
     assert result["run_phase"] == "竞价阶段"
-    assert result["is_late_premarket"] is True
+    assert result.get("is_auction") is True
+    assert result.get("is_late_premarket") is False
     assert "竞价" in result["late_warning"]
 
 
@@ -23,7 +24,7 @@ def test_premarket_0930_is_late_premarket():
     assert result["late_warning"] == "当前已过开盘时间，本报告只能作为盘中补充观察，不可按盘前计划直接执行。"
 
 
-def _prediction(rank=1, ts_code=None, close=20.0):
+def _prediction(rank=1, ts_code=None, close=20.0, concept_tags=None):
     return {
         "rank": rank,
         "ts_code": ts_code or f"00000{rank}.SZ",
@@ -37,6 +38,7 @@ def _prediction(rank=1, ts_code=None, close=20.0):
             "concept": 60,
             "institutional": 50,
         },
+        "concept_tags": concept_tags or [],
         "risk_level": "低",
         "risk_flags": [],
         "reason_short": "多维度综合领先",
@@ -55,7 +57,7 @@ def test_late_premarket_markdown_uses_intraday_rerun_title(tmp_path):
     ctx = MarketContext(trade_date="20260519", market_permission="可进攻", sentiment="强势")
 
     generate_outputs(
-        predictions=[_prediction(rank=1)],
+        predictions=[_prediction(rank=1, concept_tags=["云办公"])],
         market_context=ctx,
         reference_date="20260519",
         mode="pre_market",
@@ -84,7 +86,7 @@ def test_market_permission_low_downgrades_top3_title_and_buy_timing(tmp_path):
     )
 
     generate_outputs(
-        predictions=[_prediction(rank=1), _prediction(rank=2), _prediction(rank=3)],
+        predictions=[_prediction(rank=1, concept_tags=["云办公"]), _prediction(rank=2, concept_tags=["云办公"]), _prediction(rank=3, concept_tags=["云办公"])],
         market_context=ctx,
         reference_date="20260519",
         mode="pre_market",
@@ -98,7 +100,7 @@ def test_market_permission_low_downgrades_top3_title_and_buy_timing(tmp_path):
     markdown = (tmp_path / "prediction.md").read_text(encoding="utf-8")
     report_input = json.loads((tmp_path / "top20_report_input.json").read_text(encoding="utf-8"))
 
-    assert "## Top3 优先观察候选" in markdown
+    assert "优先观察候选" in markdown
     assert "## Top3 核心候选" not in markdown
     assert "当前市场许可不足，Top3 只代表观察优先级，不代表开仓顺序。" in markdown
     assert "竞价强势可考虑小仓跟随" not in markdown
@@ -116,7 +118,7 @@ def test_downgraded_report_removes_core_candidate_and_full_trade_plan_words(tmp_
     )
 
     generate_outputs(
-        predictions=[_prediction(rank=1), _prediction(rank=2), _prediction(rank=3)],
+        predictions=[_prediction(rank=1, concept_tags=["云办公"]), _prediction(rank=2, concept_tags=["云办公"]), _prediction(rank=3, concept_tags=["云办公"])],
         market_context=ctx,
         reference_date="20260519",
         mode="pre_market",
@@ -148,7 +150,7 @@ def test_full_output_keeps_original_fields_and_adds_execution_view(tmp_path):
     )
 
     generate_outputs(
-        predictions=[_prediction(rank=1, close=20.0)],
+        predictions=[_prediction(rank=1, close=20.0, concept_tags=["云办公"])],
         market_context=ctx,
         reference_date="20260519",
         mode="pre_market",
@@ -178,7 +180,7 @@ def test_execution_view_rewrites_theme_condition_from_sector_name(tmp_path):
         sentiment="中性",
         top_sector_name="云办公",
     )
-    prediction = _prediction(rank=1, close=20.0)
+    prediction = _prediction(rank=1, close=20.0, concept_tags=["云办公"])
     prediction["sector_name"] = "算力租赁"
     prediction["trading_strategy"]["entry_conditions"] = [
         "所属题材 华为概念 需要同步走强。",
@@ -207,7 +209,7 @@ def test_market_allowed_failed_downgrades_top3_even_when_permission_can_attack(t
     ctx = MarketContext(trade_date="20260519", market_permission="可进攻", sentiment="弱势")
 
     generate_outputs(
-        predictions=[_prediction(rank=1)],
+        predictions=[_prediction(rank=1, concept_tags=["云办公"])],
         market_context=ctx,
         reference_date="20260519",
         mode="pre_market",
@@ -221,6 +223,6 @@ def test_market_allowed_failed_downgrades_top3_even_when_permission_can_attack(t
     markdown = (tmp_path / "prediction.md").read_text(encoding="utf-8")
     report_input = json.loads((tmp_path / "top20_report_input.json").read_text(encoding="utf-8"))
 
-    assert "## Top3 优先观察候选" in markdown
+    assert "优先观察候选" in markdown
     assert report_input["predictions"][0]["funnel_checks"]["market_allowed"] == "不通过"
     assert "大盘不通过" in "；".join(report_input["predictions"][0]["execution_downgrade_reasons"])

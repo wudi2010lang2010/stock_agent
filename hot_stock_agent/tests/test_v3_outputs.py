@@ -6,7 +6,7 @@ from hot_stock_agent.context.overnight_context import write_overnight_context_fi
 from hot_stock_agent.reports.generator import build_report_output_dir, generate_outputs, resolve_report_input_path
 
 
-def _prediction(raw=None, rank=1):
+def _prediction(raw=None, rank=1, concept_tags=None):
     return {
         "rank": rank,
         "ts_code": f"00000{rank}.SZ",
@@ -23,6 +23,7 @@ def _prediction(raw=None, rank=1):
         "risk_flags": [],
         "reason_short": "多维度综合领先",
         "raw": raw or {"rsi_6": 88, "macd_dif": 0.12},
+        "concept_tags": concept_tags or [],
     }
 
 
@@ -101,7 +102,7 @@ def test_generate_outputs_writes_v312_premarket_trading_loop_sections(tmp_path):
         market_permission="可进攻",
     )
     generate_outputs(
-        predictions=[_prediction(rank=i) for i in range(1, 11)],
+        predictions=[_prediction(rank=i, concept_tags=["人工智能"]) for i in range(1, 11)],
         market_context=ctx,
         reference_date="20260514",
         mode="pre_market",

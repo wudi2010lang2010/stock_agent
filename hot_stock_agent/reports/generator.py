@@ -95,6 +95,7 @@ def generate_outputs(
         "short_emotion": emotion_for_funnel,
         "emotion_basis_compare": emotion_basis_compare,
         "global_data_quality": global_dq,
+        "execution_strategy_allowed": global_dq.get("status") != "low",
         "cycle": cycle,
         "defense_mode": defense_mode,
         "weights_used": weights_used,
@@ -282,11 +283,16 @@ def _write_markdown_report(
     generated_dt = generated_dt or datetime.now()
     if run_phase.get("is_post_market"):
         title = "# A股热门股票盘后回放观察报告"
+    elif run_phase.get("is_auction"):
+        title = "# A股热门股票竞价阶段观察报告"
     elif run_phase.get("is_late_premarket"):
         title = "# A股热门股票盘中补跑观察报告"
     else:
         title = "# A股热门股票盘前交易辅助报告"
+    top3_all_unrelated = _top3_all_unrelated(top_candidates)
     top3_title = "## Top3 优先观察候选" if report_downgraded else "## Top3 核心候选"
+    if top3_all_unrelated:
+        top3_title = "## Top3 高分观察候选（非主线确认）"
 
     # Build data quality line from global_data_quality
     core_missing = global_dq.get("core_missing", [])
@@ -476,7 +482,9 @@ def _render_premarket_candidate_table(items):
 
 
 def _value_or_pending(value):
-    if value is None or value == "":
+    if value is None:
+        return "缺失"
+    if value == "":
         return "待完善"
     return value
 
@@ -528,6 +536,16 @@ def _cycle_text(cycle, defense_mode):
     return f"{cycle}阶段，情绪指标待盘中继续确认。"
 
 
+def _top3_all_unrelated(top_candidates: list) -> bool:
+    if not top_candidates:
+        return False
+    for p in top_candidates:
+        sm = p.get("sector_membership", {})
+        if sm.get("status") in ("main_sector", None, ""):
+            return False
+    return True
+
+
 def _sector_text(market_context):
     name = getattr(market_context, "top_sector_name", "")
     pct = getattr(market_context, "top_sector_pct", None)
@@ -535,6 +553,9 @@ def _sector_text(market_context):
         return "待完善；当前缺少可靠主线板块字段。"
     if pct is None:
         return f"{name}；涨幅数据缺失，降低置信度。"
+    pct_val = float(pct) if pct else 0
+    if abs(pct_val) < 1.0:
+        return f"未确认（{name} +{pct_val:.2f}% 未达阈値，不视为强主线）"
     return f"{name}（{pct:+.2f}%）"
 
 

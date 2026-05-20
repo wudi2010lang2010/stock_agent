@@ -32,12 +32,14 @@ def build_short_emotion_snapshot(
         basis_date = _get_value(market_context, "data_basis_date", "")
     if not source:
         source = _get_value(market_context, "data_basis_label", "上一交易日收盘")
+    limit_stats_avail = bool(_get_value(market_context, "limit_stats_available", True))
+    emotion_supported = _compute_emotion_supported(cycle_state, limit_stats_avail)
     return {
-        "cycle": cycle_state.get("cycle", "混沌"),
+        "cycle": cycle_state.get("cycle", "混沌") if limit_stats_avail else "待确认",
         "defense_mode": bool(cycle_state.get("defense_mode", False)),
-        "limit_up_count": _get_value(market_context, "limit_up_count", 0),
-        "limit_down_count": _get_value(market_context, "limit_down_count", 0),
-        "max_ladder": _get_value(market_context, "max_ladder", 0),
+        "limit_up_count": _value_or_null(market_context, "limit_up_count"),
+        "limit_down_count": _value_or_null(market_context, "limit_down_count"),
+        "max_ladder": _value_or_null(market_context, "max_ladder"),
         "advance_rate": _get_value(market_context, "advance_rate", 0.0),
         "blow_up_rate": _get_value(market_context, "blow_up_rate", 0.0),
         "high_position_feedback": _get_value(market_context, "high_position_feedback", "待完善"),
@@ -47,6 +49,7 @@ def build_short_emotion_snapshot(
         "missing_fields": missing,
         "basis_date": basis_date,
         "source": source,
+        "emotion_supported": emotion_supported,
     }
 
 
@@ -72,3 +75,20 @@ def _field_missing(source: Any, field: str) -> bool:
     if field == "high_position_feedback":
         return not bool(_get_value(source, "limit_stats_available", True))
     return False
+
+
+def _compute_emotion_supported(cycle_state: dict, limit_stats_available: bool) -> str:
+    if not limit_stats_available:
+        return "不判定"
+    cycle = cycle_state.get("cycle", "混沌")
+    if cycle in ("冰点", "退潮", "分歧"):
+        return "谨慎"
+    return "通过"
+
+
+def _value_or_null(source: Any, field: str, available_field: str = "limit_stats_available"):
+    available = bool(_get_value(source, available_field, True))
+    val = _get_value(source, field, 0)
+    if not available and field in {"limit_up_count", "limit_down_count", "max_ladder"}:
+        return None
+    return val

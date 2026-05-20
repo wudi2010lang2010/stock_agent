@@ -480,6 +480,109 @@ class TestDataQualityMD:
             assert "limit_list_d_all" in missing or "limit_list_d_all" in str(missing)
 
 
+# ── V3.16.1: 竞价口径修复 ──
+
+class TestAuctionTitle:
+    def test_auction_title_is_auction_not_late_premarket(self):
+        from hot_stock_agent.reports.generator import generate_outputs
+        predictions = [_dummy_prediction()]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out = Path(tmpdir)
+            generate_outputs(predictions, _ctx(), "20260520", "pre_market",
+                             "主升", False, {}, output_dir=out, generated_dt=_dt(9, 20))
+            md = (out / "prediction.md").read_text(encoding="utf-8")
+            assert "竞价阶段观察报告" in md
+            assert "盘中补跑" not in md
+
+    def test_auction_has_is_auction_true(self):
+        from hot_stock_agent.reports.executability import build_run_phase
+        r = build_run_phase("pre_market", _dt(9, 20))
+        assert r.get("is_auction") is True
+        assert r.get("is_late_premarket") is False
+
+
+class TestLimitStatsMissing:
+    def test_limit_stats_unavailable_shows_missing_not_zero(self):
+        from hot_stock_agent.context.short_emotion import build_short_emotion_snapshot
+        ctx = _ctx(limit_up_count=0, limit_down_count=0, max_ladder=0, limit_stats_available=False)
+        snap = build_short_emotion_snapshot({"cycle": "主升"}, ctx)
+        assert snap["limit_up_count"] is None
+        assert snap["limit_down_count"] is None
+        assert snap["max_ladder"] is None
+
+    def test_limit_stats_missing_marks_cycle_unknown(self):
+        from hot_stock_agent.context.short_emotion import build_short_emotion_snapshot
+        ctx = _ctx(limit_stats_available=False)
+        snap = build_short_emotion_snapshot({"cycle": "主升"}, ctx)
+        assert snap["emotion_supported"] in ("谨慎", "不判定")
+
+
+class TestWeakMainSector:
+    def test_weak_sector_pct_shows_unconfirmed(self):
+        from hot_stock_agent.reports.generator import _sector_text
+        ctx = _ctx(top_sector_pct=0.62)
+        text = _sector_text(ctx)
+        assert "未确认" in text
+
+    def test_all_top3_unrelated_shows_unconfirmed_sector(self):
+        from hot_stock_agent.reports.generator import generate_outputs
+        predictions = [
+            _dummy_prediction(1, "000001.SZ", "A", concept_tags=["机器人"]),
+            _dummy_prediction(2, "000002.SZ", "B", concept_tags=["汽车"]),
+            _dummy_prediction(3, "000003.SZ", "C", concept_tags=["医药"]),
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out = Path(tmpdir)
+            generate_outputs(predictions, _ctx(top_sector_name="云办公", top_sector_pct=0.62),
+                             "20260520", "pre_market", "主升", False, {}, output_dir=out, generated_dt=_dt(8, 0))
+            md = (out / "prediction.md").read_text(encoding="utf-8")
+            assert "未确认" in md
+
+
+class TestTop3NonMainTitle:
+    def test_all_unrelated_top3_uses_non_main_title(self):
+        from hot_stock_agent.reports.generator import generate_outputs
+        predictions = [
+            _dummy_prediction(1, "000001.SZ", "A", concept_tags=["机器人"]),
+            _dummy_prediction(2, "000002.SZ", "B", concept_tags=["汽车"]),
+            _dummy_prediction(3, "000003.SZ", "C", concept_tags=["医药"]),
+        ]
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out = Path(tmpdir)
+            generate_outputs(predictions, _ctx(), "20260520", "pre_market",
+                             "主升", False, {}, output_dir=out, generated_dt=_dt(8, 0))
+            md = (out / "prediction.md").read_text(encoding="utf-8")
+            assert "非主线确认" in md
+
+
+class TestExecutionStrategyAllowed:
+    def test_low_quality_sets_execution_strategy_allowed_false(self):
+        from hot_stock_agent.reports.generator import generate_outputs
+        predictions = [_dummy_prediction()]
+        gdq = {"status": "low", "core_missing": ["daily"], "non_core_missing": [], "missing_components": ["daily"], "affects": ["核心数据缺失"]}
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out = Path(tmpdir)
+            generate_outputs(predictions, _ctx(), "20260520", "pre_market",
+                             "主升", False, {}, output_dir=out, generated_dt=_dt(8, 0),
+                             global_data_quality=gdq)
+            with open(out / "top20_report_input.json", "r", encoding="utf-8") as f:
+                ri = json.load(f)
+            assert ri.get("execution_strategy_allowed") is False
+
+    def test_high_quality_sets_execution_strategy_allowed_true(self):
+        from hot_stock_agent.reports.generator import generate_outputs
+        predictions = [_dummy_prediction()]
+        gdq = {"status": "high", "core_missing": [], "non_core_missing": [], "missing_components": [], "affects": []}
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out = Path(tmpdir)
+            generate_outputs(predictions, _ctx(), "20260520", "pre_market",
+                             "主升", False, {}, output_dir=out, generated_dt=_dt(8, 0),
+                             global_data_quality=gdq)
+            with open(out / "top20_report_input.json", "r", encoding="utf-8") as f:
+                ri = json.load(f)
+            assert ri.get("execution_strategy_allowed") is True
+
+
 class TestAdditionalAcceptance:
     def test_sector_membership_not_default_passing(self):
         """When top_sector is 云办公 and stock has no matching concept, sector_confirmed should NOT be 通过."""
@@ -492,8 +595,10 @@ class TestAdditionalAcceptance:
         assert funnel["sector_confirmed"] != "通过", \
             f"sector_confirmed should not be 通过 for unrelated stock, got: {funnel['sector_confirmed']}"
 
-    def test_auction_stage_marks_is_late_premarket_true(self):
+    def test_auction_stage_marks_is_auction_true_not_late_premarket(self):
+        """V3.16.1: auction has is_auction=True, not is_late_premarket=True."""
         from hot_stock_agent.reports.executability import build_run_phase
         r = build_run_phase("pre_market", _dt(9, 20))
-        assert r["is_late_premarket"] is True
+        assert r.get("is_auction") is True
+        assert r.get("is_late_premarket") is False
         assert r["is_post_market"] is False
