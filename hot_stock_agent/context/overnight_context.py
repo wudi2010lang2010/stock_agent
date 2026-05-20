@@ -86,8 +86,23 @@ def summarize_market_review(limit_df, concept_detail) -> dict:
 def enrich_overnight_context_from_collectors(context: dict, collector_results: dict) -> dict:
     popularity = collector_results.get("popularity", {}) if collector_results else {}
     concept = collector_results.get("concept", {}) if collector_results else {}
-    limit_df = popularity.get("limit_list")
     concept_detail = concept.get("concept_detail")
+
+    # V3.17: use iwencai (same source as market_context) for overnight review
+    limit_df = None
+    try:
+        from hot_stock_agent.utils.iwencai_client import get_limit_up_candidates
+        prev_date = context.get("prev_trade_date", "")
+        if prev_date:
+            limit_df = get_limit_up_candidates(prev_date)
+            if limit_df is not None and not limit_df.empty:
+                print(f"[overnight] iwencai limit_up for {prev_date}: {len(limit_df)} stocks")
+    except Exception as e:
+        print(f"[overnight] iwencai limit_up failed: {e}")
+
+    # Fallback: popularity collector's limit_list (akshare lhb_detail)
+    if limit_df is None or limit_df.empty:
+        limit_df = popularity.get("limit_list")
 
     review = summarize_market_review(limit_df, concept_detail)
     context["market_review"] = review

@@ -41,7 +41,11 @@ def test_summarize_market_review_counts_limit_and_themes():
     assert review["market_regime"] in {"进攻", "均衡", "防守"}
 
 
-def test_enrich_overnight_context_from_collectors_builds_themes():
+def test_enrich_overnight_context_from_collectors_builds_themes(monkeypatch):
+    monkeypatch.setattr(
+        "hot_stock_agent.utils.iwencai_client.get_limit_up_candidates",
+        lambda _: None,
+    )
     ctx = build_empty_overnight_context("20260515", "20260514")
     limit_df = pd.DataFrame([
         {"ts_code": "000001.SZ", "limit": "U", "limit_times": 2},
