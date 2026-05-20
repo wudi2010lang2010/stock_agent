@@ -624,10 +624,11 @@ def _build_emotion_basis_compare(
         "limit_down_count": market_emotion.get("limit_down_count", 0),
         "max_ladder": market_emotion.get("max_ladder", 0),
     }
-    is_inconsistent = (
-        overnight["limit_up_count"] != market["limit_up_count"]
-        or overnight["max_ladder"] != market["max_ladder"]
-    )
+    ov_lu = overnight.get("limit_up_count", 0) or 0
+    mc_lu = market.get("limit_up_count", 0) or 0
+    lu_diff = abs(ov_lu - mc_lu) / max(max(ov_lu, mc_lu), 1)
+    ladder_diff = abs((overnight.get("max_ladder", 0) or 0) - (market.get("max_ladder", 0) or 0))
+    is_inconsistent = lu_diff > 0.20 or ladder_diff >= 3
     return {
         "overnight": overnight,
         "market_context": market,

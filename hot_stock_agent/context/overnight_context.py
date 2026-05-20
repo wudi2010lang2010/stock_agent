@@ -88,15 +88,15 @@ def enrich_overnight_context_from_collectors(context: dict, collector_results: d
     concept = collector_results.get("concept", {}) if collector_results else {}
     concept_detail = concept.get("concept_detail")
 
-    # V3.17: use iwencai (same source as market_context) for overnight review
+    # V3.17: use iwencai (same source + same date as market_context)
     limit_df = None
     try:
         from hot_stock_agent.utils.iwencai_client import get_limit_up_candidates
-        prev_date = context.get("prev_trade_date", "")
-        if prev_date:
-            limit_df = get_limit_up_candidates(prev_date)
+        query_date = context.get("trade_date", "") or context.get("prev_trade_date", "")
+        if query_date:
+            limit_df = get_limit_up_candidates(query_date)
             if limit_df is not None and not limit_df.empty:
-                print(f"[overnight] iwencai limit_up for {prev_date}: {len(limit_df)} stocks")
+                print(f"[overnight] iwencai limit_up for {query_date}: {len(limit_df)} stocks")
     except Exception as e:
         print(f"[overnight] iwencai limit_up failed: {e}")
 
