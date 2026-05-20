@@ -14,7 +14,8 @@ def _run_premarket_for_date(trade_date: str) -> dict:
     import json
     from pathlib import Path
 
-    output_dir = Path(f"output/reports/{trade_date}_backtest")
+    from hot_stock_agent.config import settings
+    output_dir = settings.REPORTS_DIR / f"{trade_date}_backtest"
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # Run pre_market for this historical date
@@ -29,10 +30,9 @@ def _run_premarket_for_date(trade_date: str) -> dict:
     # Read generated signal
     ri_path = output_dir / "top20_report_input.json"
     if not ri_path.exists():
-        # Try without suffix
-        ri_path = Path(f"output/reports/{trade_date}_backtest/top20_report_input.json")
+        ri_path = settings.REPORTS_DIR / f"{trade_date}" / "top20_report_input.json"
     if not ri_path.exists():
-        raise FileNotFoundError(f"No report for {trade_date}")
+        raise FileNotFoundError(f"No report for {trade_date} at {ri_path}")
 
     with open(ri_path, "r", encoding="utf-8") as f:
         ri = json.load(f)
