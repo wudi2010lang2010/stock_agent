@@ -310,7 +310,7 @@ def _compute_global_data_quality(
     CORE_COLLECTORS = {"market_context", "technical"}
     SECONDARY_COLLECTORS = {"popularity", "capital_flow", "institutional"}
 
-    missing_components = []
+    missing_all = []
     for name in CORE_COLLECTORS | SECONDARY_COLLECTORS:
         info = collectors.get(name, {})
         if not isinstance(info, dict):
@@ -318,29 +318,22 @@ def _compute_global_data_quality(
         datasets = info.get("datasets", {}) if isinstance(info.get("datasets", {}), dict) else {}
         status = str(info.get("status", ""))
         if status == "missing":
-            missing_components.append(f"{name}_collector")
+            missing_all.append(f"{name}_collector")
         for ds_name, ds_info in datasets.items():
             if isinstance(ds_info, dict) and ds_info.get("status") == "missing":
-                missing_components.append(ds_name)
+                missing_all.append(ds_name)
 
-    core_missing = [c for c in missing_components if any(
-        core in c for core in ["market_context", "limit_stats", "daily_basic", "factor_pro", "daily", "technical"]
-    )]
-
-    if core_missing:
-        status = "low"
-        affects = ["核心数据缺失，不允许输出Top3执行策略"]
-    elif missing_components:
-        status = "degraded"
-        affects = _build_affects(missing_components)
-    else:
-        status = "high"
-        affects = []
+    from hot_stock_agent.adapters.effective_quality import compute_effective_quality
+    fallback_available = ["ths_market", "ths_sector", "ths_astock", "ths_report"]
+    eq = compute_effective_quality(missing_all, collector_results, fallback_available)
 
     return {
-        "status": status,
-        "missing_components": missing_components,
-        "affects": affects,
+        "status": eq["status"],
+        "missing_components": eq["raw_missing_components"],
+        "core_missing_after_fallback": eq["core_missing_after_fallback"],
+        "non_core_missing_after_fallback": eq["non_core_missing_after_fallback"],
+        "fallback_coverage": eq["fallback_coverage"],
+        "affects": eq["affects"],
     }
 
 
