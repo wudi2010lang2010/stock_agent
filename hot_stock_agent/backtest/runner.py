@@ -118,27 +118,30 @@ def _simulate_signal_day(signal: dict) -> list[dict]:
 
 
 def _get_trade_ohlc(code: str, trade_date: str) -> dict | None:
-    """Read OHLC from local daily_basic snapshot for a given date. Returns None if missing."""
-    try:
-        from hot_stock_agent.utils.local_data_store import load_frame, technical_daily_basic_path
-        path = technical_daily_basic_path(trade_date)
-        df = load_frame(path, ttl_days=None, allow_stale=True)
-        if df is None or df.empty:
-            return None
-        row = df[df["ts_code"] == code]
-        if row.empty:
-            return None
-        r = row.iloc[0]
-        return {
-            "prev_close": _safe_float(r.get("pre_close")),
-            "day_open": _safe_float(r.get("open")),
-            "day_high": _safe_float(r.get("high")),
-            "day_low": _safe_float(r.get("low")),
-            "eval_close": _safe_float(r.get("close")),
-            "t1_open": _safe_float(r.get("t1_open")),  # only populated for T+1 snapshots
-        }
-    except Exception:
-        return None
+    """Read OHLC from local snapshots (daily_basic → daily → factor_pro) for a given date."""
+    from hot_stock_agent.utils.local_data_store import load_frame, \
+        technical_daily_basic_path, technical_daily_path, technical_factor_path
+    for path_fn in [technical_daily_basic_path, technical_daily_path, technical_factor_path]:
+        try:
+            path = path_fn(trade_date)
+            df = load_frame(path, ttl_days=None, allow_stale=True)
+            if df is None or df.empty:
+                continue
+            row = df[df["ts_code"] == code]
+            if row.empty:
+                continue
+            r = row.iloc[0]
+            return {
+                "prev_close": _safe_float(r.get("pre_close")),
+                "day_open": _safe_float(r.get("open")),
+                "day_high": _safe_float(r.get("high")),
+                "day_low": _safe_float(r.get("low")),
+                "eval_close": _safe_float(r.get("close")),
+                "t1_open": _safe_float(r.get("t1_open")),
+            }
+        except Exception:
+            continue
+    return None
 
 
 def _get_t1_date(trade_date: str) -> str:

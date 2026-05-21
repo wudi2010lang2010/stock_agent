@@ -35,7 +35,7 @@ def write_reports(signals: list[dict], trades: list[dict],
         f.write(md)
 
 
-def build_summary(signals: list, trades: list, daily_returns: list,
+def build_summary(signals: list, trades: list, daily_returns: list, *,
                   failed_days: int = 0, failed_detail: list = None,
                   prediction_evaluations: list = None) -> dict:
     evals = prediction_evaluations or []

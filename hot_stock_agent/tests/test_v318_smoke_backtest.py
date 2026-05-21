@@ -198,7 +198,7 @@ class TestRunnerIntegration:
             {"rank": 1, "return_pct": -1.0, "hit": False, "ts_code": "000002.SZ"},
             {"rank": 2, "return_pct": 5.0, "hit": True, "ts_code": "000003.SZ"},
         ]
-        summary = build_summary([_mock_signal()], [], [], 20,
+        summary = build_summary([_mock_signal()], [], [],
                                 prediction_evaluations=evals)
         assert summary["prediction_top3_hit_rate"] > 0
 
@@ -275,7 +275,7 @@ class TestReport:
 
     def test_summary_has_required_sections(self):
         from hot_stock_agent.backtest.report import build_summary
-        summary = build_summary([_mock_signal("20260520")], [], [], 20)
+        summary = build_summary([_mock_signal("20260520")], [], [])
         assert "total_trading_days" in summary or "signal_days_count" in str(summary)
         assert "failed_days_count" in summary
 
