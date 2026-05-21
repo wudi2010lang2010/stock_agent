@@ -21,6 +21,7 @@ def test_market_context_has_basis_quality_and_permission_defaults():
 
 
 def test_market_context_marks_missing_breadth_as_data_insufficient(monkeypatch):
+    monkeypatch.setattr(market_context, "_ths_astock_limit_fallback", lambda ctx, td: None)
     monkeypatch.setattr(market_context.tc, "get_daily_info", lambda trade_date: None)
     monkeypatch.setattr(market_context.tc, "get_daily", lambda trade_date: None)
     monkeypatch.setattr(market_context.tc, "get_limit_list_d_all", lambda trade_date: None)
@@ -43,6 +44,7 @@ def test_market_context_marks_missing_breadth_as_data_insufficient(monkeypatch):
 
 
 def test_sector_only_does_not_raise_quality_to_medium(monkeypatch):
+    monkeypatch.setattr(market_context, "_ths_astock_limit_fallback", lambda ctx, td: None)
     monkeypatch.setattr(market_context.tc, "get_daily_info", lambda trade_date: None)
     monkeypatch.setattr(market_context.tc, "get_daily", lambda trade_date: None)
     monkeypatch.setattr(market_context.tc, "get_limit_list_d_all", lambda trade_date: None)

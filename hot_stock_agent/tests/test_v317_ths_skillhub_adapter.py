@@ -168,8 +168,8 @@ class TestThsAstockAdapter:
             assert len(result) == 1
 
     def test_fetch_limit_up_key_missing_degraded(self):
-        with patch("hot_stock_agent.adapters.ths_astock_adapter.get_limit_up_candidates", return_value=None):
-            with patch("hot_stock_agent.adapters.ths_astock_adapter.ThsSkillHubClient._check_key", return_value=False):
+        with patch("hot_stock_agent.utils.iwencai_client.get_limit_up_candidates", return_value=None):
+            with patch("hot_stock_agent.adapters.ths_skillhub.ThsSkillHubClient.query", return_value={"status": "degraded"}):
                 from hot_stock_agent.adapters.ths_astock_adapter import ThsAstockAdapter
                 result = ThsAstockAdapter().fetch_limit_up("20260520")
                 assert result.get("status") == "degraded"

@@ -9,6 +9,7 @@ def test_popularity_collect_uses_cached_dc_hot(monkeypatch):
     ths_df = pd.DataFrame([{"ts_code": "000001.SZ", "rank": 1}])
     limit_df = pd.DataFrame([{"ts_code": "000001.SZ", "limit": "U"}])
 
+    monkeypatch.setattr(popularity, "_ths_astock_hot_fallback", lambda pool: None)
     monkeypatch.setattr("hot_stock_agent.utils.ths_client.get_hot_stocks", lambda: ths_df)
     monkeypatch.setattr(
         popularity.tc,

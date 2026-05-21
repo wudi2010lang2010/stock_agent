@@ -21,6 +21,7 @@ def test_market_context_derives_short_emotion_fields(monkeypatch):
         ]
     )
 
+    monkeypatch.setattr(market_context, "_ths_astock_limit_fallback", lambda ctx, td: None)
     monkeypatch.setattr(market_context.tc, "get_daily_info", lambda trade_date: pd.DataFrame([{"amount": 100000000}]))
     monkeypatch.setattr(market_context.tc, "get_daily", lambda trade_date: daily)
     monkeypatch.setattr(market_context.tc, "get_limit_list_d_all", lambda trade_date: limit_all)
