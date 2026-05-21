@@ -23,7 +23,7 @@ def main():
     out = Path(args.output_dir)
     p_evals = result.get("prediction_evaluations", [])
     p_trades = result.get("trades", [])
-    write_reports(result["signals"], p_trades, [],
+    write_reports(result["signals"], p_trades, result.get("daily_returns", []),
                   out, prediction_evaluations=p_evals,
                   failed_days=result["failed_days_count"],
                   failed_detail=result["failed_days_detail"])

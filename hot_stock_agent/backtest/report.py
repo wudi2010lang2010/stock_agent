@@ -77,6 +77,7 @@ def build_summary_md(summary: dict, trades: list, daily_returns: list) -> str:
         f"- 最大回撤：{summary.get('trade_max_drawdown', 0)}",
         "",
         "> ⚠️ 日线 OHLC 触价为粗粒度近似，不等同真实分钟成交。",
+        "> ⚠️ 回测结果只用于验证观察清单，不构成自动交易或确定性买卖建议。",
     ]
     n_bought = summary.get("bought_trade_count", 0)
     if n_bought < 10:
@@ -87,7 +88,7 @@ def build_summary_md(summary: dict, trades: list, daily_returns: list) -> str:
 def _compute_pred_hit_rate(evals: list, top_n: int) -> float:
     if not evals:
         return 0.0
-    filtered = [e for e in evals if e.get("rank", 999) <= top_n]
+    filtered = [e for e in evals if e.get("rank", 999) <= top_n and not e.get("_missing_ohlc")]
     if not filtered:
         return 0.0
     wins = sum(1 for e in filtered if e.get("hit"))

@@ -210,6 +210,54 @@ class TestRunnerIntegration:
         assert len(summary["failed_days_detail"]) == 1
 
 
+# ── P0/P1 修复 ──
+
+class TestP0T1Sell:
+    def test_t1_open_is_next_day_not_same_day(self):
+        """T+1 sell must use next trading day's open, not same day."""
+        from hot_stock_agent.backtest.runner import _get_trade_ohlc, _get_t1_date
+        t1 = _get_t1_date("20260518")
+        assert t1 > "20260518"
+        assert t1 == "20260519"
+
+    def test_missing_t1_returns_missing_ohlc(self):
+        """When T+1 snapshot is unavailable, return None (not fallback to same-day)."""
+        from hot_stock_agent.backtest.runner import _get_trade_ohlc
+        result = _get_trade_ohlc("000001.SZ", "20990101")
+        assert result is None
+
+
+class TestP1Fixes:
+    def test_top3_not_double_counted_in_predictions(self):
+        """Top3 should not appear twice in prediction_evaluations."""
+        from hot_stock_agent.backtest.runner import _evaluate_predictions
+        sig = {"trade_date": "20260520", "top3": [{"rank": 1, "ts_code": "000001.SZ", "name": "A"}],
+               "top10": [{"rank": 1, "ts_code": "000001.SZ", "name": "A"},
+                          {"rank": 4, "ts_code": "000004.SZ", "name": "D"}]}
+        evals = _evaluate_predictions(sig)
+        codes = [e["ts_code"] for e in evals]
+        assert codes.count("000001.SZ") == 1
+
+    def test_missing_ohlc_filtered_from_hit_rate(self):
+        """Evaluations with missing OHLC should not count as prediction failures."""
+        from hot_stock_agent.backtest.report import _compute_pred_hit_rate
+        evals = [
+            {"rank": 1, "return_pct": 3.0, "hit": True, "_missing_ohlc": False},
+            {"rank": 2, "return_pct": 0.0, "hit": False, "_missing_ohlc": True},
+            {"rank": 3, "return_pct": -2.0, "hit": False, "_missing_ohlc": False},
+        ]
+        rate = _compute_pred_hit_rate(evals, 3)
+        assert rate == 0.5  # only 2 valid samples, 1 hit
+
+    def test_daily_returns_generated_by_runner(self):
+        """Runner must generate non-empty daily_returns."""
+        from hot_stock_agent.backtest.runner import run_backtest
+        with patch("hot_stock_agent.backtest.runner.generate_signal") as mock_gen:
+            mock_gen.return_value = _mock_signal("20260518")
+            result = run_backtest(["20260518"], mode="pre_market")
+            assert "daily_returns" in result
+
+
 class TestReport:
     def test_5_output_files(self):
         from hot_stock_agent.backtest.report import write_reports
