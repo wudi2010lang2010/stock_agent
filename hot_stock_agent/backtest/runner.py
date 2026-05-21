@@ -124,7 +124,12 @@ def _get_trade_ohlc(code: str, trade_date: str) -> dict | None:
 
     merged = {"prev_close": 0.0, "day_open": 0.0, "day_high": 0.0,
               "day_low": 0.0, "eval_close": 0.0, "t1_open": 0.0}
-    keys_needed = {"day_open", "day_high", "day_low", "eval_close"}
+    keys_needed = {"prev_close", "day_open", "day_high", "day_low", "eval_close"}
+    field_map = {
+        "pre_close": "prev_close", "prev_close": "prev_close",
+        "open": "day_open", "high": "day_high", "low": "day_low",
+        "close": "eval_close", "t1_open": "t1_open",
+    }
 
     for path_fn in [technical_daily_path, technical_daily_basic_path, technical_factor_path]:
         try:
@@ -136,11 +141,9 @@ def _get_trade_ohlc(code: str, trade_date: str) -> dict | None:
             if row.empty:
                 continue
             r = row.iloc[0]
-            for k in ["prev_close", "open", "high", "low", "close", "t1_open"]:
-                val = _safe_float(r.get(k))
+            for src, dest in field_map.items():
+                val = _safe_float(r.get(src))
                 if val and val != 0.0:
-                    dest = {"open": "day_open", "high": "day_high", "low": "day_low",
-                            "close": "eval_close"}.get(k, k)
                     if merged.get(dest, 0.0) == 0.0:
                         merged[dest] = val
         except Exception:

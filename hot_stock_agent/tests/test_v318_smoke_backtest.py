@@ -224,6 +224,21 @@ class TestP0T1Sell:
         from hot_stock_agent.backtest.runner import _get_t1_date
         assert _get_t1_date("20260522") == "20260525"
 
+    def test_pre_close_column_maps_to_prev_close(self):
+        """When snapshot has pre_close (not prev_close), it must map correctly."""
+        import pandas as pd
+        from unittest.mock import patch, MagicMock
+        mock_df = pd.DataFrame([{"ts_code": "000001.SZ", "pre_close": 10.0,
+                                  "open": 10.1, "high": 10.5, "low": 9.8, "close": 10.3}])
+        with patch("hot_stock_agent.utils.local_data_store.load_frame", return_value=mock_df):
+            with patch("hot_stock_agent.utils.local_data_store.technical_daily_path", lambda d: "x"):
+                with patch("hot_stock_agent.utils.local_data_store.technical_daily_basic_path", lambda d: "y"):
+                    with patch("hot_stock_agent.utils.local_data_store.technical_factor_path", lambda d: "z"):
+                        from hot_stock_agent.backtest.runner import _get_trade_ohlc
+                        result = _get_trade_ohlc("000001.SZ", "20260520")
+                        assert result is not None
+                        assert result["prev_close"] == 10.0
+
     def test_missing_t1_returns_missing_ohlc(self):
         """When T+1 snapshot is unavailable, return None (not fallback to same-day)."""
         from hot_stock_agent.backtest.runner import _get_trade_ohlc
