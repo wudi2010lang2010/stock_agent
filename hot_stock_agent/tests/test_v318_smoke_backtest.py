@@ -91,16 +91,14 @@ class TestFailedDay:
     def test_failed_day_does_not_interrupt_backtest(self):
         from hot_stock_agent.backtest.runner import run_backtest
         with patch("hot_stock_agent.backtest.runner.generate_signal") as mock_gen:
-            # First day fails, second succeeds
             mock_gen.side_effect = [
                 Exception("API rate limited"),
                 _mock_signal("20260519"),
             ]
-            with patch("hot_stock_agent.backtest.runner._evaluate_signal", return_value={}):
-                result = run_backtest(["20260518", "20260519"], mode="pre_market")
-                assert result["failed_days_count"] == 1
-                assert len(result["failed_days_detail"]) == 1
-                assert result["signal_days_count"] == 1
+            result = run_backtest(["20260518", "20260519"], mode="pre_market")
+            assert result["failed_days_count"] == 1
+            assert len(result["failed_days_detail"]) == 1
+            assert result["signal_days_count"] == 1
 
 
 # ── 触价买入 ──
@@ -168,6 +166,49 @@ class TestT1Sell:
 
 
 # ── 报告输出 ──
+
+# ── Task 2: runner 串联 ──
+
+class TestRunnerIntegration:
+    def test_runner_generates_prediction_evaluations(self):
+        from hot_stock_agent.backtest.runner import _evaluate_predictions
+        sig = _mock_signal("20260520")
+        sig["top3"] = [
+            {"rank": 1, "ts_code": "000001.SZ", "name": "A", "total_score": 40.0},
+            {"rank": 2, "ts_code": "000002.SZ", "name": "B", "total_score": 38.0},
+        ]
+        evals = _evaluate_predictions(sig)
+        assert len(evals) >= 2
+        for e in evals:
+            assert "rank" in e
+            assert "ts_code" in e
+
+    def test_prediction_evaluations_different_from_trades(self):
+        """prediction_evaluations covers Top10; trades only covers triggered Top3."""
+        from hot_stock_agent.backtest.runner import _evaluate_predictions, _simulate_signal_day
+        sig = _mock_signal("20260520")
+        evals = _evaluate_predictions(sig)
+        trades = _simulate_signal_day(sig)
+        assert len(evals) >= len(trades)  # evals cover more than triggered trades
+
+    def test_summary_uses_prediction_evaluations_for_hit_rate(self):
+        from hot_stock_agent.backtest.report import build_summary
+        evals = [
+            {"rank": 1, "return_pct": 3.0, "hit": True, "ts_code": "000001.SZ"},
+            {"rank": 1, "return_pct": -1.0, "hit": False, "ts_code": "000002.SZ"},
+            {"rank": 2, "return_pct": 5.0, "hit": True, "ts_code": "000003.SZ"},
+        ]
+        summary = build_summary([_mock_signal()], [], [], 20,
+                                prediction_evaluations=evals)
+        assert summary["prediction_top3_hit_rate"] > 0
+
+    def test_summary_includes_failed_days_detail(self):
+        from hot_stock_agent.backtest.report import build_summary
+        summary = build_summary([], [], [], failed_days=2,
+                                failed_detail=[{"trade_date": "20260518", "reason": "no data"}])
+        assert summary["failed_days_count"] == 2
+        assert len(summary["failed_days_detail"]) == 1
+
 
 class TestReport:
     def test_5_output_files(self):

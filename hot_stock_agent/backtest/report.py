@@ -6,7 +6,9 @@ from pathlib import Path
 
 
 def write_reports(signals: list[dict], trades: list[dict],
-                  daily_returns: list[dict], output_dir: Path) -> None:
+                  daily_returns: list[dict], output_dir: Path,
+                  prediction_evaluations: list[dict] = None,
+                  failed_days: int = 0, failed_detail: list[dict] = None) -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     # backtest_signals.jsonl
@@ -21,9 +23,9 @@ def write_reports(signals: list[dict], trades: list[dict],
     _write_returns_csv(daily_returns, output_dir / "backtest_daily_returns.csv")
 
     # summary
-    total_days = len(signals) + sum(1 for s in signals if "failed" not in str(s))
-    n_failed = sum(1 for s in signals if isinstance(s, dict) and s.get("_failed"))
-    summary = build_summary(signals, trades, daily_returns, total_days)
+    summary = build_summary(signals, trades, daily_returns,
+                            failed_days=failed_days, failed_detail=(failed_detail or []),
+                            prediction_evaluations=prediction_evaluations or [])
 
     with open(output_dir / "backtest_summary.json", "w", encoding="utf-8") as f:
         json.dump(summary, f, ensure_ascii=False, indent=2)
@@ -33,14 +35,16 @@ def write_reports(signals: list[dict], trades: list[dict],
         f.write(md)
 
 
-def build_summary(signals: list, trades: list, daily_returns: list, total: int) -> dict:
+def build_summary(signals: list, trades: list, daily_returns: list,
+                  failed_days: int = 0, failed_detail: list = None,
+                  prediction_evaluations: list = None) -> dict:
+    evals = prediction_evaluations or []
     buy_trades = [t for t in trades if t.get("triggered")]
     n_bought = len(buy_trades)
     return {
-        "total_trading_days": total,
         "signal_days_count": len(signals),
-        "failed_days_count": 0,
-        "failed_days_detail": [],
+        "failed_days_count": failed_days,
+        "failed_days_detail": failed_detail or [],
         "triggered_trade_count": n_bought,
         "bought_trade_count": n_bought,
         "daily_ohlc_approx_trigger_count": n_bought,
@@ -48,8 +52,8 @@ def build_summary(signals: list, trades: list, daily_returns: list, total: int) 
         "simulated_watch_trade_count": 0,
         "watch_only_count": 0,
         "limit_rule_unknown_count": 0,
-        "prediction_top3_hit_rate": _compute_hit_rate(trades, 3),
-        "prediction_top10_hit_rate": _compute_hit_rate(trades, 10),
+        "prediction_top3_hit_rate": _compute_pred_hit_rate(evals, 3),
+        "prediction_top10_hit_rate": _compute_pred_hit_rate(evals, 10),
         "trade_win_rate": _compute_win_rate(buy_trades),
         "trade_avg_return": _compute_avg_return(buy_trades),
         "trade_max_drawdown": _compute_max_drawdown(buy_trades),
@@ -80,12 +84,14 @@ def build_summary_md(summary: dict, trades: list, daily_returns: list) -> str:
     return "\n".join(lines)
 
 
-def _compute_hit_rate(trades: list, top_n: int) -> float:
-    if not trades:
+def _compute_pred_hit_rate(evals: list, top_n: int) -> float:
+    if not evals:
         return 0.0
-    wins = sum(1 for t in trades if t.get("rank", 999) <= top_n and t.get("return_pct", 0) > 0)
-    total = sum(1 for t in trades if t.get("rank", 999) <= top_n)
-    return round(wins / max(total, 1), 3)
+    filtered = [e for e in evals if e.get("rank", 999) <= top_n]
+    if not filtered:
+        return 0.0
+    wins = sum(1 for e in filtered if e.get("hit"))
+    return round(wins / len(filtered), 3)
 
 
 def _compute_win_rate(trades: list) -> float:
