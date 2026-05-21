@@ -142,14 +142,14 @@ def _get_trade_ohlc(code: str, trade_date: str) -> dict | None:
 
 
 def _get_t1_date(trade_date: str) -> str:
-    """Get the next trading day using the date_utils."""
-    try:
-        from hot_stock_agent.utils.date_utils import get_next_trade_date
-        return get_next_trade_date(trade_date)
-    except Exception:
-        from datetime import datetime, timedelta
-        dt = datetime.strptime(trade_date, "%Y%m%d") + timedelta(days=1)
-        return dt.strftime("%Y%m%d")
+    """Get the next trading day (Mon-Fri only)."""
+    from datetime import datetime, timedelta
+    dt = datetime.strptime(trade_date, "%Y%m%d")
+    for _ in range(7):
+        dt = dt + timedelta(days=1)
+        if dt.weekday() < 5:
+            return dt.strftime("%Y%m%d")
+    return (datetime.strptime(trade_date, "%Y%m%d") + timedelta(days=1)).strftime("%Y%m%d")
 
 
 def _safe_float(v) -> float:

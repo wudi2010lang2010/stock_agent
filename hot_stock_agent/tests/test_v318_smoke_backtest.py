@@ -220,6 +220,10 @@ class TestP0T1Sell:
         assert t1 > "20260518"
         assert t1 == "20260519"
 
+    def test_t1_friday_is_monday(self):
+        from hot_stock_agent.backtest.runner import _get_t1_date
+        assert _get_t1_date("20260522") == "20260525"
+
     def test_missing_t1_returns_missing_ohlc(self):
         """When T+1 snapshot is unavailable, return None (not fallback to same-day)."""
         from hot_stock_agent.backtest.runner import _get_trade_ohlc
