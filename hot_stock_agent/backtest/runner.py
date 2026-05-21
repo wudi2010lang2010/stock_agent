@@ -118,10 +118,15 @@ def _simulate_signal_day(signal: dict) -> list[dict]:
 
 
 def _get_trade_ohlc(code: str, trade_date: str) -> dict | None:
-    """Read OHLC from local snapshots (daily_basic → daily → factor_pro) for a given date."""
+    """Merge OHLC from all local snapshots. Returns None if key fields missing."""
     from hot_stock_agent.utils.local_data_store import load_frame, \
         technical_daily_basic_path, technical_daily_path, technical_factor_path
-    for path_fn in [technical_daily_basic_path, technical_daily_path, technical_factor_path]:
+
+    merged = {"prev_close": 0.0, "day_open": 0.0, "day_high": 0.0,
+              "day_low": 0.0, "eval_close": 0.0, "t1_open": 0.0}
+    keys_needed = {"day_open", "day_high", "day_low", "eval_close"}
+
+    for path_fn in [technical_daily_path, technical_daily_basic_path, technical_factor_path]:
         try:
             path = path_fn(trade_date)
             df = load_frame(path, ttl_days=None, allow_stale=True)
@@ -131,17 +136,21 @@ def _get_trade_ohlc(code: str, trade_date: str) -> dict | None:
             if row.empty:
                 continue
             r = row.iloc[0]
-            return {
-                "prev_close": _safe_float(r.get("pre_close")),
-                "day_open": _safe_float(r.get("open")),
-                "day_high": _safe_float(r.get("high")),
-                "day_low": _safe_float(r.get("low")),
-                "eval_close": _safe_float(r.get("close")),
-                "t1_open": _safe_float(r.get("t1_open")),
-            }
+            for k in ["prev_close", "open", "high", "low", "close", "t1_open"]:
+                val = _safe_float(r.get(k))
+                if val and val != 0.0:
+                    dest = {"open": "day_open", "high": "day_high", "low": "day_low",
+                            "close": "eval_close"}.get(k, k)
+                    if merged.get(dest, 0.0) == 0.0:
+                        merged[dest] = val
         except Exception:
             continue
-    return None
+
+    # require all OHLC fields to be non-zero
+    for k in keys_needed:
+        if merged.get(k, 0.0) == 0.0:
+            return None
+    return merged
 
 
 def _get_t1_date(trade_date: str) -> str:
