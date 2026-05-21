@@ -28,9 +28,11 @@ def _run_premarket_for_date(trade_date: str) -> dict:
         sys.argv = old_argv
 
     # Read generated signal
-    ri_path = output_dir / "top20_report_input.json"
+    from hot_stock_agent.reports.generator import resolve_report_input_for_date, resolve_report_input_path
+
+    ri_path = resolve_report_input_path(output_dir)
     if not ri_path.exists():
-        ri_path = settings.REPORTS_DIR / f"{trade_date}" / "top20_report_input.json"
+        ri_path = resolve_report_input_for_date(trade_date, reports_dir=settings.REPORTS_DIR)
     if not ri_path.exists():
         raise FileNotFoundError(f"No report for {trade_date} at {ri_path}")
 

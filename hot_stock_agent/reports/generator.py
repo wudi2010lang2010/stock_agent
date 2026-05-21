@@ -42,6 +42,69 @@ def resolve_report_input_path(report_dir: Path) -> Path:
     return legacy_path
 
 
+def resolve_report_dir_for_date(
+    reference_date: str,
+    reports_dir: Path = None,
+    output_suffix: str = None,
+    require_input: bool = False,
+) -> Path:
+    """Resolve the best report directory for a date, including suffixed runs.
+
+    Exact date directories keep priority. If the exact directory is absent or
+    lacks report input when required, fall back to the latest suffixed directory
+    such as ``YYYYMMDD_pre`` or ``YYYYMMDD_v319_verify``.
+    """
+    base = reports_dir or settings.REPORTS_DIR
+    if output_suffix:
+        return build_report_output_dir(reference_date, output_suffix, reports_dir=base)
+
+    exact = base / reference_date
+    if exact.exists() and (not require_input or resolve_report_input_path(exact).exists()):
+        return exact
+
+    candidates = [
+        item
+        for item in base.glob(f"{reference_date}_*")
+        if item.is_dir() and (not require_input or resolve_report_input_path(item).exists())
+    ]
+    if not candidates:
+        return exact
+    return sorted(candidates, key=_report_dir_mtime, reverse=True)[0]
+
+
+def resolve_report_input_for_date(
+    reference_date: str,
+    reports_dir: Path = None,
+    output_suffix: str = None,
+) -> Path:
+    report_dir = resolve_report_dir_for_date(
+        reference_date,
+        reports_dir=reports_dir,
+        output_suffix=output_suffix,
+        require_input=True,
+    )
+    return resolve_report_input_path(report_dir)
+
+
+def resolve_previous_report_dir(
+    reference_date: str,
+    n: int = 1,
+    reports_dir: Path = None,
+    require_input: bool = False,
+) -> Path:
+    from hot_stock_agent.utils.date_utils import get_prev_trade_date
+
+    prev_date = get_prev_trade_date(reference_date, n)
+    return resolve_report_dir_for_date(prev_date, reports_dir=reports_dir, require_input=require_input)
+
+
+def _report_dir_mtime(report_dir: Path) -> float:
+    try:
+        return report_dir.stat().st_mtime
+    except OSError:
+        return 0.0
+
+
 def generate_outputs(
     predictions: list,
     market_context: MarketContext,

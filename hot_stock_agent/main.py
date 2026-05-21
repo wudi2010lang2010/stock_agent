@@ -296,10 +296,10 @@ def _run_review(trade_date: str):
     from hot_stock_agent.config import settings
     from hot_stock_agent.utils import tushare_client as tc
     from hot_stock_agent.utils.state_manager import save_review, add_blacklist, update_cycle
-    from hot_stock_agent.reports.generator import resolve_report_input_path
+    from hot_stock_agent.reports.generator import resolve_report_dir_for_date, resolve_report_input_path
     from hot_stock_agent.trading.ledger import load_ledger
 
-    report_dir = settings.REPORTS_DIR / trade_date
+    report_dir = resolve_report_dir_for_date(trade_date, reports_dir=settings.REPORTS_DIR, require_input=True)
     ledger = load_ledger(settings.LEDGER_FILE)
     report_input = resolve_report_input_path(report_dir)
     if not report_input.exists():

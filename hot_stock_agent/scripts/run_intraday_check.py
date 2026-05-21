@@ -321,8 +321,8 @@ def main():
                        help="日期 YYYYMMDD")
     args = parser.parse_args()
 
-    report_dir = settings.REPORTS_DIR / args.date
-    from hot_stock_agent.reports.generator import resolve_report_input_path
+    from hot_stock_agent.reports.generator import resolve_report_dir_for_date, resolve_report_input_path
+    report_dir = resolve_report_dir_for_date(args.date, reports_dir=settings.REPORTS_DIR, require_input=True)
     report_input = resolve_report_input_path(report_dir)
     if not report_input.exists():
         console.print(f"[yellow]未找到盘前预测: {report_input}[/yellow]")
