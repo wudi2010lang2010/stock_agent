@@ -215,7 +215,7 @@ def generate_outputs(
     turnover_leader_context = build_turnover_leader_context(
         trade_date=reference_date,
         basis_date=getattr(market_context, "data_basis_date", ""),
-        leaders=(collector_results or {}).get("turnover_leaders"),
+        leaders=_extract_turnover_leaders(collector_results or {}),
         mode=mode,
     )
     theme_radar = build_theme_radar(
@@ -527,7 +527,11 @@ def _write_markdown_report(
         if top3_all_unrelated:
             lines.append("- 定位：非主线候选，排名来自综合评分不代表主线龙头；只有盘中确认后才考虑。")
         else:
-            lines.append("- 定位：优先观察候选，不代表开仓顺序；只有盘中确认后才考虑。")
+            linked = sum(1 for p in top_candidates if (p.get("theme_membership") or {}).get("is_in_candidate_theme"))
+            if linked >= 1:
+                lines.append(f"- 定位：{linked}/{len(top_candidates)} 只命中主线候选方向，观察优先但不代表开仓顺序。")
+            else:
+                lines.append("- 定位：优先观察候选，不代表开仓顺序；只有盘中确认后才考虑。")
     else:
         if top3_all_unrelated:
             lines.append("- 定位：非主线候选，不等于无条件买入；盘中仍需验证大盘、板块和个股承接。")
@@ -585,7 +589,8 @@ def _write_markdown_report(
             reasons = p.get("execution_downgrade_reasons", [])
             member = p.get("sector_membership", {})
             lines.append(f"### {p.get('rank')}、{p.get('name', '')}（{p.get('ts_code', '')}）")
-            lines.append(f"- 板块归属：{member.get('label', '未知')}（{member.get('reason', '')}）")
+            tm = p.get("theme_membership", {})
+            lines.append(f"- 板块归属：{_theme_membership_label(tm, member)}")
             lines.append(f"- 漏斗检查：{funnel['summary']}")
             lines.append(f"- 可交易性：{personal_filter_text(personal)}")
             lines.append(f"- 最大可买：{personal.get('max_affordable_lots', 0)} 手，约 {personal.get('estimated_position_amount', 0)} 元")
@@ -730,6 +735,50 @@ def _warnings_text(market_context):
     if not warnings:
         return "无"
     return "，".join(str(item) for item in warnings if item)
+
+
+def _extract_turnover_leaders(collector_results: dict) -> list | None:
+    """Extract top-10 by turnover from daily_basic snapshot or popularity data."""
+    # Try daily_basic first (tencent data, has amount/pct_change)
+    for key in ("daily_basic", "popularity"):
+        src = collector_results.get(key, {})
+        if not isinstance(src, dict):
+            continue
+        # Check for DataFrame in the result
+        for sub_key in ("daily_basic", "ths_hot", "dc_hot", "limit_list"):
+            df = src.get(sub_key) if isinstance(src, dict) else None
+            if df is None or not hasattr(df, 'empty') or df.empty:
+                continue
+            if "ts_code" not in df.columns:
+                continue
+            rows = []
+            for _, r in df.iterrows():
+                d = r.to_dict()
+                # Only include if we have some price info
+                if d.get("pct_chg") or d.get("pct_change"):
+                    rows.append({
+                        "ts_code": str(d.get("ts_code", "")),
+                        "name": str(d.get("name", "")),
+                        "rank": len(rows) + 1,
+                        "pct_chg": float(d.get("pct_chg") or d.get("pct_change") or 0),
+                        "amount": float(d.get("amount") or 0),
+                        "theme_tags": d.get("ths_reason_tags", []) if isinstance(d.get("ths_reason_tags"), list) else [],
+                    })
+                if len(rows) >= 10:
+                    break
+            if rows:
+                return rows
+    return None
+
+
+def _theme_membership_label(tm: dict, sm: dict) -> str:
+    """Build the per-stock label using theme_membership first, sector_membership fallback."""
+    matched = tm.get("matched_themes", [])
+    if matched:
+        return f"主线候选方向（命中{'、'.join(matched[:3])}）"
+    if tm.get("is_in_candidate_theme"):
+        return f"主线候选方向"
+    return f"{sm.get('label', '未知')}（{sm.get('reason', '')}）"
 
 
 def _render_theme_radar_markdown(theme_radar: dict) -> list:

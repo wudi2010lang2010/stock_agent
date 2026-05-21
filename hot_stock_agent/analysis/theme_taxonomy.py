@@ -1,21 +1,28 @@
 """V3.19 theme taxonomy — generic label filtering and theme normalization."""
 from __future__ import annotations
 
-GENERIC_THEME_LABELS = {
+GENERIC_KEYWORDS = (
     "融资融券",
     "转融券",
     "融券标的",
-    "融资标的股",
-    "标普道琼斯A股",
+    "融资标的",
+    "标普道琼斯",
     "沪股通",
     "深股通",
-    "MSCI概念",
+    "陆股通",
+    "MSCI",
     "富时罗素",
-    "国家大基金持股",
+    "国家大基金",
     "指数成分",
     "机构重仓",
     "证金持股",
-}
+    "商誉减值",
+)
+
+
+def is_generic_theme_label(label: str) -> bool:
+    label = str(label or "").strip()
+    return any(kw in label for kw in GENERIC_KEYWORDS)
 
 THEME_ALIASES = {
     "芯片": "半导体",
@@ -30,10 +37,6 @@ THEME_ALIASES = {
     "液冷服务器": "液冷",
     "PCB概念": "PCB",
 }
-
-
-def is_generic_theme_label(label: str) -> bool:
-    return str(label or "").strip() in GENERIC_THEME_LABELS
 
 
 def normalize_theme_label(label: str) -> str:

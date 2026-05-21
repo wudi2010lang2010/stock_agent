@@ -30,7 +30,8 @@ def build_theme_radar(
     candidates = []
     for label, stocks in grouped.items():
         matched_count = len(stocks)
-        top10_score = min(25, matched_count * 8)
+        # Score based on matched_count, evidence completeness, turnover validation
+        top10_score = min(60, matched_count * 12)  # max 60 for 5+ matches
         turnover_score = _turnover_theme_score(label, turnover_context)
         score = top10_score + turnover_score
         status = _theme_status(score, matched_count)
@@ -48,7 +49,7 @@ def build_theme_radar(
 
     candidates.sort(key=lambda item: (-item["score"], -item["matched_count"], item["theme_name"]))
     theme_status = "主线未确认"
-    if candidates and candidates[0]["score"] >= 55:
+    if candidates and candidates[0]["score"] >= 40:
         theme_status = "主线候选"
     elif candidates:
         theme_status = "主线候选未完全确认"
@@ -92,19 +93,19 @@ def _turnover_theme_score(theme_name: str, turnover_context: dict | None) -> int
 
 
 def _theme_status(score: int, matched_count: int) -> str:
-    if score >= 75 and matched_count >= 3:
+    if score >= 55 and matched_count >= 3:
         return "主线确认"
-    if score >= 55:
+    if score >= 40:
         return "候选"
-    if score >= 35:
+    if score >= 24:
         return "观察候选"
     return "未确认"
 
 
 def _confidence(score: int) -> str:
-    if score >= 75:
-        return "高"
     if score >= 55:
+        return "高"
+    if score >= 40:
         return "中"
     return "低"
 
