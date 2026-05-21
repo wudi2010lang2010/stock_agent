@@ -117,7 +117,7 @@ def test_generate_outputs_writes_v312_premarket_trading_loop_sections(tmp_path):
     expected_sections = [
         "## 大盘",
         "## 短线情绪周期",
-        "## 板块",
+        "## 市场热度标签 / 主线候选",
         "## 候选池漏斗",
         "## Top3 核心候选",
         "## Top4-10 备选观察",
