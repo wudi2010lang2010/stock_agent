@@ -174,6 +174,9 @@ def generate_outputs(
         "cycle": emotion_for_funnel.get("cycle", cycle),
         "defense_mode": defense_mode,
         "weights_used": weights_used,
+        "theme_radar": {},
+        "turnover_leader_context": {},
+        "rotation_radar": {},
     }
 
     # ── 执行层适配：只影响报告表达和复盘视图，不改变原始排名/评分 ──
@@ -204,12 +207,45 @@ def generate_outputs(
             rp["trading_strategy"] = {**rp.get("trading_strategy", {}), "report_suppressed_by_quality": True}
         report_predictions.append(rp)
 
+    # ── V3.19: theme radar + turnover context + rotation radar ──
+    from hot_stock_agent.analysis.theme_radar import attach_theme_membership, build_theme_radar
+    from hot_stock_agent.analysis.turnover_leaders import build_turnover_leader_context
+    from hot_stock_agent.analysis.rotation_radar import build_rotation_radar
+
+    turnover_leader_context = build_turnover_leader_context(
+        trade_date=reference_date,
+        basis_date=getattr(market_context, "data_basis_date", ""),
+        leaders=(collector_results or {}).get("turnover_leaders"),
+        mode=mode,
+    )
+    theme_radar = build_theme_radar(
+        report_predictions,
+        top_sector_name=getattr(market_context, "top_sector_name", ""),
+        turnover_context=turnover_leader_context,
+        mode=mode,
+    )
+    report_predictions = attach_theme_membership(report_predictions, theme_radar)
+    rotation_radar = build_rotation_radar(
+        theme_radar,
+        turnover_leader_context,
+        market_permission=getattr(market_context, "market_permission", ""),
+        mode=mode,
+    )
+    # Update header with V3.19 analysis results
+    header["theme_radar"] = theme_radar
+    header["turnover_leader_context"] = turnover_leader_context
+    header["rotation_radar"] = rotation_radar
+
     execution_by_key = {
         (item.get("rank"), item.get("ts_code")): {
             "personal_filter": item.get("personal_filter", {}),
             "trading_strategy_for_report": item.get("trading_strategy", {}),
             "execution_downgrade_reasons": item.get("execution_downgrade_reasons", []),
         }
+        for item in report_predictions
+    }
+    theme_by_key = {
+        (item.get("rank"), item.get("ts_code")): item.get("theme_membership", {})
         for item in report_predictions
     }
 
@@ -223,6 +259,12 @@ def generate_outputs(
             (entry.get("rank"), entry.get("ts_code")),
             {"personal_filter": {}, "trading_strategy_for_report": {}, "execution_downgrade_reasons": []},
         )
+        theme_membership = theme_by_key.get((entry.get("rank"), entry.get("ts_code")), {})
+        entry["theme_execution_view"] = {
+            "theme_membership": theme_membership,
+            "rotation_relevance": {},
+            "theme_warnings": [],
+        }
         full_predictions.append(entry)
 
     full_data = {**header, "predictions": full_predictions, "artifact_role": "debug_full_dump"}
@@ -269,6 +311,9 @@ def generate_outputs(
         global_data_quality=header.get("global_data_quality", {}),
         emotion_basis_compare=emotion_basis_compare,
         execution_strategy_allowed=header.get("execution_strategy_allowed", True),
+        theme_radar=theme_radar,
+        turnover_leader_context=turnover_leader_context,
+        rotation_radar=rotation_radar,
     )
     console.print(f"[green]prediction.md → {md_path}[/green]")
 
@@ -338,6 +383,9 @@ def _write_markdown_report(
     global_data_quality=None,
     emotion_basis_compare=None,
     execution_strategy_allowed=True,
+    theme_radar=None,
+    turnover_leader_context=None,
+    rotation_radar=None,
 ):
     output_n = settings.DEFENSE_TOP_N if defense_mode else settings.FINAL_TOP_N
     top_candidates = predictions[:min(3, output_n)]
@@ -441,11 +489,20 @@ def _write_markdown_report(
         )
         if ebc.get("is_inconsistent"):
             lines.append("- ⚠️ 两个口径不一致，以上数据不可混写成一个结论。请分别参考复盘口径和市场上下文口径。")
+
+    # V3.19: theme radar sections
+    if theme_radar:
+        lines.extend(_render_theme_radar_markdown(theme_radar))
+    if turnover_leader_context:
+        lines.extend(_render_turnover_leader_markdown(turnover_leader_context))
+    if rotation_radar:
+        lines.extend(_render_rotation_radar_markdown(rotation_radar))
+
     lines.extend([
         "",
-        "## 板块",
+        "## 市场热度标签 / 主线候选",
         "",
-        f"- 主线板块：{_sector_text(market_context)}",
+        f"- 市场热度标签：{_sector_text(market_context)}",
         "- 板块持续性：待完善；现阶段只使用已有 market_context 字段，不伪造连续上榜或批量涨停数据。",
         "",
         "## 候选池漏斗",
@@ -673,6 +730,63 @@ def _warnings_text(market_context):
     if not warnings:
         return "无"
     return "，".join(str(item) for item in warnings if item)
+
+
+def _render_theme_radar_markdown(theme_radar: dict) -> list:
+    lines = ["", "## 主线候选簇", ""]
+    status = theme_radar.get("theme_status", "主线未确认")
+    lines.append(f"- 主线状态：{status}")
+    invalid = theme_radar.get("invalid_theme_labels", [])
+    if invalid:
+        labels = "、".join(item.get("label", "") for item in invalid[:8])
+        lines.append(f"- 不可作为主线的标签：{labels}")
+        lines.append("- 说明：上述标签属于交易属性、持股背景或宽泛指数标签，不作为交易主线。")
+    candidates = theme_radar.get("theme_candidates", [])
+    if not candidates:
+        lines.append("- 候选方向：暂无有效产业题材共振，主线未确认。")
+        return lines
+    lines.extend(["", "| 方向 | 状态 | 分数 | 证据 | 盘中确认条件 |", "|---|---|---:|---|---|"])
+    for item in candidates[:3]:
+        evidence = "；".join(item.get("evidence", [])[:2]) or "证据不足"
+        lines.append(
+            f"| {item.get('theme_name', '')} | {item.get('status', '')} | "
+            f"{item.get('score', 0)} | {evidence} | 10:30 看成交额、涨停扩散和 Top10 承接 |"
+        )
+    return lines
+
+
+def _render_turnover_leader_markdown(ctx: dict) -> list:
+    lines = ["", "## 昨日成交额核心股承接", ""]
+    lines.append(f"- 数据状态：{ctx.get('data_status', 'missing')}")
+    lines.append(f"- 基准日：{ctx.get('basis_date', '')}")
+    lines.append(f"- Top1-5：{ctx.get('top1_5_summary', {}).get('status', '数据不足')}")
+    lines.append(f"- Top6-10：{ctx.get('top6_10_summary', {}).get('status', '数据不足')}")
+    lines.append(f"- 结论：{ctx.get('conclusion', '数据不足')}")
+    if ctx.get("data_mode") == "pre_market_pending":
+        lines.append("- 说明：盘前只记录昨日成交额核心，今日承接需开盘后确认。")
+    return lines
+
+
+def _render_rotation_radar_markdown(rotation: dict) -> list:
+    lines = ["", "## 主线切换雷达", ""]
+    lines.append(f"- 切换状态：{rotation.get('rotation_status', '暂无明确切换迹象')}")
+    warnings = rotation.get("warnings", [])
+    for item in warnings[:3]:
+        lines.append(f"- 提醒：{item}")
+    candidates = rotation.get("rotation_candidates", [])
+    if candidates:
+        lines.extend(["", "| 类型 | 方向 | 置信度 | 确认条件 | 失效条件 |", "|---|---|---|---|---|"])
+        for item in candidates[:3]:
+            observe = "；".join(item.get("observe_conditions", [])[:2])
+            fail = "；".join(item.get("fail_conditions", [])[:2])
+            lines.append(
+                f"| {item.get('type', '')} | {item.get('to_theme', '')} | "
+                f"{item.get('confidence', '')} | {observe} | {fail} |"
+            )
+    forbidden = rotation.get("forbidden_actions", [])
+    if forbidden:
+        lines.append(f"- 禁止动作：{'；'.join(forbidden[:3])}")
+    return lines
 
 
 def _concept_coverage_from_results(collector_results: dict | None) -> float:

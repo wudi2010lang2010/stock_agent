@@ -1,0 +1,127 @@
+"""V3.19 report theme semantics tests — Tasks 5-7."""
+import json
+from datetime import datetime
+from pathlib import Path
+
+from hot_stock_agent.models.state import MarketContext
+from hot_stock_agent.reports.generator import generate_outputs
+
+
+def _ctx(**kwargs):
+    base = {
+        "trade_date": "20260521",
+        "data_basis_date": "20260520",
+        "data_basis_label": "上一交易日收盘",
+        "market_permission": "只观察",
+        "market_permission_reason": "测试",
+        "sentiment": "中性",
+        "top_sector_name": "国家大基金持股",
+        "top_sector_pct": 2.1,
+    }
+    base.update(kwargs)
+    return MarketContext(**base)
+
+
+def _prediction(rank, code, concepts):
+    return {
+        "rank": rank, "ts_code": code, "name": f"股票{rank}",
+        "total_score": 80 - rank,
+        "dimensions": {"concept": 20, "technical": 20, "capital_flow": 20},
+        "risk_level": "中", "risk_flags": [], "reason_short": "测试",
+        "sector_name": "", "concept_tags": concepts, "ths_reason_tags": [],
+        "data_quality": {}, "trading_strategy": {},
+    }
+
+
+# ── Task 5: JSON output ──
+
+def test_report_input_contains_v319_theme_structures(tmp_path):
+    predictions = [
+        _prediction(1, "000001.SZ", ["芯片"]),
+        _prediction(2, "000002.SZ", ["集成电路"]),
+        _prediction(3, "000003.SZ", ["机器人"]),
+    ]
+    generate_outputs(
+        predictions, _ctx(), "20260521", "pre_market", "混沌", False, {},
+        output_dir=tmp_path, generated_dt=datetime(2026, 5, 21, 8, 30),
+    )
+    report_input = json.loads((tmp_path / "top20_report_input.json").read_text(encoding="utf-8"))
+    assert "theme_radar" in report_input
+    assert "turnover_leader_context" in report_input
+    assert "rotation_radar" in report_input
+    assert "theme_membership" in report_input["predictions"][0]
+
+
+def test_top20_full_keeps_original_order_and_adds_theme_execution_view(tmp_path):
+    predictions = [
+        _prediction(1, "000001.SZ", ["芯片"]),
+        _prediction(2, "000002.SZ", ["机器人"]),
+    ]
+    generate_outputs(
+        predictions, _ctx(), "20260521", "pre_market", "混沌", False, {},
+        output_dir=tmp_path, generated_dt=datetime(2026, 5, 21, 8, 30),
+    )
+    full = json.loads((tmp_path / "top20_full.json").read_text(encoding="utf-8"))
+    assert [item["ts_code"] for item in full["predictions"]] == ["000001.SZ", "000002.SZ"]
+    assert "theme_execution_view" in full["predictions"][0]
+
+
+# ── Task 6: Markdown semantics ──
+
+def test_markdown_does_not_call_generic_label_main_sector(tmp_path):
+    predictions = [
+        _prediction(1, "000001.SZ", ["芯片"]),
+        _prediction(2, "000002.SZ", ["集成电路"]),
+    ]
+    generate_outputs(
+        predictions, _ctx(top_sector_name="国家大基金持股"), "20260521",
+        "pre_market", "混沌", False, {}, output_dir=tmp_path,
+        generated_dt=datetime(2026, 5, 21, 8, 30),
+    )
+    md = (tmp_path / "prediction.md").read_text(encoding="utf-8")
+    assert "## 主线候选簇" in md
+    assert "## 昨日成交额核心股承接" in md
+    assert "## 主线切换雷达" in md
+    assert "主线板块：国家大基金持股" not in md
+    assert "国家大基金持股" in md
+    assert "不作为交易主线" in md
+
+
+def test_markdown_theme_unconfirmed_has_no_aggressive_buying_language(tmp_path):
+    predictions = [
+        _prediction(1, "000001.SZ", ["融资融券"]),
+        _prediction(2, "000002.SZ", ["转融券"]),
+    ]
+    generate_outputs(
+        predictions, _ctx(top_sector_name="融资融券"), "20260521",
+        "pre_market", "混沌", False, {}, output_dir=tmp_path,
+        generated_dt=datetime(2026, 5, 21, 8, 30),
+    )
+    md = (tmp_path / "prediction.md").read_text(encoding="utf-8")
+    assert "主线未确认" in md
+    assert "优先买入" not in md
+    assert "确定买入" not in md
+
+
+# ── Task 7: quality report ──
+
+from hot_stock_agent.reports.quality_report import build_quality_report, _render_markdown
+
+
+def test_quality_report_renders_v319_theme_radar_quality():
+    theme_quality = {
+        "turnover_leaders": "missing",
+        "top10_theme_labels": "available",
+        "generic_label_filter": "enabled",
+        "intraday_continuation": "pre_market_pending",
+    }
+    report = build_quality_report(
+        trade_date="20260521", stage_timings={},
+        candidate_result={"candidates": []}, collector_results={},
+        overnight_context={}, predictions=[],
+        theme_radar_quality=theme_quality,
+    )
+    md = _render_markdown(report)
+    assert "## V3.19 主线雷达数据质量" in md
+    assert "昨日成交额排行：missing" in md
+    assert "泛化标签过滤：enabled" in md

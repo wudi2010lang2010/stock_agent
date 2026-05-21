@@ -199,13 +199,20 @@ def main():
 
     report_stage_start = time.perf_counter()
     write_overnight_context_files(overnight_context, output_dir)
-    generate_outputs(predictions, market_ctx, trade_date, "pre_market", cycle, defense_mode, weights, output_dir=output_dir, collector_results=collector_results, overnight_context=overnight_context)
+    full_data, report_input_data = generate_outputs(predictions, market_ctx, trade_date, "pre_market", cycle, defense_mode, weights, output_dir=output_dir, collector_results=collector_results, overnight_context=overnight_context)
     from hot_stock_agent.reports.quality_report import write_quality_report
 
     stage_timings["report_generation"] = time.perf_counter() - report_stage_start
     stage_timings["total"] = time.perf_counter() - started_at
     concept_detail = (collector_results.get("concept", {}) or {}).get("concept_detail")
     concept_avail = len(concept_detail) if concept_detail is not None and hasattr(concept_detail, '__len__') else 0
+    # V3.19: theme radar quality summary
+    theme_radar_quality = {
+        "turnover_leaders": (report_input_data.get("turnover_leader_context") or {}).get("data_status", "missing"),
+        "top10_theme_labels": "available" if report_input_data.get("theme_radar") else "missing",
+        "generic_label_filter": "enabled",
+        "intraday_continuation": (report_input_data.get("turnover_leader_context") or {}).get("data_mode", "unknown"),
+    }
     write_quality_report(
         output_dir,
         trade_date=trade_date,
@@ -216,6 +223,7 @@ def main():
         predictions=predictions,
         market_context_quality=getattr(market_ctx, "market_context_quality", "high"),
         concept_available_count=concept_avail,
+        theme_radar_quality=theme_radar_quality,
     )
 
     print_risk_panels(predictions)

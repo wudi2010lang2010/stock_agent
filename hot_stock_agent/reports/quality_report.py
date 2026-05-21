@@ -17,6 +17,7 @@ def build_quality_report(
     predictions: list,
     market_context_quality: str = "high",
     concept_available_count: int = 50,
+    theme_radar_quality: dict | None = None,
 ) -> dict:
     refine_pool = (overnight_context or {}).get("refine_pool", {})
     refine_codes = list((refine_pool.get("reasons_by_code") or {}).keys())
@@ -83,6 +84,7 @@ def build_quality_report(
         "top20_quality": top20_quality,
         "risks": risks,
         "global_data_quality": global_dq,
+        "theme_radar_quality": theme_radar_quality or {},
     }
 
 
@@ -96,6 +98,7 @@ def write_quality_report(
     predictions: list,
     market_context_quality: str = "high",
     concept_available_count: int = 50,
+    theme_radar_quality: dict | None = None,
 ) -> dict:
     output_dir.mkdir(parents=True, exist_ok=True)
     report = build_quality_report(
@@ -107,6 +110,7 @@ def write_quality_report(
         predictions,
         market_context_quality=market_context_quality,
         concept_available_count=concept_available_count,
+        theme_radar_quality=theme_radar_quality,
     )
     json_path = output_dir / "data_quality_report.json"
     md_path = output_dir / "data_quality_report.md"
@@ -289,6 +293,18 @@ def _render_markdown(report: dict) -> str:
         )
 
     risks = report.get("risks", {})
+    # V3.19 主线雷达数据质量
+    theme_quality = report.get("theme_radar_quality", {})
+    if theme_quality:
+        lines.extend([
+            "",
+            "## V3.19 主线雷达数据质量",
+            f"- 昨日成交额排行：{theme_quality.get('turnover_leaders', 'unknown')}",
+            f"- Top10 题材标签：{theme_quality.get('top10_theme_labels', 'unknown')}",
+            f"- 泛化标签过滤：{theme_quality.get('generic_label_filter', 'unknown')}",
+            f"- 盘中持续数据：{theme_quality.get('intraday_continuation', 'unknown')}",
+        ])
+
     gdq = report.get("global_data_quality", {})
     if gdq:
         raw_missing = gdq.get("missing_components", [])
