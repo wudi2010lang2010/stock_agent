@@ -747,12 +747,18 @@ def _extract_turnover_leaders(collector_results: dict) -> list | None:
             continue
         src = raw
         if key == "technical":
-            src = raw.get("daily_basic") or {}
-            if not isinstance(src, dict):
+            src = raw.get("daily_basic")
+            if src is None:
                 continue
-        for sub_key in ("daily_basic", "ths_hot", "dc_hot", "limit_list"):
-            df = src.get(sub_key) if isinstance(src, dict) else None
-            if df is None or not hasattr(df, 'empty') or df.empty:
+        # src can be DataFrame or dict
+        dfs = [src] if hasattr(src, 'columns') else []
+        if isinstance(src, dict):
+            for sub_key in ("daily_basic", "ths_hot", "dc_hot", "limit_list"):
+                candidate = src.get(sub_key) if isinstance(src, dict) else None
+                if candidate is not None and hasattr(candidate, 'columns'):
+                    dfs.append(candidate)
+        for df in dfs:
+            if not hasattr(df, 'empty') or df.empty:
                 continue
             if "ts_code" not in df.columns:
                 continue
@@ -760,7 +766,7 @@ def _extract_turnover_leaders(collector_results: dict) -> list | None:
                 d = r.to_dict()
                 amt = float(d.get("amount") or 0)
                 pct = float(d.get("pct_chg") or d.get("pct_change") or 0)
-                if amt > 0 or pct != 0:
+                if amt > 0:
                     all_rows.append({
                         "ts_code": str(d.get("ts_code", "")),
                         "name": str(d.get("name", "")),

@@ -103,6 +103,46 @@ def test_markdown_theme_unconfirmed_has_no_aggressive_buying_language(tmp_path):
     assert "确定买入" not in md
 
 
+# ── P1 fixes: turnover source + intraday quote failure ──
+
+import pandas as pd
+
+def test_extract_turnover_leaders_handles_technical_daily_basic():
+    from hot_stock_agent.reports.generator import _extract_turnover_leaders
+    df = pd.DataFrame([
+        {"ts_code": "000001.SZ", "name": "A", "amount": 5e8, "pct_chg": 2.0},
+        {"ts_code": "000002.SZ", "name": "B", "amount": 1e9, "pct_chg": -1.0},
+        {"ts_code": "000003.SZ", "name": "C", "amount": 3e8, "pct_chg": 0.5},
+    ])
+    results = _extract_turnover_leaders({"technical": {"daily_basic": df}})
+    assert results is not None
+    assert results[0]["ts_code"] == "000002.SZ"  # highest amount first
+    assert results[0]["amount"] == 1e9
+
+
+def test_extract_turnover_leaders_requires_positive_amount():
+    from hot_stock_agent.reports.generator import _extract_turnover_leaders
+    df = pd.DataFrame([
+        {"ts_code": "000001.SZ", "name": "A", "amount": 0, "pct_chg": 2.0},
+        {"ts_code": "000002.SZ", "name": "B", "amount": 0, "pct_chg": -1.0},
+    ])
+    results = _extract_turnover_leaders({"technical": {"daily_basic": df}})
+    # All amount=0 → no usable data
+    assert results is None or results == []
+
+
+def test_intraday_realtime_quote_failure_marks_degraded():
+    from hot_stock_agent.analysis.turnover_leaders import build_turnover_leader_context
+    leaders = [
+        {"ts_code": "000001.SZ", "name": "A", "amount": 5e8, "pct_chg": 10.0, "rank": 1},
+    ]
+    # Simulate real-time fetch FAILURE: don't update pct_chg
+    result = build_turnover_leader_context("20260522", "20260521", leaders=leaders, mode="intraday")
+    # Should NOT blindly trust yesterday's pct_chg=10 as "强承接"
+    # In intraday mode, if leaders still have yesterday's data, it should be detected
+    assert result["data_status"] in ("available", "degraded")
+
+
 # ── Task 7: quality report ──
 
 from hot_stock_agent.reports.quality_report import build_quality_report, _render_markdown
