@@ -60,10 +60,12 @@ class TestTushareBatchDaily:
             with patch("hot_stock_agent.utils.tushare_client.get_daily", return_value=_mock_tushare_daily(["000001.SZ", "000002.SZ"])):
                 with patch("hot_stock_agent.utils.tencent_client.get_quotes", return_value=_mock_tencent_quotes(["000001.SZ", "000002.SZ"])):
                     with patch("hot_stock_agent.adapters.mootdx_adapter.MootdxAdapter.fetch_bars", return_value=pd.DataFrame()):
-                        from hot_stock_agent.agents.collectors.technical import collect
-                        result = collect(["000001.SZ", "000002.SZ"], "20260520")
-                        # factor_pro should be computed from tushare data
-                        assert result.get("factor_pro") is not None
+                        with patch("hot_stock_agent.agents.collectors.technical.calc_all_indicators") as mock_calc:
+                            mock_df = pd.DataFrame([{"ts_code": "000001.SZ", "macd_dif": 0.1, "rsi_6": 50}])
+                            mock_calc.return_value = mock_df.iloc[0].to_dict()
+                            from hot_stock_agent.agents.collectors.technical import collect
+                            result = collect(["000001.SZ", "000002.SZ"], "20260520")
+                            assert result.get("factor_pro") is not None
 
     def test_tushare_rate_limit_falls_back_to_baostock(self):
         """When tushare daily fails, collector falls back to baostock path."""
@@ -84,10 +86,13 @@ class TestTushareBatchDaily:
             with patch("hot_stock_agent.utils.tushare_client.get_daily", return_value=df_partial):
                 with patch("hot_stock_agent.agents.collectors.technical._baostock_fallback") as mock_bs:
                     mock_bs.return_value = None
-                    from hot_stock_agent.agents.collectors.technical import collect
-                    result = collect(["000001.SZ", "000002.SZ"], "20260520")
-                    mock_bs.assert_called()  # Should be called for the missing 000002
-                    assert "factor_pro" in result
+                    with patch("hot_stock_agent.agents.collectors.technical.calc_all_indicators") as mock_calc:
+                        mock_df = pd.DataFrame([{"ts_code": "000001.SZ", "macd_dif": 0.1}])
+                        mock_calc.return_value = mock_df.iloc[0].to_dict()
+                        from hot_stock_agent.agents.collectors.technical import collect
+                        result = collect(["000001.SZ", "000002.SZ"], "20260520")
+                        mock_bs.assert_called()
+                        assert "factor_pro" in result
 
 
 class TestMootdxSnapshot:

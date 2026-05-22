@@ -740,10 +740,16 @@ def _warnings_text(market_context):
 def _extract_turnover_leaders(collector_results: dict) -> list | None:
     """Extract top-10 by turnover from daily_basic snapshot or popularity data, sorted by amount desc."""
     all_rows = []
-    for key in ("daily_basic", "popularity"):
-        src = collector_results.get(key, {})
-        if not isinstance(src, dict):
+    # Priority: technical.daily_basic (tencent, has amount) > popularity limit_list/ths_hot
+    for key in ("technical", "daily_basic", "popularity"):
+        raw = collector_results.get(key, {})
+        if not isinstance(raw, dict):
             continue
+        src = raw
+        if key == "technical":
+            src = raw.get("daily_basic") or {}
+            if not isinstance(src, dict):
+                continue
         for sub_key in ("daily_basic", "ths_hot", "dc_hot", "limit_list"):
             df = src.get(sub_key) if isinstance(src, dict) else None
             if df is None or not hasattr(df, 'empty') or df.empty:

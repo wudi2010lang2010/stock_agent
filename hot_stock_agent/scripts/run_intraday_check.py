@@ -160,10 +160,27 @@ def build_intraday_context_from_premarket(report_data):
     theme_radar = report_data.get("theme_radar", {}) or {}
     pre_turnover = report_data.get("turnover_leader_context", {}) or {}
 
-    # V3.19: recompute turnover context and rotation radar for intraday
+    # V3.19: recompute turnover context with real-time quotes
     from hot_stock_agent.analysis.turnover_leaders import build_turnover_leader_context
     from hot_stock_agent.analysis.rotation_radar import build_rotation_radar
     leaders = pre_turnover.get("leaders", [])
+    if leaders:
+        # Fetch real-time quotes for leader codes
+        codes = [item["ts_code"] for item in leaders if item.get("ts_code")]
+        try:
+            from hot_stock_agent.utils.tencent_client import get_quotes
+            rt = get_quotes(codes)
+            if rt is not None and not rt.empty:
+                rt_map = rt.set_index("ts_code").to_dict(orient="index")
+                for item in leaders:
+                    code = item.get("ts_code", "")
+                    realtime = rt_map.get(code, {})
+                    if realtime:
+                        item["pct_chg"] = float(realtime.get("pct_chg") or realtime.get("pct_change") or item.get("pct_chg", 0))
+                        item["close"] = realtime.get("close", item.get("close"))
+                        item["amount"] = realtime.get("amount", item.get("amount"))
+        except Exception as e:
+            print(f"[intraday] real-time quotes failed for leaders: {e}")
     intraday_turnover = build_turnover_leader_context(
         trade_date=pre_turnover.get("trade_date", ""),
         basis_date=pre_turnover.get("basis_date", ""),
