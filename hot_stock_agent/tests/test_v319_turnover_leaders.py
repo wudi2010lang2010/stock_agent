@@ -23,6 +23,15 @@ def test_premarket_has_pending_today_confirmation():
     assert result["conclusion"] == "待开盘确认"
 
 
+def test_partial_coverage_rank6_10_not_misused_as_top1_5():
+    """When only rank 6-10 leaders are available, top1_5 must be 数据不足."""
+    leaders = [_leader(i, f"00000{i}.SZ", pct=2.0) for i in range(6, 11)]
+    result = build_turnover_leader_context("20260522", "20260521", leaders=leaders, mode="intraday")
+    assert result["top1_5_summary"]["status"] in ("数据不足", "部分缺失")
+    assert result["top6_10_summary"]["status"] != "数据不足"
+    assert result["missing_quote_count"] == 5
+
+
 def test_intraday_top1_5_weak_top6_10_strong_outputs_high_low_rotation():
     leaders = []
     for i in range(1, 6):

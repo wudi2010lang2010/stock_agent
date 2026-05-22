@@ -29,20 +29,32 @@ def build_turnover_leader_context(
         row["status"] = "待开盘确认" if mode == "pre_market" else _leader_status(row.get("pct_chg"))
         rows.append(row)
 
-    top1_5 = _summarize(rows[:5], pending=(mode == "pre_market"))
-    top6_10 = _summarize(rows[5:10], pending=(mode == "pre_market"))
+    # Group by original rank, not list position
+    rank1_5 = [r for r in rows if 1 <= r.get("rank", 0) <= 5]
+    rank6_10 = [r for r in rows if 6 <= r.get("rank", 0) <= 10]
+    top1_5 = _summarize(rank1_5, pending=(mode == "pre_market"),
+                        degraded=(len(rank1_5) < 5 and mode == "intraday"))
+    top6_10 = _summarize(rank6_10, pending=(mode == "pre_market"),
+                         degraded=(len(rank6_10) < 5 and mode == "intraday"))
     conclusion = "待开盘确认" if mode == "pre_market" else _conclusion(top1_5["status"], top6_10["status"])
+    missing_ranks = 10 - len(rows)
+    warnings = []
+    if missing_ranks > 0 and mode == "intraday":
+        warnings.append(f"成交额核心股实时行情缺失 {missing_ranks} 只，结论降级")
+        if top1_5["status"] == "部分缺失" or top6_10["status"] == "部分缺失":
+            conclusion = "部分缺失，不判定方向"
 
     return {
         "trade_date": trade_date,
         "basis_date": basis_date,
-        "data_status": "available",
+        "data_status": "degraded" if (missing_ranks > 0 and mode == "intraday") else "available",
         "data_mode": data_mode,
         "leaders": rows,
         "top1_5_summary": top1_5,
         "top6_10_summary": top6_10,
         "conclusion": conclusion,
-        "warnings": [],
+        "warnings": warnings,
+        "missing_quote_count": missing_ranks,
     }
 
 
@@ -59,11 +71,18 @@ def _leader_status(pct_chg) -> str:
     return "震荡承接"
 
 
-def _summarize(rows: list, pending: bool = False) -> dict:
+def _summarize(rows: list, pending: bool = False, degraded: bool = False) -> dict:
     if not rows:
         return _empty_summary("数据不足")
     if pending:
         return {"up_count": 0, "down_count": 0, "avg_pct_chg": None, "status": "待开盘确认"}
+    if degraded:
+        pct_values = [float(item.get("pct_chg") or 0) for item in rows]
+        up_count = sum(1 for v in pct_values if v > 0)
+        down_count = sum(1 for v in pct_values if v < 0)
+        avg_pct = round(sum(pct_values) / len(pct_values), 2) if pct_values else 0
+        return {"up_count": up_count, "down_count": down_count, "avg_pct_chg": avg_pct,
+                "status": "部分缺失", "missing_count": 5 - len(rows)}
     pct_values = [float(item.get("pct_chg") or 0) for item in rows]
     up_count = sum(1 for value in pct_values if value > 0)
     down_count = sum(1 for value in pct_values if value < 0)
