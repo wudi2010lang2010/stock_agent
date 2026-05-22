@@ -48,15 +48,24 @@ def build_theme_radar(
         })
 
     candidates.sort(key=lambda item: (-item["score"], -item["matched_count"], item["theme_name"]))
+    # Filter: matched_count >= 2 or has turnover/limit-up evidence
+    candidates_filtered = []
+    scattered = []
+    for c in candidates:
+        if c["matched_count"] >= 2 or c.get("score", 0) >= 30:
+            candidates_filtered.append(c)
+        else:
+            scattered.append(c)
     theme_status = "主线未确认"
-    if candidates and candidates[0]["score"] >= 40:
+    if candidates_filtered and candidates_filtered[0]["score"] >= 40:
         theme_status = "主线候选"
-    elif candidates:
+    elif candidates_filtered:
         theme_status = "主线候选未完全确认"
 
     return {
         "theme_status": theme_status,
-        "theme_candidates": candidates,
+        "theme_candidates": candidates_filtered,
+        "scattered_themes": scattered,
         "invalid_theme_labels": list(invalid_by_label.values()),
         "mode": mode,
     }

@@ -738,37 +738,45 @@ def _warnings_text(market_context):
 
 
 def _extract_turnover_leaders(collector_results: dict) -> list | None:
-    """Extract top-10 by turnover from daily_basic snapshot or popularity data."""
-    # Try daily_basic first (tencent data, has amount/pct_change)
+    """Extract top-10 by turnover from daily_basic snapshot or popularity data, sorted by amount desc."""
+    all_rows = []
     for key in ("daily_basic", "popularity"):
         src = collector_results.get(key, {})
         if not isinstance(src, dict):
             continue
-        # Check for DataFrame in the result
         for sub_key in ("daily_basic", "ths_hot", "dc_hot", "limit_list"):
             df = src.get(sub_key) if isinstance(src, dict) else None
             if df is None or not hasattr(df, 'empty') or df.empty:
                 continue
             if "ts_code" not in df.columns:
                 continue
-            rows = []
             for _, r in df.iterrows():
                 d = r.to_dict()
-                # Only include if we have some price info
-                if d.get("pct_chg") or d.get("pct_change"):
-                    rows.append({
+                amt = float(d.get("amount") or 0)
+                pct = float(d.get("pct_chg") or d.get("pct_change") or 0)
+                if amt > 0 or pct != 0:
+                    all_rows.append({
                         "ts_code": str(d.get("ts_code", "")),
                         "name": str(d.get("name", "")),
-                        "rank": len(rows) + 1,
-                        "pct_chg": float(d.get("pct_chg") or d.get("pct_change") or 0),
-                        "amount": float(d.get("amount") or 0),
+                        "amount": amt,
+                        "pct_chg": pct,
                         "theme_tags": d.get("ths_reason_tags", []) if isinstance(d.get("ths_reason_tags"), list) else [],
                     })
-                if len(rows) >= 10:
-                    break
-            if rows:
-                return rows
-    return None
+            if all_rows:
+                break
+        if all_rows:
+            break
+    if not all_rows:
+        return None
+
+    all_rows.sort(key=lambda x: x["amount"], reverse=True)
+    leaders = all_rows[:10]
+    for i, row in enumerate(leaders):
+        row["rank"] = i + 1
+    has_amount = any(r["amount"] > 0 for r in leaders)
+    if not has_amount:
+        leaders[0].setdefault("_amount_missing", True)
+    return leaders
 
 
 def _theme_membership_label(tm: dict, sm: dict) -> str:

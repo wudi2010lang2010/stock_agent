@@ -153,6 +153,49 @@ def build_premarket_stock_map(report_data):
     }
 
 
+def build_intraday_context_from_premarket(report_data):
+    """提取盘中快照继承的报告级上下文，并对成交额承接/切换雷达做盘中重算。"""
+    market_context = report_data.get("market_context", {}) or {}
+    short_emotion = report_data.get("short_emotion", {}) or {}
+    theme_radar = report_data.get("theme_radar", {}) or {}
+    pre_turnover = report_data.get("turnover_leader_context", {}) or {}
+
+    # V3.19: recompute turnover context and rotation radar for intraday
+    from hot_stock_agent.analysis.turnover_leaders import build_turnover_leader_context
+    from hot_stock_agent.analysis.rotation_radar import build_rotation_radar
+    leaders = pre_turnover.get("leaders", [])
+    intraday_turnover = build_turnover_leader_context(
+        trade_date=pre_turnover.get("trade_date", ""),
+        basis_date=pre_turnover.get("basis_date", ""),
+        leaders=leaders if leaders else None,
+        mode="intraday",
+    )
+    intraday_rotation = build_rotation_radar(
+        theme_radar, intraday_turnover,
+        market_permission=market_context.get("market_permission", ""),
+        mode="intraday",
+    )
+
+    return {
+        "market_context": market_context,
+        "short_emotion": short_emotion,
+        "theme_radar": theme_radar,
+        "turnover_leader_context": intraday_turnover,
+        "rotation_radar": intraday_rotation,
+        "context_source": "盘前报告基准",
+        "basis_date": (
+            short_emotion.get("basis_date")
+            or market_context.get("data_basis_date")
+            or report_data.get("reference_date", "")
+        ),
+        "basis_label": (
+            short_emotion.get("source")
+            or market_context.get("data_basis_label")
+            or "盘前报告基准"
+        ),
+    }
+
+
 def merge_premarket_metadata(realtime_stock, premarket_stock=None):
     if not premarket_stock:
         return dict(realtime_stock)
@@ -169,6 +212,14 @@ def merge_premarket_metadata(realtime_stock, premarket_stock=None):
         "reason_short",
         "capital_tide",
         "data_quality",
+        "funnel_checks",
+        "personal_filter",
+        "execution_downgrade_reasons",
+        "theme_membership",
+        "theme_execution_view",
+        "sector_membership",
+        "trading_strategy",
+        "watch_strategy",
     ):
         if key in premarket_stock:
             merged[key] = premarket_stock.get(key)
@@ -237,6 +288,165 @@ def _render_stock_table(stocks):
     return "\n".join(lines) + "\n"
 
 
+def _format_missing_fields(fields):
+    return "无" if not fields else ", ".join(str(item) for item in fields)
+
+
+def _format_count(value):
+    if value is None:
+        return "缺失"
+    return str(value)
+
+
+def _format_pct_value(value):
+    if value is None:
+        return "缺失"
+    try:
+        return f"{float(value) * 100:.1f}%"
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _normalize_intraday_context(premarket_context=None, premarket_market_context=None):
+    if premarket_context:
+        context = dict(premarket_context)
+    else:
+        context = {
+            "market_context": premarket_market_context or {},
+            "short_emotion": {},
+            "theme_radar": {},
+            "turnover_leader_context": {},
+            "rotation_radar": {},
+            "context_source": "盘前报告基准" if premarket_market_context else "",
+        }
+    context.setdefault("market_context", premarket_market_context or {})
+    context.setdefault("short_emotion", {})
+    context.setdefault("theme_radar", {})
+    context.setdefault("turnover_leader_context", {})
+    context.setdefault("rotation_radar", {})
+    context.setdefault("context_source", "盘前报告基准")
+    return context
+
+
+def _resolve_intraday_emotion(context):
+    emotion = context.get("short_emotion") or {}
+    if emotion:
+        return emotion
+    market_context = context.get("market_context") or {}
+    return build_short_emotion_snapshot({"cycle": "混沌", "defense_mode": False}, market_context)
+
+
+def _render_context_basis_note(context):
+    basis_date = context.get("basis_date") or context.get("market_context", {}).get("data_basis_date", "")
+    basis_label = context.get("basis_label") or context.get("market_context", {}).get("data_basis_label", "盘前报告基准")
+    basis_text = f"{basis_date} {basis_label}".strip()
+    lines = [
+        "## 字段口径说明",
+        "",
+        "- 盘中实时字段：指数、个股现价、涨跌幅、成交额、换手率、量比。",
+        "- 盘前基准字段：市场环境、短线情绪、主线候选簇、昨日成交额核心承接、主线切换雷达。",
+        f"- 基准来源：{basis_text or '盘前报告基准'}；这些字段不是盘中实时重算。",
+        "- 若实时接口失败或字段缺失，本报告只降低相关判断置信度，不使用历史文件伪装实时结果。",
+        "",
+    ]
+    return lines
+
+
+def _render_short_emotion_section(emotion):
+    missing = _format_missing_fields(emotion.get("missing_fields", []))
+    return [
+        "## 短线情绪周期",
+        "",
+        f"- 周期：{emotion.get('cycle', '待确认')}",
+        f"- 置信度：{emotion.get('confidence', '低')}",
+        f"- 涨停家数：{_format_count(emotion.get('limit_up_count'))}",
+        f"- 跌停家数：{_format_count(emotion.get('limit_down_count'))}",
+        f"- 连板高度：{_format_count(emotion.get('max_ladder'))}",
+        f"- 上涨率：{_format_pct_value(emotion.get('advance_rate'))}",
+        f"- 炸板率：{_format_pct_value(emotion.get('blow_up_rate'))}",
+        f"- 高位反馈：{emotion.get('high_position_feedback', '待完善')}",
+        f"- 亏钱效应：{emotion.get('money_loss_effect', '待完善')}",
+        f"- 题材持续性：{emotion.get('theme_persistence', '待完善')}",
+        f"- 缺失字段：{missing}",
+        "- 说明：以上为盘前基准，不是盘中实时重算；盘中实时情绪字段不足时只降低置信度。",
+        "",
+    ]
+
+
+def _stock_matches_theme(stock, theme_name, matched_codes):
+    if stock.get("ts_code") in matched_codes:
+        return True
+    membership = stock.get("theme_membership", {}) or {}
+    if theme_name in (membership.get("matched_themes") or []):
+        return True
+    labels = [stock.get("sector_name", "")]
+    labels.extend(stock.get("concept_tags") or [])
+    labels.extend(stock.get("ths_reason_tags") or [])
+    return theme_name in labels
+
+
+def _render_intraday_theme_followup(context, assessed):
+    radar = context.get("theme_radar") or {}
+    candidates = radar.get("theme_candidates") or []
+    lines = [
+        "## 盘前主线候选延续",
+        "",
+    ]
+    if not candidates:
+        lines.extend([
+            f"- 盘前主线状态：{radar.get('theme_status', '主线未确认')}",
+            "- 暂无可追踪的盘前主线候选，盘中只观察个股强弱，不把泛化标签当作主线。",
+            "",
+        ])
+        return lines
+
+    lines.append(f"- 盘前主线状态：{radar.get('theme_status', '待确认')}")
+    for candidate in candidates[:3]:
+        theme_name = candidate.get("theme_name", "候选主线")
+        matched_codes = set(candidate.get("matched_stocks") or [])
+        matched = [s for s in assessed if _stock_matches_theme(s, theme_name, matched_codes)]
+        red_count = sum(1 for s in matched if _safe_float(s.get("pct_chg")) > 0)
+        strong_count = sum(1 for s in matched if _safe_float(s.get("pct_chg")) >= 3)
+        lines.append(
+            f"- {theme_name}：盘前{candidate.get('status', '候选')}，置信度{candidate.get('confidence', '待确认')}；"
+            f"盘中命中 {len(matched)} 只，红盘 {red_count} 只，强势 {strong_count} 只。"
+        )
+        if matched:
+            detail = "；".join(
+                f"{s.get('name', '')} {s.get('ts_code', '')} {_safe_float(s.get('pct_chg')):+.2f}%"
+                for s in matched[:5]
+            )
+            lines.append(f"  - 命中个股：{detail}")
+        for evidence in (candidate.get("evidence") or [])[:2]:
+            lines.append(f"  - 盘前证据：{evidence}")
+    lines.append("")
+    return lines
+
+
+def _render_intraday_rotation_followup(context):
+    radar = context.get("rotation_radar") or {}
+    lines = [
+        "## 主线切换雷达",
+        "",
+        f"- 状态：{radar.get('rotation_status', '暂无明确切换迹象')}",
+    ]
+    candidates = radar.get("rotation_candidates") or []
+    if candidates:
+        for candidate in candidates[:3]:
+            lines.append(
+                f"- {candidate.get('type', '切换观察')}：{candidate.get('from_theme', '原方向')} → "
+                f"{candidate.get('to_theme', '新方向')}，置信度{candidate.get('confidence', '待确认')}"
+            )
+    else:
+        lines.append("- 切换候选：暂无。")
+    for warning in (radar.get("warnings") or [])[:3]:
+        lines.append(f"- 风险提示：{warning}")
+    for action in (radar.get("forbidden_actions") or [])[:3]:
+        lines.append(f"- 禁止动作：{action}")
+    lines.append("")
+    return lines
+
+
 def build_intraday_markdown(
     date,
     time,
@@ -245,6 +455,7 @@ def build_intraday_markdown(
     open_positions=None,
     chain_summary=None,
     premarket_market_context=None,
+    premarket_context=None,
 ):
     label = get_timepoint_label(time)
     positions = open_positions or {}
@@ -258,11 +469,13 @@ def build_intraday_markdown(
     watch = [s for s in assessed if s["bucket"] == "watch"]
     missing_count = sum(1 for s in assessed if s.get("missing_fields"))
     held_count = sum(1 for s in assessed if str(s.get("position_state", "")).startswith("已持仓"))
-    emotion = build_short_emotion_snapshot({"cycle": "混沌", "defense_mode": False}, {})
-    emotion_missing = "无" if not emotion["missing_fields"] else ", ".join(emotion["missing_fields"])
+    context = _normalize_intraday_context(premarket_context, premarket_market_context)
+    emotion = _resolve_intraday_emotion(context)
+    market_context = context.get("market_context") or {}
     market_for_funnel = {
         "sentiment": market["label"],
-        "top_sector_name": (premarket_market_context or {}).get("top_sector_name", ""),
+        "top_sector_name": market_context.get("top_sector_name", ""),
+        "market_permission": market_context.get("market_permission", ""),
     }
     for stock in assessed:
         stock["funnel_checks"] = build_funnel_checks(stock, market_for_funnel, emotion)
@@ -274,6 +487,9 @@ def build_intraday_markdown(
         "",
         "> 本报告只做分析、提醒和风控辅助，不自动下单，不构成确定性买卖指令。",
         "",
+    ]
+    lines.extend(_render_context_basis_note(context))
+    lines.extend([
         "## 大盘状态",
         "",
         f"- 上证指数：{_safe_float(sh.get('close')):.2f}（{_safe_float(sh.get('pct_chg')):+.2f}%）",
@@ -281,13 +497,11 @@ def build_intraday_markdown(
         f"- 环境判断：{market['label']}。{market['summary']}",
         f"- 总体建议：{market['suggestion']}",
         "",
-        "## 短线情绪周期",
-        "",
-        f"- 周期：{emotion['cycle']}",
-        f"- 置信度：{emotion['confidence']}",
-        f"- 缺失字段：{emotion_missing}",
-        "- 说明：盘中实时情绪字段不足时只降低置信度，不用历史文件伪装实时情绪。",
-        "",
+    ])
+    lines.extend(_render_short_emotion_section(emotion))
+    lines.extend(_render_intraday_theme_followup(context, assessed))
+    lines.extend(_render_intraday_rotation_followup(context))
+    lines.extend([
         "## 盘中链路总结",
         "",
         f"- {chain_summary.get('premarket_top3_summary', '盘前 Top3 兑现：缺少盘前数据') if chain_summary else '盘前 Top3 兑现：缺少盘前数据'}",
@@ -310,7 +524,7 @@ def build_intraday_markdown(
         f"- 成交额/换手率/量比存在缺失的股票数：{missing_count}",
         "- 若实时接口失败或字段缺失，本报告会降低相关判断置信度；不会用本地历史文件伪装实时结果。",
         "",
-    ]
+    ])
     return "\n".join(lines)
 
 
@@ -333,6 +547,7 @@ def main():
 
     top20_codes = [p["ts_code"] for p in data.get("predictions", [])[:20]]
     premarket_map = build_premarket_stock_map(data)
+    intraday_context = build_intraday_context_from_premarket(data)
 
     # 实时行情：腾讯财经（零鉴权，盘中实时更新）
     from hot_stock_agent.utils.tencent_client import get_quotes
@@ -376,7 +591,13 @@ def main():
         table.add_row(s["ts_code"], s.get("name", ""), f"{s['close']:.2f}", f"{s.get('pct_chg', 0):+.2f}%")
     console.print(table)
 
-    current_snapshot = {"date": args.date, "time": args.time, "indices": idx_snapshot, "stocks": stock_snapshot}
+    current_snapshot = {
+        "date": args.date,
+        "time": args.time,
+        "indices": idx_snapshot,
+        "stocks": stock_snapshot,
+        "intraday_context": intraday_context,
+    }
     previous_snapshot = None
     previous_time = previous_standard_time(args.time)
     if previous_time:
@@ -399,7 +620,7 @@ def main():
         stock_snapshot,
         open_positions,
         chain_summary,
-        premarket_market_context=data.get("market_context", {}),
+        premarket_context=intraday_context,
     )
     with open(markdown_path, "w", encoding="utf-8") as f:
         f.write(markdown)
