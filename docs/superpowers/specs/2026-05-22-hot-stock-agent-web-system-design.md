@@ -1,5 +1,12 @@
 # Hot Stock Agent Web 本机系统设计
 
+## 0. 修订记录
+
+| 版本 | 日期 | 说明 |
+|---|---|---|
+| v1 | 2026-05-22 | 初版 Web 本机系统设计 |
+| v2 | 2026-05-22 | 吸收 Antigravity 设计审查意见，收缩 MVP 范围，补充 DuckDB 写锁、Tushare 限流、复权因子、异步任务和提醒降级策略 |
+
 ## 1. 背景
 
 当前 `hot_stock_agent` 已经具备盘前筛选、盘中检查、盘后复盘、Top5 交易策略、策略记忆和初步回测能力，但主要以命令行、Markdown 报告、JSON 输出和人工对话方式使用。用户反馈以 agent 查看和操作不方便，希望升级为一个本机网页系统：
@@ -24,10 +31,10 @@
 | 接入方式 | 服务适配型：保留现有脚本，新增 service 层 |
 | 交易执行 | 系统生成买入计划，用户真实买入后手动确认成交，不自动下单 |
 | 任务方式 | 手动触发 + 本地定时任务 |
-| 提醒方式 | 网页内提醒 + Windows 桌面通知 |
+| 提醒方式 | 网页 Toast + 声音提醒为主，Windows 桌面通知作为可选降级配置 |
 | 历史数据 | 近 3 年全 A 股日线、复权因子、daily_basic 等 |
-| 分钟线 | 仅保存候选池、Top10、持仓、自选重点股近 30-60 个交易日 |
-| 回测路线 | 第一阶段策略记忆统计，第二阶段严格历史重放 |
+| 分钟线 | MVP 不做分钟线入库；第二阶段再考虑重点池、Top10、持仓、自选重点股近 30-60 个交易日 |
+| 回测路线 | MVP 只做策略记忆统计；历史重放回测物理延期到第二阶段 |
 
 ## 3. 目标
 
@@ -42,7 +49,7 @@
 5. 交易时段内系统定时检查持仓，触发止盈、止损、移动止盈和风险提醒。
 6. 支持手动记录卖出，形成完整交易闭环。
 7. 保存每天 Top5 策略快照，用于最近 1 周、1 个月、1 年胜率统计。
-8. 提供数据管理页面，同步 Tushare 历史数据，并展示数据缺口和任务状态。
+8. 提供数据管理页面，手动分批同步 Tushare 历史数据，并展示数据缺口、限流状态和任务状态。
 
 ### 3.2 非目标
 
@@ -54,7 +61,9 @@
 - 不全量保存全 A 股分钟线。
 - 不重写候选池策略、评分权重和买卖规则。
 - 不把实时接口失败结果用历史数据库伪装。
-- 不做完整机构级回测平台。
+- 不做历史重放回测和完整机构级回测平台。
+- 不在 MVP 中保存历史分钟线。
+- 不把 Windows 原生通知作为唯一提醒通道。
 
 ## 4. 总体架构
 
@@ -69,7 +78,7 @@ flowchart LR
     SQLITE["SQLite 业务账本"]
     DUCK["DuckDB 行情仓库"]
     TASK["本地任务调度"]
-    NOTICE["网页提醒 / Windows 通知"]
+    NOTICE["网页 Toast / 声音 / 可选 Windows 通知"]
 
     UI --> API
     API --> SVC
@@ -111,6 +120,8 @@ FastAPI 负责：
 
 FastAPI 不应直接散落调用 `scripts/*.py`，也不应把 `output/reports` 当作主要数据接口。
 
+长耗时接口必须使用异步任务模式。页面发起盘前筛选、历史数据同步、策略统计等操作时，API 立即返回 `task_id`，由后台任务执行，前端轮询任务状态。禁止让 HTTP 请求一直阻塞等待长流程结束。
+
 ### 4.3 service 层职责
 
 新增 `hot_stock_agent/services/`，把现有能力封装成稳定 Python 接口：
@@ -120,8 +131,8 @@ FastAPI 不应直接散落调用 `scripts/*.py`，也不应把 `output/reports` 
 - `TradingPlanService`：生成买入计划、确认成交、记录卖出。
 - `PositionMonitorService`：检查持仓风险和离场条件。
 - `DataSyncService`：同步 Tushare 历史数据到 DuckDB。
-- `BacktestService`：策略记忆统计和后续历史重放。
-- `NotificationService`：网页提醒和 Windows 桌面通知。
+- `BacktestService`：MVP 只做策略记忆统计；历史重放回测只保留第二阶段设计，不在第一版实现。
+- `NotificationService`：网页 Toast 和声音提醒为主，Windows 桌面通知为可选降级通道。
 - `TaskService`：任务状态、定时任务、失败重试和运行日志。
 
 service 层是 Antigravity 实现时最重要的边界。页面和 API 不应该知道现有脚本内部路径。
@@ -134,7 +145,21 @@ service 层是 Antigravity 实现时最重要的边界。页面和 API 不应该
 - `hot_stock_agent/scripts/run_intraday_check.py`
 - 现有回测脚本和报告生成逻辑
 
-service 层可以先调用现有 Python 函数或脚本，读取其结构化结果并入库。后续再逐步把脚本内部逻辑整理为更干净的可调用模块。
+service 层可以先调用现有 Python 函数，读取其结构化结果并入库。若现有脚本只有命令行入口，应优先做无损函数式提取，让核心逻辑能被 service 直接 import 调用。除临时兼容外，不建议长期通过 `subprocess` 调脚本。
+
+### 4.5 存储和任务并发约束
+
+DuckDB 是本机嵌入式分析库，适合行情仓库，但同一时间只有一个写入所有者。Web 化后必须避免多个 Python 进程同时写入 DuckDB。
+
+强制约束：
+
+- 所有 DuckDB 写入统一通过 `DuckDBStore` 或等价的存储封装执行。
+- FastAPI 主进程内维护 DuckDB 连接和进程级写互斥锁。
+- 历史数据同步、策略快照写入、回测统计写入都必须进入后台任务队列，不允许外部独立进程并发写 DuckDB。
+- 页面重复点击同一类任务时，后端必须通过任务锁拒绝或复用已有任务。
+- 命令行脚本如需保留，只能作为人工调试入口；Web 服务运行时不应让外部脚本并发写行情仓库。
+
+SQLite 业务账本同样需要避免重复任务导致的业务状态冲突。`TaskService` 应提供任务级互斥能力，例如同一时间只允许一个 `premarket_run`、一个 `data_sync` 或一个 `strategy_memory_recompute` 运行。
 
 ## 5. 页面设计
 
@@ -244,9 +269,9 @@ service 层可以先调用现有 Python 函数或脚本，读取其结构化结�
 - 1 日、3 日、5 日、10 日表现。
 - 按主题、板块、市场环境、策略标签拆分统计。
 
-第二阶段：历史重放回测。
+第二阶段预留：历史重放回测。
 
-展示内容：
+该能力不进入 MVP 页面，只在文档和数据结构中预留。第二阶段展示内容：
 
 - 指定历史区间。
 - 指定策略版本。
@@ -266,7 +291,7 @@ service 层可以先调用现有 Python 函数或脚本，读取其结构化结�
 - 日线行情同步状态。
 - 复权因子同步状态。
 - daily_basic 同步状态。
-- 重点池分钟线同步状态。
+- 重点池分钟线同步状态，第二阶段展示，MVP 仅显示“未启用”。
 - 数据缺口报告。
 - 接口失败记录。
 - 最近同步时间。
@@ -301,9 +326,10 @@ DuckDB 用作行情和回测仓库，强调大表分析：
 - 涨跌停。
 - 资金流。
 - 新闻摘要。
-- 分钟线重点池。
 - 策略快照明细。
 - 回测统计结果。
+
+分钟线重点池属于第二阶段能力，MVP 不要求入库。MVP 的持仓盯盘优先使用实时行情接口，不用历史分钟线做实时替代。
 
 ### 6.2 SQLite 表建议
 
@@ -332,6 +358,9 @@ DuckDB 用作行情和回测仓库，强调大表分析：
 - `started_at`
 - `finished_at`
 - `duration_ms`
+- `progress_percent`
+- `message`
+- `locked_resource`
 - `trigger_type`
 - `error_message`
 - `artifact_path`
@@ -367,6 +396,7 @@ DuckDB 用作行情和回测仓库，强调大表分析：
 - `risk_level`
 - `strategy_reason`
 - `invalid_condition`
+- `expire_date`
 - `created_at`
 - `updated_at`
 
@@ -387,6 +417,7 @@ DuckDB 用作行情和回测仓库，强调大表分析：
 - `plan_id`
 - `ts_code`
 - `name`
+- `trade_date`
 - `side`
 - `price`
 - `quantity`
@@ -412,8 +443,11 @@ DuckDB 用作行情和回测仓库，强调大表分析：
 - `name`
 - `status`
 - `avg_cost`
+- `cumulative_cost`
 - `quantity`
 - `remaining_quantity`
+- `adj_factor_at_open`
+- `latest_adj_factor`
 - `opened_at`
 - `closed_at`
 - `realized_pnl`
@@ -429,6 +463,12 @@ DuckDB 用作行情和回测仓库，强调大表分析：
 - `open`
 - `partial_closed`
 - `closed`
+
+复权处理要求：
+
+- 用户确认买入时，系统应记录开仓当日或成交时点可获得的 `adj_factor_at_open`。
+- 持仓盯盘计算盈亏、止盈和止损时，若股票发生除权除息，应使用当前复权因子和开仓复权因子进行折算，避免把正常除权误判为跳水或跌破止损。
+- 如果无法取得当前复权因子，系统应提示“复权数据缺失，离场提醒降级”，而不是直接触发强制离场提醒。
 
 #### exit_strategies
 
@@ -487,6 +527,48 @@ DuckDB 用作行情和回测仓库，强调大表分析：
 - `created_at`
 - `updated_at`
 
+#### task_locks
+
+保存后台任务互斥锁状态，防止重复提交和并发写库。
+
+字段建议：
+
+- `lock_name`
+- `task_id`
+- `status`
+- `acquired_at`
+- `expires_at`
+- `released_at`
+
+典型锁：
+
+- `duckdb_write`
+- `premarket_run`
+- `data_sync`
+- `strategy_memory_recompute`
+- `position_monitor`
+
+#### sync_progress
+
+保存 Tushare 和其他历史数据源的同步断点。
+
+字段建议：
+
+- `id`
+- `dataset`
+- `ts_code`
+- `start_date`
+- `end_date`
+- `last_success_date`
+- `last_success_key`
+- `status`
+- `request_count`
+- `last_error`
+- `retry_after`
+- `updated_at`
+
+同步任务必须优先读取 `sync_progress`，支持用户中断后续跑。
+
 ### 6.3 DuckDB 表建议
 
 #### stock_basic
@@ -518,6 +600,10 @@ DuckDB 用作行情和回测仓库，强调大表分析：
 - `high`
 - `low`
 - `close`
+- `open_qfq`
+- `high_qfq`
+- `low_qfq`
+- `close_qfq`
 - `pre_close`
 - `change`
 - `pct_chg`
@@ -527,6 +613,12 @@ DuckDB 用作行情和回测仓库，强调大表分析：
 - `updated_at`
 
 主键建议：`trade_date + ts_code`。
+
+价格口径要求：
+
+- 原始 OHLC 字段保留接口返回值。
+- `_qfq` 字段保存前复权价格，用于策略记忆统计、图表和回测分析。
+- `DataSyncService` 在同步日线和复权因子后应计算并写入 `_qfq` 字段，避免每次查询都动态关联复权因子。
 
 #### adj_factors
 
@@ -582,7 +674,7 @@ DuckDB 用作行情和回测仓库，强调大表分析：
 
 #### minute_quotes_focus
 
-重点池分钟线。
+重点池分钟线，第二阶段使用。MVP 不要求创建或填充该表。
 
 字段建议：
 
@@ -598,7 +690,32 @@ DuckDB 用作行情和回测仓库，强调大表分析：
 - `source`
 - `updated_at`
 
-只保存候选池、Top10、持仓、自选重点股的近 30-60 个交易日。
+第二阶段只保存候选池、Top10、持仓、自选重点股的近 30-60 个交易日。MVP 的持仓盯盘只使用实时行情接口，不依赖该表。
+
+#### concept_basic
+
+板块和概念基础信息，供题材、板块和本地分析使用。
+
+字段建议：
+
+- `concept_code`
+- `concept_name`
+- `source`
+- `concept_type`
+- `updated_at`
+
+#### stock_concept_map
+
+股票和板块、概念映射。
+
+字段建议：
+
+- `ts_code`
+- `concept_code`
+- `concept_name`
+- `source`
+- `trade_date`
+- `updated_at`
 
 #### strategy_snapshots
 
@@ -670,6 +787,19 @@ API 路径建议以 `/api/v1` 开头。
 - `GET /api/v1/dashboard/today`
 - `GET /api/v1/tasks/recent`
 - `GET /api/v1/tasks/{task_id}`
+- `GET /api/v1/tasks/active-lock`
+
+长耗时任务类 API 返回格式建议统一为：
+
+```json
+{
+  "task_id": "string",
+  "status": "pending",
+  "message": "任务已提交"
+}
+```
+
+前端根据 `task_id` 轮询 `GET /api/v1/tasks/{task_id}`，不得依赖长 HTTP 请求阻塞等待。
 
 ### 7.2 盘前筛选
 
@@ -697,40 +827,47 @@ API 路径建议以 `/api/v1` 开头。
 - `GET /api/v1/alerts`
 - `POST /api/v1/alerts/{alert_id}/read`
 - `POST /api/v1/alerts/{alert_id}/handled`
+- `GET /api/v1/quotes/{ts_code}/klines?limit=30`
 
 ### 7.5 数据管理
 
 - `GET /api/v1/data/status`
 - `GET /api/v1/data/gaps`
+- `POST /api/v1/data/test-connection`
 - `POST /api/v1/data/sync/stock-basic`
 - `POST /api/v1/data/sync/daily`
 - `POST /api/v1/data/sync/daily-basic`
 - `POST /api/v1/data/sync/adj-factor`
-- `POST /api/v1/data/sync/minute-focus`
+- `POST /api/v1/data/sync/minute-focus`，第二阶段接口，MVP 不实现真实同步
 
 ### 7.6 回测
 
 - `GET /api/v1/backtest/strategy-memory/summary`
 - `GET /api/v1/backtest/strategy-memory/daily`
 - `POST /api/v1/backtest/strategy-memory/recompute`
-- `POST /api/v1/backtest/replay/run`
 - `GET /api/v1/backtest/runs`
 - `GET /api/v1/backtest/runs/{run_id}`
 
+第二阶段预留：
+
+- `POST /api/v1/backtest/replay/run`
+
+MVP 中不实现历史重放回测的真实执行，也不在页面暴露该入口。
+
 ## 8. 后台任务设计
 
-第一版采用手动触发 + 本地定时任务。
+第一版采用手动触发为主 + 本地定时任务为辅。
 
 建议任务：
 
 | 任务 | 触发方式 | 说明 |
 |---|---|---|
-| 历史数据同步 | 手动 | 首次大同步必须用户主动点击 |
+| 历史数据同步 | 手动 | 首次大同步必须用户主动点击，支持暂停和续跑 |
 | 数据缺口检查 | 定时 + 手动 | 轻量检查，不自动跑大同步 |
-| 盘前筛选 | 定时 + 手动 | 默认可配置 9:20 |
-| 盘中检查 | 定时 + 手动 | 默认可配置 10:00、10:30、13:30 |
-| 持仓盯盘 | 定时 + 手动 | 交易时段每 1-3 分钟 |
-| 盘后复盘 | 定时 + 手动 | 默认可配置 15:30 |
+| 盘前筛选 | 手动 + 可选定时 | 默认可配置 9:20，但页面手动触发优先 |
+| 盘中检查 | 手动 + 可选定时 | 默认可配置 10:00、10:30、13:30 |
+| 持仓盯盘 | 定时 + 手动 | 交易时段每 1-3 分钟，实时接口失败时提醒降级 |
+| 盘后复盘 | 手动 + 可选定时 | 默认可配置 15:30 |
 | 策略表现计算 | 手动 | 可在收盘后或夜间运行 |
 
 所有任务必须写入 `task_runs`，页面要能看到：
@@ -741,6 +878,15 @@ API 路径建议以 `/api/v1` 开头。
 - 错误原因。
 - 产物位置。
 - 运行耗时。
+
+任务执行规则：
+
+- 盘前筛选、历史数据同步、策略统计、盘中检查等长任务必须异步执行。
+- API 提交任务后立即返回 `task_id`。
+- 同一资源的写任务必须通过 `task_locks` 串行化。
+- 本地定时任务建议使用 APScheduler 或等价方案，但必须运行在 FastAPI 主进程内。
+- 如果用户电脑休眠、关机或服务未启动，错过的定时任务不自动补跑大任务，只在页面显示“已错过/未执行”。
+- 所有任务失败都必须保留 `error_message`，方便页面展示和后续追溯。
 
 ## 9. 数据同步规则
 
@@ -755,7 +901,6 @@ API 路径建议以 `/api/v1` 开头。
 - 涨跌停价格。
 - 历史资金流。
 - 历史新闻摘要。
-- 重点池分钟线。
 
 同步要求：
 
@@ -764,6 +909,18 @@ API 路径建议以 `/api/v1` 开头。
 - 记录失败日期和失败股票。
 - 尊重 Tushare 接口额度。
 - 不在页面展示 Tushare token 明文。
+
+限流和断点要求：
+
+- `DataSyncService` 必须内置速率限制器，按当前 Tushare token 的额度配置每分钟最大请求数。
+- 遇到限频、网络错误、接口异常时，必须记录到 `sync_progress`，并采用可配置退避策略。
+- 同步粒度建议按数据集、股票代码、日期区间切片，例如按月或按季度补齐。
+- 首次近 3 年全 A 股同步必须由用户在页面手动启动，不允许服务启动后自动跑大任务。
+- 后台轻量检查只生成数据缺口报告，不自动补齐大范围历史数据。
+- 同步任务写 DuckDB 时必须持有 `duckdb_write` 锁。
+- 页面应展示当前请求进度、已完成数量、失败数量、限流等待状态和下一次可重试时间。
+
+MVP 不做历史分钟线同步。第二阶段如开启 `minute_quotes_focus`，也必须限制为候选池、Top10、持仓和自选重点股的近 30-60 个交易日。
 
 ### 9.2 实时数据
 
@@ -780,6 +937,8 @@ API 路径建议以 `/api/v1` 开头。
 - 在实时接口失败时展示最近一次成功更新时间。
 - 在页面提示“实时数据不可用，当前提醒暂停”。
 - 使用历史库作为参考背景，但必须明确标记为历史背景。
+
+实时盯盘使用实时行情接口。若实时价格不可用，持仓页应显示“实时数据不可用，盯盘提醒暂停或降级”，不能用 DuckDB 的历史日线、历史分钟线或昨日收盘价生成实时离场提醒。
 
 ## 10. 交易闭环设计
 
@@ -818,6 +977,9 @@ API 路径建议以 `/api/v1` 开头。
 - 创建或更新持仓。
 - 生成离场策略。
 - 开始盯盘。
+- 记录开仓复权因子 `adj_factor_at_open`，用于后续除权除息后的盈亏和止损折算。
+
+如果成交确认时无法取得复权因子，系统仍可记录成交，但必须在持仓上标记“复权基准缺失”，后续离场提醒需要降级，并在页面显示数据风险。
 
 ### 10.3 离场提醒
 
@@ -834,12 +996,20 @@ API 路径建议以 `/api/v1` 开头。
 
 提醒动作：
 
-- 网页弹出。
+- 网页 Toast 弹出。
+- 声音提醒。
 - 首页和持仓页展示。
-- Windows 桌面通知。
+- Windows 桌面通知，可选配置。
 - 写入 `alerts`。
 
 提醒不自动卖出。用户卖出后需要手动记录成交。
+
+提醒优先级：
+
+- 网页 Toast 和声音提醒是主通道。
+- Windows 原生通知是辅助通道，默认可关闭。
+- Windows 通知失败、被系统专注模式拦截或通知库异常时，不能影响持仓检查主流程。
+- 所有提醒必须先入库，再尝试发送通知，确保事后可追溯。
 
 ## 11. 回测路线
 
@@ -877,7 +1047,7 @@ API 路径建议以 `/api/v1` 开头。
 - 买入和卖出规则要版本化。
 - 策略版本和参数要写入 `backtest_runs`。
 
-第一版只为第二阶段预留数据库和 API 结构，不要求一次做完整。
+MVP 物理切除历史重放回测，不实现真实运行入口，不在前端展示“历史重放”按钮。第一版只保留文档级设计和必要的数据表扩展空间。
 
 ## 12. Antigravity 实现建议
 
@@ -929,15 +1099,16 @@ web/
 
 建议分阶段实现：
 
+0. 先修复 V3.19/V3.19.1 盘中成交额核心承接分桶问题。
 1. 建立 FastAPI + React/Vite 骨架。
-2. 建立 SQLite 和 DuckDB 初始化。
-3. 实现任务日志和健康检查。
+2. 建立 SQLite 和 DuckDB 初始化，包含 DuckDB 写互斥封装。
+3. 实现任务日志、任务锁、健康检查和异步任务提交。
 4. 实现盘前筛选 service 适配和页面展示。
-5. 实现买入计划和成交确认。
-6. 实现持仓盯盘和提醒。
-7. 实现 Tushare 历史数据同步状态页。
+5. 实现买入计划和成交确认，包含 `adj_factor_at_open`。
+6. 实现持仓盯盘和网页 Toast/声音提醒，Windows 通知作为可选项。
+7. 实现 Tushare 历史数据同步状态页、连通性测试、限流和断点续跑。
 8. 实现策略记忆统计回测。
-9. 再考虑历史重放回测。
+9. 第二阶段再考虑分钟线入库和历史重放回测。
 
 ### 12.3 前置风险
 
@@ -957,14 +1128,16 @@ Antigravity 在实现 Web 系统前，应先修复这个问题，或者在 Web �
 4. Top5 可以生成买入计划。
 5. 用户可以手动确认买入，系统生成持仓。
 6. 持仓页可以展示成本、当前价、盈亏和离场策略。
-7. 持仓检查可以触发网页提醒和 Windows 通知。
+7. 持仓检查可以触发网页 Toast 和声音提醒；Windows 通知开启时可触发，关闭或失败时不影响主流程。
 8. 用户可以手动记录卖出，持仓状态正确关闭。
 9. 数据管理页可展示 Tushare 同步状态和数据缺口。
-10. 历史数据同步支持断点和错误记录。
+10. 历史数据同步支持限流、断点、续跑和错误记录。
 11. 回测中心可以展示策略记忆统计。
 12. 实时接口失败时，页面明确显示失败，不使用历史数据伪装实时结果。
 13. 所有后台任务都能在任务日志中追溯。
-14. 相关测试通过，包括 API、service、数据库和关键交易闭环测试。
+14. 同类长任务重复提交时，后端能通过任务锁拒绝或复用任务。
+15. DuckDB 写入只能通过后端统一存储封装执行，不能由多个进程并发写库。
+16. 相关测试通过，包括 API、service、数据库和关键交易闭环测试。
 
 ## 14. 测试建议
 
@@ -972,14 +1145,18 @@ Antigravity 实现时建议至少覆盖：
 
 - SQLite 表初始化测试。
 - DuckDB 表初始化测试。
+- DuckDB 写互斥和任务锁测试。
 - 盘前 service 适配测试。
 - 买入计划创建测试。
-- 成交确认生成持仓测试。
+- 成交确认生成持仓测试，覆盖 `adj_factor_at_open`。
 - 卖出记录关闭持仓测试。
 - 提醒入库测试。
+- Windows 通知失败不影响网页提醒和持仓检查测试。
 - 实时接口失败不回退历史伪装测试。
+- Tushare 限流、断点续跑和失败恢复测试。
 - 任务失败日志测试。
 - 策略记忆统计测试。
+- 历史重放回测入口在 MVP 不暴露测试。
 - API 路由 smoke test。
 - 前端关键页面 smoke test。
 
@@ -990,6 +1167,8 @@ Antigravity 实现时建议至少覆盖：
 - 先保持现有 `hot_stock_agent` 策略逻辑不变。
 - 新 Web 层通过 service 适配现有流程。
 - 数据库和 API 先服务交易闭环，不做过度平台化。
+- MVP 只做策略记忆统计，不做历史重放回测。
+- MVP 不做历史分钟线入库。
+- DuckDB 写入必须由 FastAPI 主进程内统一调度。
 - 任何策略权重、买卖规则、候选池规则修改，都需要另写中文设计文档。
 - 实时数据失败必须显式失败，不允许本地历史数据伪装。
-
