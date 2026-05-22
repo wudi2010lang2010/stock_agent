@@ -164,28 +164,39 @@ def build_intraday_context_from_premarket(report_data):
     from hot_stock_agent.analysis.turnover_leaders import build_turnover_leader_context
     from hot_stock_agent.analysis.rotation_radar import build_rotation_radar
     leaders = pre_turnover.get("leaders", [])
-    rt_available = False
+    realtime_leaders = []
     if leaders:
         codes = [item["ts_code"] for item in leaders if item.get("ts_code")]
         try:
             from hot_stock_agent.utils.tencent_client import get_quotes
             rt = get_quotes(codes)
+            miss_count = 0
             if rt is not None and not rt.empty:
                 rt_map = rt.set_index("ts_code").to_dict(orient="index")
                 for item in leaders:
                     code = item.get("ts_code", "")
                     realtime = rt_map.get(code, {})
                     if realtime and realtime.get("pct_chg") is not None:
-                        item["pct_chg"] = float(realtime.get("pct_chg") or realtime.get("pct_change") or 0)
-                        item["close"] = realtime.get("close", item.get("close"))
-                        item["amount"] = realtime.get("amount", item.get("amount"))
-                        rt_available = True
+                        new_item = {
+                            "ts_code": code,
+                            "name": item.get("name", ""),
+                            "rank": item.get("rank", 0),
+                            "amount": realtime.get("amount", item.get("amount", 0)),
+                            "pct_chg": float(realtime.get("pct_chg") or realtime.get("pct_change") or 0),
+                            "theme_tags": item.get("theme_tags", []),
+                        }
+                        realtime_leaders.append(new_item)
+                    else:
+                        miss_count += 1
+            else:
+                miss_count = len(leaders)
         except Exception as e:
             print(f"[intraday] real-time quotes failed for leaders: {e}")
+            miss_count = len(leaders)
     intraday_turnover = build_turnover_leader_context(
         trade_date=pre_turnover.get("trade_date", ""),
         basis_date=pre_turnover.get("basis_date", ""),
-        leaders=leaders if (leaders and rt_available) else None,
+        leaders=realtime_leaders if realtime_leaders else None,
         mode="intraday",
     )
     intraday_rotation = build_rotation_radar(

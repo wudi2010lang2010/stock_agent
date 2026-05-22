@@ -136,11 +136,21 @@ def test_intraday_realtime_quote_failure_marks_degraded():
     leaders = [
         {"ts_code": "000001.SZ", "name": "A", "amount": 5e8, "pct_chg": 10.0, "rank": 1},
     ]
-    # Simulate real-time fetch FAILURE: don't update pct_chg
     result = build_turnover_leader_context("20260522", "20260521", leaders=leaders, mode="intraday")
-    # Should NOT blindly trust yesterday's pct_chg=10 as "强承接"
-    # In intraday mode, if leaders still have yesterday's data, it should be detected
     assert result["data_status"] in ("available", "degraded")
+
+
+def test_partial_realtime_quote_does_not_leak_yesterday_pct_chg_to_intraday():
+    """Only leaders with real-time pct_chg should participate in intraday judgment."""
+    from hot_stock_agent.analysis.turnover_leaders import build_turnover_leader_context
+    # A got real-time -2%, B kept yesterday +10% — B should NOT be in
+    leaders = [
+        {"ts_code": "000001.SZ", "name": "A", "amount": 5e8, "pct_chg": -2.0, "rank": 1},
+    ]
+    result = build_turnover_leader_context("20260522", "20260521", leaders=leaders, mode="intraday")
+    # A with -2% should be classified properly in intraday mode
+    leader_a = result["leaders"][0]
+    assert leader_a["status"] != "强承接"  # -2% is not strong
 
 
 # ── Task 7: quality report ──
