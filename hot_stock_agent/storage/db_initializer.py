@@ -349,9 +349,9 @@ class DBInitializer:
             )
             """)
             
-            # 3. daily
+            # 3. daily_quotes
             conn.execute("""
-            CREATE TABLE IF NOT EXISTS daily (
+            CREATE TABLE IF NOT EXISTS daily_quotes (
                 code VARCHAR,
                 trade_date VARCHAR,
                 open DOUBLE,
@@ -363,6 +363,10 @@ class DBInitializer:
                 pct_chg DOUBLE,
                 vol DOUBLE,
                 amount DOUBLE,
+                open_qfq DOUBLE,
+                high_qfq DOUBLE,
+                low_qfq DOUBLE,
+                close_qfq DOUBLE,
                 PRIMARY KEY (code, trade_date)
             )
             """)
@@ -393,7 +397,35 @@ class DBInitializer:
             )
             """)
             
-            # 6. strategy_outcomes
+            # 6. concept_basic
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS concept_basic (
+                concept_code VARCHAR PRIMARY KEY,
+                concept_name VARCHAR
+            )
+            """)
+
+            # 7. stock_concept_map
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS stock_concept_map (
+                code VARCHAR,
+                concept_code VARCHAR,
+                PRIMARY KEY (code, concept_code)
+            )
+            """)
+
+            # 8. limit_prices
+            conn.execute("""
+            CREATE TABLE IF NOT EXISTS limit_prices (
+                code VARCHAR,
+                trade_date VARCHAR,
+                up_limit DOUBLE,
+                down_limit DOUBLE,
+                PRIMARY KEY (code, trade_date)
+            )
+            """)
+
+            # 9. strategy_outcomes
             conn.execute("""
             CREATE TABLE IF NOT EXISTS strategy_outcomes (
                 snapshot_id VARCHAR PRIMARY KEY,

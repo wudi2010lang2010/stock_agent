@@ -48,6 +48,11 @@ class DuckDBStore:
                 self._acquire_write_lock()
 
             # 初始化连接
+            import os as _os
+            if not write_mode and not _os.path.exists(self.db_path):
+                # 读模式但库不存在：先创建空库
+                _conn = duckdb.connect(self.db_path)
+                _conn.close()
             try:
                 self.conn = duckdb.connect(self.db_path, read_only=not write_mode)
             except Exception as e:
