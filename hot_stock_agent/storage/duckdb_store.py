@@ -100,7 +100,10 @@ class DuckDBStore:
         """)
         conn.execute("""
             CREATE TABLE IF NOT EXISTS strategy_outcomes (
-                snapshot_id VARCHAR PRIMARY KEY, realized_return DOUBLE, notes VARCHAR
+                snapshot_id VARCHAR PRIMARY KEY, code VARCHAR,
+                pnl_1d DOUBLE, pnl_3d DOUBLE, pnl_5d DOUBLE, pnl_10d DOUBLE,
+                status_1d VARCHAR, status_3d VARCHAR, status_5d VARCHAR, status_10d VARCHAR,
+                realized_return DOUBLE, notes VARCHAR, updated_at VARCHAR
             )
         """)
         conn.execute("""

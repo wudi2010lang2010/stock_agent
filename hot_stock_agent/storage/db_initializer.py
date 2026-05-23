@@ -242,7 +242,19 @@ class DBInitializer:
             )
             """)
             
-            # 12. data_gap_summaries
+            # 12. scheduler_jobs
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS scheduler_jobs (
+                job_id TEXT PRIMARY KEY,
+                job_type TEXT NOT NULL,
+                status TEXT NOT NULL,
+                next_run TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """)
+
+            # 13. data_gap_summaries
             cursor.execute("""
             CREATE TABLE IF NOT EXISTS data_gap_summaries (
                 gap_id TEXT PRIMARY KEY,

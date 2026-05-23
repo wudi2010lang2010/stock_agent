@@ -109,6 +109,10 @@ class BacktestService:
         计算策略记忆的多维度统计结果 (综合胜率、平均收益与题材/候选层归因)
         time_frame: '1w' (近7天), '1m' (近30天), '1y' (近1年), 'all' (全部)
         """
+        with self.duck_store.get_conn(write_mode=False) as conn:
+            return self._get_statistics_inner(conn, time_frame)
+
+    def _get_statistics_inner(self, conn, time_frame: str = 'all') -> dict:
         date_filter = ""
         if time_frame in ('1w', '1m', '1y'):
             days = 7 if time_frame == '1w' else (30 if time_frame == '1m' else 365)
