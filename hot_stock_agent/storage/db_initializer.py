@@ -271,7 +271,7 @@ class DBInitializer:
             cursor.execute("""
             CREATE TABLE IF NOT EXISTS task_runs (
                 task_id TEXT PRIMARY KEY,
-                task_type TEXT NOT NULL,
+                task_type TEXT NOT NULL DEFAULT 'unknown',
                 task_name TEXT NOT NULL,
                 status TEXT NOT NULL,
                 progress INTEGER DEFAULT 0,

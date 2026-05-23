@@ -289,63 +289,18 @@ class PremarketService:
                     (f"rep_pre_{trade_date}", run_id, trade_date, "premarket", content_markdown, json.dumps(report_input_data, ensure_ascii=False))
                 )
                 conn.commit()
-            # 核心：将 Top20 预测快照保存到 DuckDB
-            created_at_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            
-            # 使用 portalocker 安全写锁写入 duckdb
+            # V3.19: 使用 premarket_persistence 写入 DuckDB Top20 快照
+            from hot_stock_agent.services.premarket_persistence import (
+                build_snapshot_rows, write_snapshots,
+            )
+            tech = collector_results.get("technical", {})
+            daily_df = tech.get("daily_basic") if isinstance(tech, dict) else None
+            snapshot_rows = build_snapshot_rows(
+                predictions, trade_date, run_id, daily_df,
+            )
             with self.duck_store.get_conn(write_mode=True) as duck_conn:
-                for idx, item in enumerate(predictions[:20]):
-                    code = item["ts_code"]
-                    name = item.get("name", "")
-                    snapshot_id = f"snap_pre_{trade_date}_{code}"
-                    
-                    rank = idx + 1
-                    # 依据排名进行物理分桶
-                    if rank <= 3:
-                        candidate_bucket = "core_1_3"
-                    elif rank <= 10:
-                        candidate_bucket = "backup_4_10"
-                    else:
-                        candidate_bucket = "watch_11_20"
-                        
-                    layer = item.get("layer", "A")
-                    total_score = float(item.get("total_score", 0.0))
-                    first_score = float(item.get("first_score", 0.0))
-                    
-                    theme = item.get("concept_primary", "") or (",".join(concept_map.get(code, []))[:100])
-                    buy_trigger = item.get("reason_short", "")
-                    
-                    # 提取昨收价作为基准参考价
-                    reference_price = 0.0
-                    tech = collector_results.get("technical", {})
-                    daily_df = tech.get("daily_basic") if isinstance(tech, dict) else None
-                    if daily_df is not None and hasattr(daily_df, 'columns'):
-                        row = daily_df[daily_df["ts_code"] == code]
-                        if not row.empty:
-                            reference_price = float(row.iloc[0].get("close", 0) or row.iloc[0].get("pre_close", 0))
-                    
-                    score_details_json = json.dumps({
-                        "rank": rank,
-                        "first_score": first_score,
-                        "final_score": total_score,
-                        "theme_advantages": item.get("theme_advantages", []),
-                        "conflict_alerts": item.get("conflict_alerts", []),
-                        "game_state": item.get("game_state", ""),
-                        "reason_short": buy_trigger
-                    }, ensure_ascii=False)
-                    
-                    duck_conn.execute("""
-                        INSERT OR REPLACE INTO strategy_snapshots (
-                            snapshot_id, run_id, trade_date, rank, candidate_bucket, code, name, layer, 
-                            total_score, first_score, score_details_json, theme, buy_trigger_condition, 
-                            reference_price, reference_price_source, reference_price_time, created_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """, (
-                        snapshot_id, run_id, trade_date, rank, candidate_bucket, code, name, layer, 
-                        total_score, first_score, score_details_json, theme, buy_trigger, 
-                        reference_price, "yesterday_close", trade_date, created_at_str
-                    ))
-                    
+                write_snapshots(duck_conn, snapshot_rows)
+
             # 全部无误写入后，状态变更为 success
             with sqlite3.connect(sqlite_path) as conn:
                 conn.execute(
