@@ -8,9 +8,8 @@ from hot_stock_agent.storage.duckdb_store import DuckDBStore
 from hot_stock_agent.services.task_service import TaskService
 
 class PremarketService:
-    def __init__(self, duckdb_store: DuckDBStore = None):
-        # 允许传入 Web 服务持有的全局 DuckDBStore 写连接
-        self.duck_store = duckdb_store or DuckDBStore(write_mode=True)
+    def __init__(self, duckdb_store: DuckDBStore):
+        self.duck_store = duckdb_store
 
     def run_premarket_task(self, task_id: str, svc: TaskService, stop_event: threading.Event, trade_date: str = None):
         """
@@ -69,7 +68,7 @@ class PremarketService:
                 raise InterruptedError("Task cancelled")
 
             # 2. 候选池计算
-            svc.append_task_log(task_id, "STAGE 1: 正在计算候选池...")
+            svc.append_task_log(task_id, "STAGE 1: 正在计算候选池(多数据源去重+洗入+元信息)...")
             stage_start = time.perf_counter()
             stage_timings = {}
             
@@ -83,7 +82,9 @@ class PremarketService:
                 
             stage_timings["candidate_pool"] = time.perf_counter() - stage_start
             candidates = candidate_result["candidates"]
-            
+            meta = candidate_result.get("meta", {})
+            svc.append_task_log(task_id, f"候选池构成 | 总数: {len(candidates)} | 来源: {json.dumps({k: len(v) if isinstance(v, list) else v for k, v in meta.items()}, ensure_ascii=False)}")
+
             if not candidates:
                 svc.append_task_log(task_id, "WARNING: 候选池为空，程序退出。")
                 svc.update_task_progress(task_id, 100, "success")
@@ -110,6 +111,7 @@ class PremarketService:
                     include_concept=False,
                     market_context_basis_date=prev_date,
                     market_context_basis_label="上一交易日收盘",
+                    log_fn=lambda msg: svc.append_task_log(task_id, msg),
                 )
             except Exception as e:
                 svc.append_task_log(task_id, f"CRITICAL ERROR: 指标数据采集失败! {e}")
@@ -285,7 +287,7 @@ class PremarketService:
                     with open(report_path, "r", encoding="utf-8") as f:
                         content_markdown = f.read()
                 conn.execute(
-                    "INSERT INTO reports (report_id, run_id, trade_date, report_type, content_markdown, structured_data_json) VALUES (?, ?, ?, ?, ?, ?)",
+                    "INSERT OR REPLACE INTO reports (report_id, run_id, trade_date, report_type, content_markdown, structured_data_json) VALUES (?, ?, ?, ?, ?, ?)",
                     (f"rep_pre_{trade_date}", run_id, trade_date, "premarket", content_markdown, json.dumps(report_input_data, ensure_ascii=False))
                 )
                 conn.commit()
@@ -301,11 +303,14 @@ class PremarketService:
             with self.duck_store.get_conn(write_mode=True) as duck_conn:
                 write_snapshots(duck_conn, snapshot_rows)
 
+            # 从 report_input_data 提取数据质量状态写入 workflow_runs
+            dq_status = (report_input_data or {}).get("global_data_quality", {}).get("status", "unknown")
+
             # 全部无误写入后，状态变更为 success
             with sqlite3.connect(sqlite_path) as conn:
                 conn.execute(
-                    "UPDATE workflow_runs SET status = 'success', finished_at = CURRENT_TIMESTAMP WHERE run_id = ?",
-                    (run_id,)
+                    "UPDATE workflow_runs SET status = 'success', data_quality = ?, finished_at = CURRENT_TIMESTAMP WHERE run_id = ?",
+                    (dq_status, run_id)
                 )
                 conn.commit()
 

@@ -1,7 +1,7 @@
 import os
 import sqlite3
+import threading
 import duckdb
-import portalocker
 import shutil
 import logging
 from datetime import datetime, timedelta
@@ -9,11 +9,13 @@ from datetime import datetime, timedelta
 logger = logging.getLogger(__name__)
 
 class DBInitializer:
+    _init_lock = threading.Lock()
+
     def __init__(self, sqlite_path: str = None, duckdb_path: str = None):
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.data_dir = os.path.join(base_dir, "data")
         os.makedirs(self.data_dir, exist_ok=True)
-        
+
         self.sqlite_path = sqlite_path or os.path.join(self.data_dir, "web_system.db")
         self.duckdb_path = duckdb_path or os.path.join(self.data_dir, "quotes.duckdb")
         
@@ -307,6 +309,115 @@ class DBInitializer:
             )
             """)
             
+            # 16. P4: strategy_memory_items
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS strategy_memory_items (
+                memory_id TEXT PRIMARY KEY,
+                snapshot_id TEXT UNIQUE NOT NULL,
+                run_id TEXT,
+                trade_date TEXT NOT NULL,
+                workflow_type TEXT NOT NULL,
+                code TEXT NOT NULL,
+                name TEXT NOT NULL,
+                rank INTEGER,
+                candidate_bucket TEXT,
+                layer TEXT,
+                total_score REAL,
+                first_score REAL,
+                theme TEXT,
+                buy_trigger_condition TEXT,
+                trading_strategy_json TEXT,
+                reference_price REAL,
+                reference_price_source TEXT,
+                reference_price_time TEXT,
+                has_buy_plan INTEGER NOT NULL DEFAULT 0,
+                has_confirmed_buy INTEGER NOT NULL DEFAULT 0,
+                has_closed_trade INTEGER NOT NULL DEFAULT 0,
+                source_plan_id TEXT,
+                source_position_id TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """)
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_strategy_memory_items_date "
+                "ON strategy_memory_items(trade_date)"
+            )
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_strategy_memory_items_code "
+                "ON strategy_memory_items(code)"
+            )
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_strategy_memory_items_bucket "
+                "ON strategy_memory_items(candidate_bucket)"
+            )
+
+            # 17. P4: strategy_memory_outcomes
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS strategy_memory_outcomes (
+                outcome_id TEXT PRIMARY KEY,
+                memory_id TEXT NOT NULL,
+                horizon_days INTEGER NOT NULL,
+                start_date TEXT NOT NULL,
+                end_date TEXT,
+                reference_price REAL,
+                end_close_price REAL,
+                max_high_price REAL,
+                min_low_price REAL,
+                close_return_pct REAL,
+                max_return_pct REAL,
+                max_drawdown_pct REAL,
+                hit_profit_3 INTEGER NOT NULL DEFAULT 0,
+                hit_profit_5 INTEGER NOT NULL DEFAULT 0,
+                hit_stop_3 INTEGER NOT NULL DEFAULT 0,
+                hit_stop_5 INTEGER NOT NULL DEFAULT 0,
+                data_status TEXT NOT NULL DEFAULT 'pending',
+                error_message TEXT,
+                computed_at TIMESTAMP,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(memory_id, horizon_days),
+                FOREIGN KEY(memory_id) REFERENCES strategy_memory_items(memory_id)
+            )
+            """)
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_strategy_memory_outcomes_memory "
+                "ON strategy_memory_outcomes(memory_id)"
+            )
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_strategy_memory_outcomes_status "
+                "ON strategy_memory_outcomes(data_status)"
+            )
+
+            # 18. P4: strategy_memory_metrics
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS strategy_memory_metrics (
+                metric_id TEXT PRIMARY KEY,
+                metric_date TEXT NOT NULL,
+                window_name TEXT NOT NULL,
+                window_start TEXT NOT NULL,
+                window_end TEXT NOT NULL,
+                group_type TEXT NOT NULL,
+                group_value TEXT NOT NULL,
+                horizon_days INTEGER NOT NULL,
+                sample_count INTEGER NOT NULL,
+                success_count INTEGER NOT NULL,
+                avg_close_return_pct REAL,
+                avg_max_return_pct REAL,
+                avg_max_drawdown_pct REAL,
+                win_rate_profit_3 REAL,
+                win_rate_profit_5 REAL,
+                stop_rate_3 REAL,
+                stop_rate_5 REAL,
+                computed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(metric_date, window_name, group_type, group_value, horizon_days)
+            )
+            """)
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_strategy_memory_metrics_lookup "
+                "ON strategy_memory_metrics(window_name, horizon_days, group_type)"
+            )
+
             # 插入默认配置
             cursor.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES ('tushare_token', '')")
             cursor.execute("INSERT OR IGNORE INTO app_settings (key, value) VALUES ('qpm_limit', '60')")
@@ -318,9 +429,8 @@ class DBInitializer:
 
     def _init_duckdb(self):
         has_business_data = self._check_duckdb_business_data()
-        
-        lock_path = self.duckdb_path + ".lock"
-        with portalocker.Lock(lock_path, timeout=30):
+
+        with self._init_lock:
             conn = duckdb.connect(self.duckdb_path)
             
             # 1. strategy_snapshots
@@ -529,17 +639,58 @@ class DBInitializer:
             'positions': {'source_snapshot_id': 'TEXT', 'candidate_bucket': 'TEXT', 'upgrade_reason': 'TEXT'},
             'trades': {'plan_id': 'TEXT', 'position_id': 'TEXT'},
             'ai_reviews': {'input_hash': 'TEXT'},
-            'task_runs': {'created_at': 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP', 'updated_at': 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP'}
+            'task_runs': {
+                'task_type': 'TEXT DEFAULT ''unknown''',
+                'started_at': 'TIMESTAMP',
+                'finished_at': 'TIMESTAMP',
+                'created_at': 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+                'updated_at': 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+            },
+            'buy_plans': {
+                'reference_price': 'REAL', 'reference_price_source': 'TEXT', 'reference_price_time': 'TEXT',
+                'planned_price': 'REAL', 'run_id': 'TEXT', 'source_snapshot_id': 'TEXT',
+                'upgrade_reason': 'TEXT', 'created_at': 'TEXT', 'planned_at': 'TIMESTAMP',
+            },
+            'sync_progress': {'start_date': 'TEXT', 'end_date': 'TEXT', 'retry_after': 'TIMESTAMP'},
+            'strategy_memory_items': {
+                'has_buy_plan': 'INTEGER NOT NULL DEFAULT 0',
+                'has_confirmed_buy': 'INTEGER NOT NULL DEFAULT 0',
+                'has_closed_trade': 'INTEGER NOT NULL DEFAULT 0',
+                'source_plan_id': 'TEXT',
+                'source_position_id': 'TEXT',
+                'created_at': 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+                'updated_at': 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+            },
+            'strategy_memory_outcomes': {
+                'data_status': 'TEXT NOT NULL DEFAULT \'pending\'',
+                'error_message': 'TEXT',
+                'computed_at': 'TIMESTAMP',
+                'created_at': 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+                'updated_at': 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+            },
+            'strategy_memory_metrics': {
+                'computed_at': 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+            },
+            'exit_strategies': {
+                'is_trailing_active': 'INTEGER NOT NULL DEFAULT 0',
+                'highest_price_since_open': 'REAL',
+                'highest_profit_pct': 'REAL DEFAULT 0.0',
+                'trigger_status': 'TEXT NOT NULL DEFAULT \'none\'',
+                'triggered_at': 'TIMESTAMP',
+                'hard_exit_conditions': 'TEXT',
+                'created_at': 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+                'updated_at': 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
+            },
         }
         
         for table, cols in expected_columns.items():
             cursor.execute(f"SELECT name FROM sqlite_master WHERE type='table' AND name='{table}'")
             if not cursor.fetchone():
                 continue
-                
+
             cursor.execute(f"PRAGMA table_info({table})")
             existing_cols = [row[1] for row in cursor.fetchall()]
-            
+
             for col_name, col_type in cols.items():
                 if col_name not in existing_cols:
                     try:
@@ -548,9 +699,60 @@ class DBInitializer:
                     except sqlite3.OperationalError as e:
                         self._handle_migration_failure("SQLite", table, col_name, e, has_business_data, self.sqlite_path)
 
+        # Rename legacy exit_strategies columns to match current code convention.
+        # Old: trailing_profit_pct → trailing_trigger_pct, max_drawdown_pct → trailing_drawdown_pct
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='exit_strategies'")
+        if cursor.fetchone():
+            cursor.execute("PRAGMA table_info(exit_strategies)")
+            existing = {row[1] for row in cursor.fetchall()}
+            renames = {"trailing_profit_pct": "trailing_trigger_pct", "max_drawdown_pct": "trailing_drawdown_pct"}
+            for old_name, new_name in renames.items():
+                if old_name in existing and new_name not in existing:
+                    try:
+                        cursor.execute(f"ALTER TABLE exit_strategies RENAME COLUMN {old_name} TO {new_name}")
+                        logger.info(f"SQLite migration: Renamed exit_strategies.{old_name} → {new_name}")
+                    except sqlite3.OperationalError as e:
+                        logger.warning(f"SQLite migration: Could not rename {old_name}: {e}")
+
     def _migrate_duckdb_columns(self, conn, has_business_data):
+        # strategy_snapshots has undergone a full schema redesign.
+        # If the old schema is detected (missing run_id, or has snapshot_date), rebuild.
+        try:
+            existing = [r[0] for r in conn.execute("DESCRIBE strategy_snapshots").fetchall()]
+        except duckdb.CatalogException:
+            existing = []
+
+        if existing and 'run_id' not in existing:
+            logger.warning("DuckDB strategy_snapshots has old schema, rebuilding table.")
+            conn.execute("DROP TABLE IF EXISTS strategy_snapshots")
+            conn.execute("""
+                CREATE TABLE strategy_snapshots (
+                    snapshot_id VARCHAR PRIMARY KEY,
+                    run_id VARCHAR,
+                    trade_date VARCHAR,
+                    rank INTEGER,
+                    candidate_bucket VARCHAR,
+                    code VARCHAR,
+                    name VARCHAR,
+                    layer VARCHAR,
+                    total_score DOUBLE,
+                    first_score DOUBLE,
+                    score_details_json VARCHAR,
+                    theme VARCHAR,
+                    sector VARCHAR,
+                    buy_trigger_condition VARCHAR,
+                    trading_strategy_json VARCHAR,
+                    reference_price DOUBLE,
+                    reference_price_source VARCHAR,
+                    reference_price_time VARCHAR,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+            """)
+            logger.info("DuckDB strategy_snapshots rebuilt with current schema.")
+            return
+
         expected_columns = {
-            'strategy_snapshots': {'candidate_bucket': 'VARCHAR', 'reference_price': 'DOUBLE', 'reference_price_source': 'VARCHAR', 'reference_price_time': 'VARCHAR'}
+            'strategy_snapshots': {'trading_strategy_json': 'VARCHAR'},
         }
         
         for table, cols in expected_columns.items():

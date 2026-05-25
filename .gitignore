@@ -1,29 +1,5 @@
-__pycache__/
+*.duckdb
+*.db
+web_server.pid
+output/
 *.pyc
-.pytest_cache/
-.env
-.cache/
-output/reports/
-state/*.json
-!state/__init__.py
-
-# Hot Stock Agent runtime artifacts
-hot_stock_agent/.cache/
-hot_stock_agent/.pytest_cache/
-hot_stock_agent/**/__pycache__/
-hot_stock_agent/**/*.pyc
-hot_stock_agent/data/
-hot_stock_agent/logs/
-hot_stock_agent/output/reports/
-hot_stock_agent/state/*.json
-hot_stock_agent/state/reviews/
-
-# Local crash/debug artifacts
-*.stackdump
-
-# Local agent tooling and root-level historical notes
-.agents/
-/讨论/
-/*.md
-!/AGENTS.md
-!/README.md

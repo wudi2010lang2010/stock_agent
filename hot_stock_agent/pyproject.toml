@@ -13,7 +13,15 @@ dependencies = [
     "baostock>=0.9.0",
     "mootdx>=1.0.0",
     "akshare>=1.18.0",
+    "fastapi>=0.100.0",
+    "uvicorn>=0.23.0",
+    "duckdb>=1.0.0",
+    "portalocker>=2.8.2",
+    "requests>=2.28.0",
 ]
+
+[tool.setuptools.packages.find]
+include = ["hot_stock_agent*"]
 
 [build-system]
 requires = ["setuptools>=75.0"]

@@ -36,6 +36,16 @@ class DataSyncService:
         ts.set_token(token)
         return ts.pro_api()
 
+    def _get_token_from_settings(self) -> str:
+        """从 SQLite app_settings 读取存储的真实 Token（未经脱敏）。"""
+        with self.sqlite_store.get_conn() as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT value FROM app_settings WHERE key = 'tushare_token'")
+            row = cursor.fetchone()
+            if row and row["value"]:
+                return row["value"].strip()
+        return ""
+
     def test_token(self, token: str) -> bool:
         """
         测试 Token 是否连通有效 (查询超轻量交易日历接口)
@@ -138,9 +148,9 @@ class DataSyncService:
         with self.sqlite_store.get_conn() as conn:
             cursor = conn.cursor()
             cursor.execute("""
-                INSERT OR REPLACE INTO sync_progress (sync_key, last_sync_date, status, updated_at)
-                VALUES (?, ?, 'running', ?)
-            """, (sync_key, start_date, now_str))
+                INSERT OR REPLACE INTO sync_progress (sync_key, start_date, end_date, last_sync_date, status, updated_at)
+                VALUES (?, ?, ?, ?, 'running', ?)
+            """, (sync_key, start_date, end_date, start_date, now_str))
 
         # 5. 循环对每一个交易日切片进行同步
         for index, d in enumerate(trade_days):

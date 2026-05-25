@@ -1,14 +1,31 @@
-"""DuckDB store — per-db_path connections with portalocker write serialization."""
+"""DuckDB store — per-db_path connections with threading write serialization."""
 from __future__ import annotations
 
 import os
+import time
+import threading
 import contextlib
 import duckdb
-import portalocker
 
 
 class DuckDBLockError(Exception):
     pass
+
+
+class TooManyRetriesError(Exception):
+    pass
+
+
+# Module-level locks keyed by db_path — thread-safe write serialization
+_write_locks: dict[str, threading.Lock] = {}
+_write_locks_lock = threading.Lock()
+
+
+def _get_write_lock(db_path: str) -> threading.Lock:
+    with _write_locks_lock:
+        if db_path not in _write_locks:
+            _write_locks[db_path] = threading.Lock()
+        return _write_locks[db_path]
 
 
 class DuckDBStore:
@@ -18,41 +35,58 @@ class DuckDBStore:
     def __init__(self, db_path: str):
         self.db_path = db_path
         os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
-        self.lock_path = self.db_path + ".lock"
-        self._lock_file = None
+        self._write_lock = _get_write_lock(db_path)
 
     @property
     def has_write_lock(self) -> bool:
-        return self._lock_file is not None
+        return self._write_lock.locked()
 
     @contextlib.contextmanager
-    def get_conn(self, write_mode: bool = False):
-        """Context manager: acquire lock (if write), open connection, yield, close."""
-        lock = None
+    def get_conn(self, write_mode: bool = False, max_retries: int = 5, retry_delay: float = 2.0):
+        """Context manager: acquire lock (if write), open connection, yield, close.
+        Retries duckdb.connect() on IOError (e.g. git.exe file handle contention)."""
+        locked = False
         if write_mode:
-            lock = portalocker.Lock(self.lock_path, timeout=30)
-            lock.acquire()
-            self._lock_file = lock
+            self._write_lock.acquire()
+            locked = True
+
         try:
-            if write_mode:
-                conn = duckdb.connect(self.db_path, read_only=False)
-                self._ensure_tables(conn)
-            else:
-                if not os.path.exists(self.db_path):
-                    raise FileNotFoundError(f"DuckDB {self.db_path} 不存在，读模式需要已有库")
-                conn = duckdb.connect(self.db_path, read_only=True)
-            yield conn
-        finally:
-            try:
-                conn.close()
-            except Exception:
-                pass
-            if lock:
+            # 读模式前置检查：文件不存在时直接抛 FileNotFoundError，不进重试循环
+            if not write_mode and not os.path.exists(self.db_path):
+                raise FileNotFoundError(
+                    f"DuckDB {self.db_path} 不存在，读模式需要已有库"
+                )
+
+            last_error = None
+            for attempt in range(1, max_retries + 1):
                 try:
-                    lock.release()
+                    if write_mode:
+                        conn = duckdb.connect(self.db_path, read_only=False)
+                        self._ensure_tables(conn)
+                    else:
+                        conn = duckdb.connect(self.db_path, read_only=True)
+                    try:
+                        yield conn
+                    finally:
+                        try:
+                            conn.close()
+                        except Exception:
+                            pass
+                    return
+                except (duckdb.IOException, OSError) as e:
+                    last_error = e
+                    if attempt < max_retries:
+                        time.sleep(retry_delay)
+                    else:
+                        raise TooManyRetriesError(
+                            f"DuckDB 连接失败（重试 {max_retries} 次）: {e}"
+                        ) from e
+        finally:
+            if locked:
+                try:
+                    self._write_lock.release()
                 except Exception:
                     pass
-                self._lock_file = None
 
     def _ensure_tables(self, conn):
         """Create tables if absent. Only called in write mode."""

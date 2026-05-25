@@ -1,0 +1,73 @@
+<h2>Hot Stock Agent Web 化第一版：接入方式选择</h2>
+<p class="subtitle">目标是让 Antigravity 接手时边界清楚：先把页面、后台、数据库跑起来，同时保护现有策略逻辑不被重写坏。</p>
+
+<div class="section">
+  <div class="mockup">
+    <div class="mockup-header">推荐架构草图</div>
+    <div class="mockup-body">
+      <div style="display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:12px;align-items:stretch">
+        <div class="placeholder" style="min-height:120px">
+          <strong>React/Vite 页面</strong><br>
+          今日工作台、盘前筛选、买入计划、持仓盯盘、回测中心、数据管理
+        </div>
+        <div class="placeholder" style="min-height:120px">
+          <strong>FastAPI 后台</strong><br>
+          API、任务编排、权限边界、运行日志、现有流程适配器
+        </div>
+        <div class="placeholder" style="min-height:120px">
+          <strong>本地数据</strong><br>
+          SQLite 业务账本<br>DuckDB 行情仓库
+        </div>
+      </div>
+      <div style="margin-top:12px" class="placeholder">
+        现有 hot_stock_agent：盘前、盘中、复盘、候选池、策略、报告、回测逻辑
+      </div>
+    </div>
+  </div>
+</div>
+
+<h3>三种接入方式</h3>
+<div class="options">
+  <div class="option" data-choice="a" onclick="toggleSelect(this)">
+    <div class="letter">A</div>
+    <div class="content">
+      <h3>脚本外壳型</h3>
+      <p>FastAPI 直接调用现有命令行脚本，读取输出文件，再展示到页面。最快，但长期会受文件路径、输出格式、运行状态影响。</p>
+    </div>
+  </div>
+  <div class="option" data-choice="b" onclick="toggleSelect(this)">
+    <div class="letter">B</div>
+    <div class="content">
+      <h3>服务适配型（推荐）</h3>
+      <p>保留现有脚本，同时新增 service 层，把盘前、盘中、买入计划、盯盘、回测封装成稳定 Python 接口；FastAPI 调 service。</p>
+    </div>
+  </div>
+  <div class="option" data-choice="c" onclick="toggleSelect(this)">
+    <div class="letter">C</div>
+    <div class="content">
+      <h3>全面重构型</h3>
+      <p>直接把现有 agent 全部重构成 Web 原生服务。最终形态最好，但第一版风险高，容易把已经验证过的策略逻辑改坏。</p>
+    </div>
+  </div>
+</div>
+
+<div class="pros-cons">
+  <div class="pros">
+    <h4>推荐 B 的原因</h4>
+    <ul>
+      <li>页面和后台能快速落地</li>
+      <li>现有脚本仍可独立运行</li>
+      <li>后续 Antigravity 可以逐步替换内部实现</li>
+      <li>更容易测试和追溯</li>
+    </ul>
+  </div>
+  <div class="cons">
+    <h4>第一版避免</h4>
+    <ul>
+      <li>直接自动下单</li>
+      <li>把实时失败结果用历史数据伪装</li>
+      <li>一上来全量分钟线入库</li>
+      <li>边做页面边大改策略权重</li>
+    </ul>
+  </div>
+</div>

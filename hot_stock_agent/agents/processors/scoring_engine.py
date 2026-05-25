@@ -42,6 +42,7 @@ def calculate_scores(
             weights["institutional"] * r1_inst
         )
         total = _apply_context_adjustment(total, s)
+        s["first_score"] = round(total, 1)
         round1_scores.append((code, total))
 
     round1_scores.sort(key=lambda x: x[1], reverse=True)

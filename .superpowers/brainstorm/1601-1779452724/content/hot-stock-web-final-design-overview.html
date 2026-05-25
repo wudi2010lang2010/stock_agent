@@ -1,0 +1,77 @@
+<h2>Hot Stock Agent Web 系统设计概览</h2>
+<p class="subtitle">第一版目标：本机单用户系统，把筛选、买入计划、成交确认、持仓盯盘、数据同步和回测统计放到网页里。</p>
+
+<div class="section">
+  <div class="mockup">
+    <div class="mockup-header">系统边界</div>
+    <div class="mockup-body">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px">
+        <div class="placeholder"><strong>React/Vite 前端</strong><br>工作台、筛选、计划、持仓、回测、数据管理</div>
+        <div class="placeholder"><strong>FastAPI 后台</strong><br>API、任务调度、服务适配、通知、日志</div>
+        <div class="placeholder"><strong>本地存储</strong><br>SQLite 业务账本<br>DuckDB 行情仓库</div>
+      </div>
+      <div style="margin-top:12px" class="placeholder">
+        hot_stock_agent 现有能力保留：盘前、盘中、复盘、候选池、Top5 策略、报告、回测逻辑
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>第一版页面</h3>
+  <div class="cards">
+    <div class="card">
+      <div class="card-body"><h3>今日工作台</h3><p>市场状态、最近筛选、Top5、持仓提醒、任务状态。</p></div>
+    </div>
+    <div class="card">
+      <div class="card-body"><h3>盘前筛选</h3><p>一键运行盘前流程，查看候选池、Top10、Top5 和策略理由。</p></div>
+    </div>
+    <div class="card">
+      <div class="card-body"><h3>买入计划</h3><p>把 Top5 加入计划，真实买入后手动确认成交。</p></div>
+    </div>
+    <div class="card">
+      <div class="card-body"><h3>持仓盯盘</h3><p>实时状态、止盈止损、移动止盈、风险提醒、手动卖出记录。</p></div>
+    </div>
+    <div class="card">
+      <div class="card-body"><h3>回测中心</h3><p>先做策略记忆统计，再做严格历史重放回测。</p></div>
+    </div>
+    <div class="card">
+      <div class="card-body"><h3>数据管理</h3><p>Tushare 同步、数据缺口、同步进度、质量报告。</p></div>
+    </div>
+  </div>
+</div>
+
+<div class="section">
+  <h3>已锁定决策</h3>
+  <div class="options" data-multiselect>
+    <div class="option selected"><div class="letter">1</div><div class="content"><h3>部署</h3><p>本机单用户，localhost 访问，不做登录。</p></div></div>
+    <div class="option selected"><div class="letter">2</div><div class="content"><h3>交易</h3><p>系统生成买入计划；用户真实买入后手动确认成交；不自动下单。</p></div></div>
+    <div class="option selected"><div class="letter">3</div><div class="content"><h3>数据</h3><p>日线做全 A 股近 3 年底座；分钟线只存候选池、Top10、持仓和自选重点股近 30-60 个交易日。</p></div></div>
+    <div class="option selected"><div class="letter">4</div><div class="content"><h3>数据库</h3><p>SQLite 存操作账本，DuckDB 存历史行情和回测数据。</p></div></div>
+    <div class="option selected"><div class="letter">5</div><div class="content"><h3>任务</h3><p>手动触发 + 本地定时任务，页面展示状态和失败原因。</p></div></div>
+    <div class="option selected"><div class="letter">6</div><div class="content"><h3>提醒</h3><p>网页内提醒 + Windows 桌面通知。</p></div></div>
+  </div>
+</div>
+
+<div class="pros-cons">
+  <div class="pros">
+    <h4>Antigravity 第一阶段要交付</h4>
+    <ul>
+      <li>FastAPI 服务骨架和 React 页面骨架</li>
+      <li>SQLite / DuckDB 初始化和迁移</li>
+      <li>现有 hot_stock_agent service 适配层</li>
+      <li>盘前筛选、买入确认、持仓提醒主链路</li>
+      <li>数据同步状态和任务日志</li>
+    </ul>
+  </div>
+  <div class="cons">
+    <h4>第一版明确不做</h4>
+    <ul>
+      <li>自动下单</li>
+      <li>云服务器部署</li>
+      <li>账号权限体系</li>
+      <li>全 A 股全量分钟线仓库</li>
+      <li>重写策略权重和交易规则</li>
+    </ul>
+  </div>
+</div>

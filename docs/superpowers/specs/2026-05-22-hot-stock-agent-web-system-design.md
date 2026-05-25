@@ -1,11 +1,26 @@
 # Hot Stock Agent Web 本机系统设计
 
+> **文档状态：历史设计，仅作背景参考。**
+>
+> 本文档保留本机单用户、React + Vite、FastAPI、SQLite + DuckDB、不自动下单、手动触发与本地任务等高层决策。
+> 但本文档不再作为 Web 系统实现的执行基线。
+>
+> 当前唯一设计基线是：
+> `docs/superpowers/specs/2026-05-22-hot-stock-agent-web-db-first-design.md`
+>
+> 当前 P-1 返工执行计划是：
+> `docs/superpowers/plans/2026-05-23-hot-stock-agent-web-p1-redo-claude-code-plan.md`
+>
+> 如本文档与 DB-first 设计或 P-1 返工计划冲突，一律以后两者为准。
+> 特别是：Web 不得以 `.md` / `.json` 作为主数据源，数据库必须作为业务唯一主存储，Top1-3 / Top4-10 / Top11-20 的原报告语义必须按 DB-first 设计执行。
+
 ## 0. 修订记录
 
 | 版本 | 日期 | 说明 |
 |---|---|---|
 | v1 | 2026-05-22 | 初版 Web 本机系统设计 |
 | v2 | 2026-05-22 | 吸收 Antigravity 设计审查意见，收缩 MVP 范围，补充 DuckDB 写锁、Tushare 限流、复权因子、异步任务和提醒降级策略 |
+| v3 | 2026-05-23 | 标记本文档为历史设计；当前执行基线切换到 DB-first 设计与 P-1 返工计划 |
 
 ## 1. 背景
 

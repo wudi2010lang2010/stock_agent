@@ -38,6 +38,9 @@ def build_snapshot_rows(
         buy_trigger = item.get("reason_short", "")
         reference_price = _extract_reference_price(code, daily_basic_df)
 
+        trading_strategy = item.get("trading_strategy", {})
+        trading_strategy_json = json.dumps(trading_strategy, ensure_ascii=False) if isinstance(trading_strategy, dict) else str(trading_strategy)
+
         score_details = json.dumps({
             "rank": rank, "first_score": first_score, "final_score": total_score,
             "reason_short": buy_trigger,
@@ -57,6 +60,7 @@ def build_snapshot_rows(
             "score_details_json": score_details,
             "theme": theme,
             "buy_trigger_condition": buy_trigger,
+            "trading_strategy_json": trading_strategy_json,
             "reference_price": reference_price,
             "reference_price_source": "close_price" if reference_price > 0 else "unavailable",
             "reference_price_time": trade_date if reference_price > 0 else "",
@@ -87,13 +91,13 @@ def write_snapshots(conn, rows: list[dict]) -> None:
             INSERT OR REPLACE INTO strategy_snapshots (
                 snapshot_id, run_id, trade_date, rank, candidate_bucket,
                 code, name, layer, total_score, first_score, score_details_json,
-                theme, buy_trigger_condition, reference_price,
-                reference_price_source, reference_price_time, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                theme, buy_trigger_condition, trading_strategy_json,
+                reference_price, reference_price_source, reference_price_time, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             row["snapshot_id"], row["run_id"], row["trade_date"], row["rank"],
             row["candidate_bucket"], row["code"], row["name"], row["layer"],
             row["total_score"], row["first_score"], row["score_details_json"],
-            row["theme"], row["buy_trigger_condition"], row["reference_price"],
-            row["reference_price_source"], row["reference_price_time"], row["created_at"],
+            row["theme"], row["buy_trigger_condition"], row.get("trading_strategy_json", "{}"),
+            row["reference_price"], row["reference_price_source"], row["reference_price_time"], row["created_at"],
         ))

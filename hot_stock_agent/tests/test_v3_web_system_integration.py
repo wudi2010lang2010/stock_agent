@@ -12,7 +12,9 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(
 from hot_stock_agent.storage.sqlite_store import SQLiteStore
 from hot_stock_agent.storage.duckdb_store import DuckDBStore, DuckDBLockError
 from hot_stock_agent.services.task_service import TaskService
-from hot_stock_agent.services.backtest_service import BacktestService
+from hot_stock_agent.services.strategy_memory_service import StrategyMemoryService
+from hot_stock_agent.services.strategy_outcome_service import StrategyOutcomeService
+from hot_stock_agent.services.strategy_metrics_service import StrategyMetricsService
 
 @pytest.fixture
 def temp_sqlite():
@@ -157,16 +159,19 @@ def test_flexible_adj_factor(temp_duckdb):
     assert factor3 == 1.15
     assert basis_date3 == '20260520'
 
-def test_strategy_memory_pending_exclusion(temp_duckdb):
+def test_strategy_memory_pending_exclusion(tmp_path, temp_duckdb):
     """
     测试 3: 验证未完成观察窗口 pending 动态排除与零污染收益统计。
-    1. 在 DuckDB 中写入一条盘前快照：(snapshot_date='20260501', code='000001.SZ')
+    1. 在 DuckDB 中写入一条盘前快照：(trade_date='20260501', code='000001.SZ')
     2. 在 daily_quotes 中为 000001.SZ 注入 4 条报价序列（即未来行情长度为 4）
-    3. 运行 BacktestService.recompute_strategy_memory()
-    4. 验证 outcomes 的 1d, 3d 结转为 completed，5d, 10d 结转为 pending
-    5. 调用 get_statistics()
-    6. 验证 pending 状态的 5d, 10d 胜率与收益统计中该记录被完美排除，没有把 0% 或 pending 当做收益分母。
+    3. 通过 P4 StrategyMemoryService 同步快照 → SQLite
+    4. 通过 StrategyOutcomeService 计算前向收益
+    5. 验证 outcomes 的 1d, 3d 为 success，5d, 10d 为 pending
+    6. 通过 StrategyMetricsService 重建指标
+    7. 验证 pending 状态的 5d, 10d 被完美排除
     """
+    sqlite_store = SQLiteStore(str(tmp_path / "p4_test.db"))
+
     # 1. 写入 snapshot
     with temp_duckdb.get_conn(write_mode=True) as conn:
         conn.execute("""
@@ -174,7 +179,7 @@ def test_strategy_memory_pending_exclusion(temp_duckdb):
             VALUES ('snap_01', '20260501', '000001.SZ', '平安银行', 90.0, '{}', '大金融', '价格回踩', '2026-05-01 09:15:00')
         """)
 
-        # 2. 写入 4 条价格序列
+        # 2. 写入 4 条价格序列（未来行情长度=4，5d/10d 不够）
         prices = [
             ('20260501', 10.0), ('20260502', 11.0), ('20260503', 12.0), ('20260504', 13.0)
         ]
@@ -184,47 +189,46 @@ def test_strategy_memory_pending_exclusion(temp_duckdb):
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, ('000001.SZ', d, p, p, p, p, p, p, 0.0, 0.0, 100.0, 1000.0, p, p, p))
 
-    backtest_service = BacktestService(temp_duckdb)
-    
-    # 3. 运行重算
-    recompute_res = backtest_service.recompute_strategy_memory()
-    assert recompute_res["status"] == "success"
-    assert recompute_res["processed"] == 1
-    
-    # 4. 验证 outcomes 的数据完整性
-    with temp_duckdb.get_conn(write_mode=False) as conn:
-        outcomes = conn.execute("SELECT * FROM strategy_outcomes WHERE snapshot_id = 'snap_01'").fetchone()
-    assert outcomes is not None
-    
-    # pnl_1d = (11.0 - 10.0)/10.0 = 0.1
-    # pnl_3d = (13.0 - 10.0)/10.0 = 0.3
-    assert abs(outcomes[2] - 0.1) < 0.0001
-    assert abs(outcomes[3] - 0.3) < 0.0001
-    assert outcomes[4] is None
-    assert outcomes[5] is None
-    assert outcomes[6] == 'completed'
-    assert outcomes[7] == 'completed'
-    assert outcomes[8] == 'pending'
-    assert outcomes[9] == 'pending'
-    
-    # 5. 验证 get_statistics() 的排除效果
-    stats = backtest_service.get_statistics('all')
-    
-    assert stats["metrics"]["1d"]["count"] == 1
-    assert stats["metrics"]["1d"]["win_rate"] == 1.0
-    assert abs(stats["metrics"]["1d"]["avg_pnl"] - 0.1) < 0.0001
-    
-    assert stats["metrics"]["3d"]["count"] == 1
-    assert stats["metrics"]["3d"]["win_rate"] == 1.0
-    assert abs(stats["metrics"]["3d"]["avg_pnl"] - 0.3) < 0.0001
-    
-    assert stats["metrics"]["5d"]["count"] == 0
-    assert stats["metrics"]["5d"]["win_rate"] == 0.0
-    assert stats["metrics"]["5d"]["avg_pnl"] == 0.0
-    
-    assert stats["metrics"]["10d"]["count"] == 0
-    assert stats["metrics"]["10d"]["win_rate"] == 0.0
-    assert stats["metrics"]["10d"]["avg_pnl"] == 0.0
+    # 3. P4 同步快照到 SQLite
+    memory_service = StrategyMemoryService(sqlite_store, temp_duckdb)
+    sync_res = memory_service.sync_memory_items()
+    assert sync_res["status"] == "success"
+    assert sync_res["items_created"] >= 1
+
+    # 4. P4 计算前向收益（horizons=1,3,5,10 默认）
+    outcome_service = StrategyOutcomeService(sqlite_store, temp_duckdb)
+    comp_res = outcome_service.compute_due_outcomes()
+    assert comp_res["status"] == "success"
+
+    # 验证 outcomes：1d=success, 3d=success, 5d=pending, 10d=pending
+    with sqlite_store.get_conn() as conn:
+        for horizon, expected_status in [(1, "success"), (3, "success"), (5, "pending"), (10, "pending")]:
+            row = conn.execute(
+                "SELECT data_status, close_return_pct FROM strategy_memory_outcomes WHERE memory_id = 'mem_snap_01' AND horizon_days = ?",
+                (horizon,),
+            ).fetchone()
+            assert row is not None, f"horizon={horizon} not found"
+            assert row["data_status"] == expected_status, f"horizon={horizon}: expected {expected_status}, got {row['data_status']}"
+            if expected_status == "success":
+                assert row["close_return_pct"] is not None
+
+    # 5. P4 重建聚合指标
+    metrics_service = StrategyMetricsService(sqlite_store, temp_duckdb)
+    met_res = metrics_service.rebuild_metrics(metric_date="20260504")
+    assert met_res["status"] == "success"
+
+    # 6. 验证 pending 排除（win_rate 仅包含 success 的行）
+    dash = metrics_service.get_metrics_dashboard(window_name="all", horizon_days=5)
+    summary = dash["summary"]
+    assert summary["success_count"] == 0, "5d horizon should have 0 success outcomes (only pending)"
+    assert summary["sample_count"] == 1, "1 pending outcome counted in total"
+    assert summary["win_rate_profit_5"] == 0.0
+
+    dash_1d = metrics_service.get_metrics_dashboard(window_name="all", horizon_days=1)
+    assert dash_1d["summary"]["sample_count"] == 1, "1d horizon should have 1 total outcome"
+    assert dash_1d["summary"]["success_count"] == 1, "1d horizon should have 1 success outcome"
+    assert dash_1d["summary"]["win_rate_profit_3"] == 1.0
+    assert dash_1d["summary"]["avg_close_return_pct"] == 10.0  # (11-10)/10*100
 
 def test_duckdb_bypass_lock_for_external_scripts(temp_duckdb):
     """
@@ -252,3 +256,36 @@ def test_duckdb_bypass_lock_for_external_scripts(temp_duckdb):
     with temp_duckdb.get_conn(write_mode=False) as conn:
         row = conn.execute("SELECT name FROM stock_basic WHERE code='LOCK_TEST'").fetchone()
         assert row[0] == "pass"
+
+def test_health_endpoint_returns_200(tmp_path, monkeypatch):
+    """
+    测试 5: 验证后端启动后 /api/v1/health 端点返回 200。
+    使用临时数据库与禁用 monitor 隔离，绝不触碰生产数据库。
+    """
+    import os, sys
+
+    sqlite_path = str(tmp_path / "test_web_system.db")
+    duckdb_path = str(tmp_path / "test_quotes.duckdb")
+    pid_file = str(tmp_path / "test_web_server.pid")
+
+    monkeypatch.setenv("HSA_SQLITE_PATH", sqlite_path)
+    monkeypatch.setenv("HSA_DUCKDB_PATH", duckdb_path)
+    monkeypatch.setenv("HSA_PID_FILE", pid_file)
+    monkeypatch.setenv("HSA_DISABLE_MONITOR", "1")
+
+    # 清除模块缓存，确保以新路径重新加载
+    for key in list(sys.modules.keys()):
+        if key == "hot_stock_agent.web.backend.app" or key.startswith("hot_stock_agent.web.backend.app."):
+            del sys.modules[key]
+
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+    from hot_stock_agent.web.backend.app import app
+    from fastapi.testclient import TestClient
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/health")
+        assert response.status_code == 200, f"健康检查失败: {response.status_code} {response.text}"
+        data = response.json()
+        assert data["status"] == "healthy"
+        assert "time" in data
+        assert "pid" in data

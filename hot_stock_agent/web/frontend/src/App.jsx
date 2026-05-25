@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import './App.css'
 
-const API_BASE = 'http://127.0.0.1:8000/api/v1';
+const API_BASE = '/api/v1';
 
 function App() {
   const [activeTab, setActiveTab] = useState('workbench');
@@ -10,6 +10,10 @@ function App() {
   const [token, setToken] = useState('');
   const [qpm, setQpm] = useState(60);
   const [notification, setNotification] = useState(0);
+  const [llmProvider, setLlmProvider] = useState('');
+  const [llmApiBase, setLlmApiBase] = useState('');
+  const [llmApiKey, setLlmApiKey] = useState('');
+  const [llmModel, setLlmModel] = useState('');
   const [isTestingToken, setIsTestingToken] = useState(false);
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   
@@ -68,10 +72,27 @@ function App() {
   const pollerRef = useRef(null);
   const syncPollerRef = useRef(null);
   
+  // P-2 盘前决策 DTO 状态
+  const [decisionData, setDecisionData] = useState(null);
+  const [isLoadingDecision, setIsLoadingDecision] = useState(false);
+  const [isRunningAIReview, setIsRunningAIReview] = useState(false);
+  const [aiReviewStatus, setAiReviewStatus] = useState('idle'); // idle | loading | success | failed | not_configured
+
   // 回测与策略记忆状态
-  const [backtestTimeFrame, setBacktestTimeFrame] = useState('all');
+  const [backtestTimeFrame, setBacktestTimeFrame] = useState('1m');
+  const [backtestHorizon, setBacktestHorizon] = useState(5);
   const [backtestStats, setBacktestStats] = useState(null);
   const [isRecomputingBacktest, setIsRecomputingBacktest] = useState(false);
+
+  // P-3 持仓仪表盘状态
+  const [dashboardData, setDashboardData] = useState(null);
+  const [isLoadingDashboard, setIsLoadingDashboard] = useState(false);
+  const [showExitStrategyDialog, setShowExitStrategyDialog] = useState(false);
+  const [selectedPosForStrategy, setSelectedPosForStrategy] = useState(null);
+  const [strategyForm, setStrategyForm] = useState({});
+  const [isSavingStrategy, setIsSavingStrategy] = useState(false);
+  const [isRunningMonitor, setIsRunningMonitor] = useState(false);
+  const [lastMonitorResult, setLastMonitorResult] = useState(null);
 
   // 播放清脆的警报声音 (使用 Web Audio API，无需静态资源)
   const playAlertSound = () => {
@@ -102,6 +123,48 @@ function App() {
     }, 4000);
   };
 
+  // 恢复运行中/最近完成的任务
+  async function resumeRunningTask(date) {
+    // 优先从 localStorage 恢复上次运行的 task_id
+    const saved = localStorage.getItem('hsa_last_task');
+    if (saved) {
+      try {
+        const { taskId: savedId, date: savedDate } = JSON.parse(saved);
+        if (savedDate === date) {
+          // 尝试恢复
+          const res = await fetch(`${API_BASE}/tasks/${savedId}`);
+          if (res.ok) {
+            const data = await res.json();
+            if (data.status === 'running') {
+              setTaskId(savedId);
+              setTaskStatus('running');
+              setIsRunning(true);
+              setProgress(data.progress || 50);
+              setLogs(data.logs || '');
+              startTaskPoller(savedId);
+              return;
+            }
+          }
+        }
+      } catch (e) { console.error('Failed to resume task:', e); }
+    }
+
+    // 兜底：查询后端是否有正在运行的工作流
+    try {
+      const res = await fetch(`${API_BASE}/premarket/runs?trade_date=${date}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      const runningRun = data.runs?.find(r => r.status === 'running' && r.task_id);
+      if (runningRun) {
+        setTaskId(runningRun.task_id);
+        setTaskStatus('running');
+        setIsRunning(true);
+        setProgress(50);
+        startTaskPoller(runningRun.task_id);
+      }
+    } catch { /* ignore resume errors */ }
+  }
+
   // 1. 初始化时获取系统配置、买入计划、持仓列表、盘前预测结果
   useEffect(() => {
     fetchSettings();
@@ -109,7 +172,9 @@ function App() {
     fetchPositions();
     fetchPremarketResults(tradeDate);
     fetchSyncStatus();
-    
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    resumeRunningTask(tradeDate);
+
     return () => {
       if (pollerRef.current) clearInterval(pollerRef.current);
       if (syncPollerRef.current) clearInterval(syncPollerRef.current);
@@ -118,7 +183,11 @@ function App() {
   }, []);
 
   // 警报高频轮询与盘中价格刷新 (警报 5 秒，持仓 10 秒)
+  const pollingMountedRef = useRef(false);
   useEffect(() => {
+    if (pollingMountedRef.current) return;
+    pollingMountedRef.current = true;
+
     async function fetchUnreadAlerts() {
       try {
         const res = await fetch(`${API_BASE}/trading/alerts?unread_only=true`);
@@ -178,6 +247,10 @@ function App() {
         setToken(data.tushare_token || '');
         setQpm(data.qpm_limit || 60);
         setNotification(data.windows_notification_enabled || 0);
+        setLlmProvider(data.llm_provider || '');
+        setLlmApiBase(data.llm_api_base || '');
+        setLlmApiKey(data.llm_api_key || '');
+        setLlmModel(data.llm_model || '');
       }
     } catch (e) { console.error(e);
       addToast('error', '获取系统设置失败，请检查后端 API');
@@ -188,22 +261,31 @@ function App() {
   const handleSaveSettings = async () => {
     setIsSavingSettings(true);
     try {
+      // 仅发送有实际内容的字段，避免空值 / 脱敏值覆盖现有配置
+      const body = {
+        qpm_limit: qpm,
+        windows_notification_enabled: notification,
+      };
+      if (token && token !== '******') body.tushare_token = token;
+      if (llmProvider) body.llm_provider = llmProvider;
+      if (llmApiBase) body.llm_api_base = llmApiBase;
+      if (llmApiKey && llmApiKey !== '******') body.llm_api_key = llmApiKey;
+      if (llmModel) body.llm_model = llmModel;
+
       const res = await fetch(`${API_BASE}/settings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tushare_token: token,
-          qpm_limit: qpm,
-          windows_notification_enabled: notification
-        })
+        body: JSON.stringify(body)
       });
       if (res.ok) {
         addToast('success', '配置保存成功！');
+        fetchSettings(); // 刷新以显示脱敏值
       } else {
-        addToast('error', '配置保存失败');
+        const err = await res.json().catch(() => ({}));
+        addToast('error', err.detail || '配置保存失败，状态码: ' + res.status);
       }
     } catch (e) { console.error(e);
-      addToast('error', '连接服务器失败');
+      addToast('error', '连接服务器失败，请确认后端服务已启动 (后端服务)');
     } finally {
       setIsSavingSettings(false);
     }
@@ -244,7 +326,7 @@ function App() {
         addToast('error', err.detail || 'Token 格式校验未通过，请检查');
       }
     } catch (e) { console.error(e);
-      addToast('error', '连接后端超时，请检查服务是否开启');
+      addToast('error', '连接后端超时，请检查后端是否启动 (后端服务)');
     } finally {
       setIsTestingToken(false);
     }
@@ -326,10 +408,10 @@ function App() {
     }
   };
 
-  // 拉取回测与策略记忆统计
-  async function fetchBacktestStats(tf = 30) {
+  // 拉取策略记忆仪表盘（P4）
+  async function fetchBacktestStats(window = '1m', horizon = 5) {
     try {
-      const res = await fetch(`${API_BASE}/backtest/statistics?time_frame=${tf}`);
+      const res = await fetch(`${API_BASE}/strategy-memory/dashboard?window=${window}&horizon=${horizon}`);
       if (res.ok) {
         const data = await res.json();
         setBacktestStats(data);
@@ -339,23 +421,114 @@ function App() {
     }
   };
 
-  // 手动触发策略记忆收益率前向重算
+  // P-3 拉取持仓仪表盘数据
+  async function fetchDashboard() {
+    setIsLoadingDashboard(true);
+    try {
+      const res = await fetch(`${API_BASE}/trading/position-dashboard`);
+      if (res.ok) {
+        const data = await res.json();
+        setDashboardData(data);
+      }
+    } catch (e) { console.error(e);
+      addToast('error', '获取持仓仪表盘数据失败');
+    } finally {
+      setIsLoadingDashboard(false);
+    }
+  };
+
+  // P-3 打开离场策略编辑 Dialog
+  const openExitStrategyDialog = (pos) => {
+    setSelectedPosForStrategy(pos);
+    setStrategyForm({
+      stop_loss_pct: pos.stop_loss_pct ?? '',
+      target_profit_pct: pos.target_profit_pct ?? '',
+      trailing_trigger_pct: pos.trailing_trigger_pct ?? '',
+      trailing_drawdown_pct: pos.trailing_drawdown_pct ?? '',
+    });
+    setShowExitStrategyDialog(true);
+  };
+
+  // P-3 保存离场策略
+  const handleSaveExitStrategy = async () => {
+    if (!selectedPosForStrategy) return;
+    setIsSavingStrategy(true);
+    const body = {};
+    if (strategyForm.stop_loss_pct !== '') body.stop_loss_pct = parseFloat(strategyForm.stop_loss_pct);
+    if (strategyForm.target_profit_pct !== '') body.target_profit_pct = parseFloat(strategyForm.target_profit_pct);
+    if (strategyForm.trailing_trigger_pct !== '') body.trailing_trigger_pct = parseFloat(strategyForm.trailing_trigger_pct);
+    if (strategyForm.trailing_drawdown_pct !== '') body.trailing_drawdown_pct = parseFloat(strategyForm.trailing_drawdown_pct);
+    try {
+      const res = await fetch(`${API_BASE}/trading/positions/${selectedPosForStrategy.position_id}/exit-strategy`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        addToast('success', `离场策略已更新`);
+        setShowExitStrategyDialog(false);
+        fetchDashboard();
+      } else {
+        const err = await res.json();
+        addToast('error', err.detail || '保存策略失败');
+      }
+    } catch (e) { console.error(e);
+      addToast('error', '网络异常');
+    } finally {
+      setIsSavingStrategy(false);
+    }
+  };
+
+  // P-3 手动触发盯盘
+  const handleRunMonitorOnce = async () => {
+    if (isRunningMonitor) return;
+    setIsRunningMonitor(true);
+    setLastMonitorResult(null);
+    try {
+      const res = await fetch(`${API_BASE}/trading/monitor/run-once`, { method: 'POST' });
+      if (res.ok) {
+        const data = await res.json();
+        setLastMonitorResult(data);
+        addToast('success', `盯盘完成：检查 ${data.positions_checked} 个持仓，创建 ${data.alerts_created} 个提醒`);
+        fetchDashboard();
+      } else {
+        addToast('error', '盯盘执行失败');
+      }
+    } catch (e) { console.error(e);
+      addToast('error', '网络异常');
+    } finally {
+      setIsRunningMonitor(false);
+    }
+  };
+
+  // P4: 一键同步快照 → 前向收益 → 聚合指标
   const handleRecomputeBacktest = async () => {
     if (isRecomputingBacktest) return;
     setIsRecomputingBacktest(true);
-    addToast('success', '策略前向收益重算任务已启动，正在 DuckDB 引擎中极速更新...');
+    addToast('success', '🔄 开始 P4 策略记忆同步与收益重算...');
     try {
-      const res = await fetch(`${API_BASE}/backtest/recompute`, { method: 'POST' });
-      if (res.ok) {
-        const data = await res.json();
-        addToast('success', `✨ 策略记忆重算成功！共处理并更新了 ${data.processed} 条记录。`);
-        fetchBacktestStats();
-      } else {
-        const err = await res.json();
-        addToast('error', err.detail || '重算失败，行情数据库忙或写锁冲突');
-      }
+      // 1) 同步策略快照
+      const syncRes = await fetch(`${API_BASE}/strategy-memory/sync`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      });
+      if (!syncRes.ok) throw new Error('同步失败');
+      const syncData = await syncRes.json();
+
+      // 2) 计算前向收益
+      const outRes = await fetch(`${API_BASE}/strategy-memory/compute-outcomes`, { method: 'POST' });
+      if (!outRes.ok) throw new Error('收益计算失败');
+      const outData = await outRes.json();
+
+      // 3) 重算聚合指标
+      const metRes = await fetch(`${API_BASE}/strategy-memory/rebuild-metrics`, { method: 'POST' });
+      if (!metRes.ok) throw new Error('指标重算失败');
+      const metData = await metRes.json();
+
+      addToast('success', `✨ 策略记忆重算成功！同步 ${syncData.items_created + syncData.items_updated} 项，收益 ${outData.computed} 条，指标 ${metData.metrics_written} 组`);
+      fetchBacktestStats(backtestTimeFrame, backtestHorizon);
     } catch (e) { console.error(e);
-      addToast('error', '连接后端超时，请检查服务是否开启');
+      addToast('error', '重算失败: ' + e.message);
     } finally {
       setIsRecomputingBacktest(false);
     }
@@ -365,9 +538,9 @@ function App() {
   useEffect(() => {
     if (activeTab === 'backtest') {
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      fetchBacktestStats(backtestTimeFrame);
+      fetchBacktestStats(backtestTimeFrame, backtestHorizon);
     }
-  }, [activeTab, backtestTimeFrame]);
+  }, [activeTab, backtestTimeFrame, backtestHorizon]);
 
   // 拉取买入计划
   async function fetchBuyPlans() {
@@ -395,6 +568,63 @@ function App() {
     }
   };
 
+  // P-2 拉取盘前决策 DTO
+  async function fetchPremarketDecision(date) {
+    setIsLoadingDecision(true);
+    try {
+      const res = await fetch(`${API_BASE}/premarket/decision?trade_date=${date}`);
+      if (res.ok) {
+        const data = await res.json();
+        setDecisionData(data);
+      } else {
+        addToast('error', '获取盘前决策数据失败');
+      }
+    } catch (e) {
+      console.error('获取盘前决策 DTO 失败:', e);
+    } finally {
+      setIsLoadingDecision(false);
+    }
+  }
+
+  // P-2 AI 评审
+  const handleRunAIReview = async () => {
+    if (!decisionData?.run?.run_id || isRunningAIReview) return;
+    setIsRunningAIReview(true);
+    setAiReviewStatus('loading');
+    try {
+      const res = await fetch(`${API_BASE}/premarket/ai-review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          trade_date: decisionData.trade_date,
+          run_id: decisionData.run.run_id,
+          scope: 'premarket_decision'
+        })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.status === 'not_configured') {
+          setAiReviewStatus('not_configured');
+          addToast('warn', 'AI 评审未配置: ' + (data.message || '请在系统设置中配置大模型服务'));
+        } else if (data.status === 'success') {
+          setAiReviewStatus('success');
+          addToast('success', 'AI 盘前复核完成！');
+          fetchPremarketDecision(tradeDate);
+        } else {
+          setAiReviewStatus('failed');
+          addToast('error', 'AI 评审失败: ' + (data.message || '未知错误'));
+        }
+      } else {
+        setAiReviewStatus('failed');
+      }
+    } catch {
+      setAiReviewStatus('failed');
+      addToast('error', 'AI 评审请求异常');
+    } finally {
+      setIsRunningAIReview(false);
+    }
+  };
+
   // 拉取盘前预测结果
   async function fetchPremarketResults(date) {
     try {
@@ -414,7 +644,8 @@ function App() {
     setIsRunning(true);
     setProgress(0);
     setLogs('');
-    setTaskStatus('running');
+    setTaskStatus('');
+    localStorage.removeItem('hsa_last_task');
     
     try {
       const res = await fetch(`${API_BASE}/premarket/run`, {
@@ -426,11 +657,16 @@ function App() {
       if (res.ok) {
         const data = await res.json();
         setTaskId(data.task_id);
+        localStorage.setItem('hsa_last_task', JSON.stringify({ taskId: data.task_id, date: tradeDate }));
         addToast('success', '盘前筛选任务已成功拉起，正在后台并发计算...');
         startTaskPoller(data.task_id);
       } else {
         const err = await res.json();
-        addToast('error', err.detail || '启动盘前筛选失败');
+        if (res.status === 409) {
+          addToast('warn', '已有盘前任务正在运行中，请等待完成后再试。');
+        } else {
+          addToast('error', err.detail || '启动盘前筛选失败');
+        }
         setIsRunning(false);
         setTaskStatus('failed');
       }
@@ -470,11 +706,13 @@ function App() {
           if (data.status === 'success') {
             clearInterval(pollerRef.current);
             setIsRunning(false);
+            localStorage.removeItem('hsa_last_task');
             addToast('success', '✨ 盘前筛选全部计算完成，Top20 快照已成功存盘！');
             fetchPremarketResults(tradeDate);
           } else if (['failed', 'cancelled', 'interrupted'].includes(data.status)) {
             clearInterval(pollerRef.current);
             setIsRunning(false);
+            localStorage.removeItem('hsa_last_task');
             addToast('error', `任务终止。状态: ${data.status}，原因: ${data.error_message || '未知'}`);
           }
         }
@@ -512,7 +750,11 @@ function App() {
           name: stock.name,
           price: stock.reference_price, // 强制使用参考价
           quantity: 100, // 初始 1 手
-          source: 'top5',
+          source: 'core_candidate',
+          source_snapshot_id: stock.snapshot_id,
+          reference_price: stock.reference_price,
+          reference_price_source: stock.reference_price_source || 'close_price',
+          reference_price_time: stock.reference_price_time || tradeDate,
           notes: `由盘前核心池条件化交易计划智能克隆。题材: ${stock.theme || '无'}`
         })
       });
@@ -548,6 +790,10 @@ function App() {
           price: selectedStockForUpgrade.reference_price,
           quantity: 100,
           source: 'upgrade_backup',
+          source_snapshot_id: selectedStockForUpgrade.snapshot_id,
+          reference_price: selectedStockForUpgrade.reference_price,
+          reference_price_source: selectedStockForUpgrade.reference_price_source || 'close_price',
+          reference_price_time: selectedStockForUpgrade.reference_price_time || tradeDate,
           upgrade_reason: upgradeReason,
           notes: `由盘前备选池强制提升为买入计划。题材: ${selectedStockForUpgrade.theme || '无'}。原由: ${upgradeReason}`
         })
@@ -703,11 +949,20 @@ function App() {
 
       {/* 导航标签 */}
       <div className="tabs-navigation">
-        <button 
+        <button
           className={`tab-btn ${activeTab === 'workbench' ? 'active' : ''}`}
           onClick={() => setActiveTab('workbench')}
         >
           📈 今日工作台
+        </button>
+        <button
+          className={`tab-btn ${activeTab === 'decision' ? 'active' : ''}`}
+          onClick={() => {
+            setActiveTab('decision');
+            fetchPremarketDecision(tradeDate);
+          }}
+        >
+          🎯 盘前决策
         </button>
         <button 
           className={`tab-btn ${activeTab === 'ledger' ? 'active' : ''}`}
@@ -715,11 +970,17 @@ function App() {
         >
           💼 交易账本与持仓
         </button>
-        <button 
+        <button
           className={`tab-btn ${activeTab === 'backtest' ? 'active' : ''}`}
           onClick={() => setActiveTab('backtest')}
         >
           🔬 策略记忆回测
+        </button>
+        <button
+          className={`tab-btn ${activeTab === 'dashboard' ? 'active' : ''}`}
+          onClick={() => { setActiveTab('dashboard'); fetchDashboard(); }}
+        >
+          📊 持仓盯盘
         </button>
         <button 
           className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
@@ -902,6 +1163,196 @@ function App() {
         </div>
       )}
 
+      {/* Tab: 盘前决策 (P-2 闭环) */}
+      {activeTab === 'decision' && (
+        <div className="glass-panel">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+            <h2>🎯 盘前决策与分层策略</h2>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <input
+                type="text"
+                className="glow-input"
+                style={{ width: '130px', height: '34px' }}
+                value={tradeDate}
+                onChange={(e) => setTradeDate(e.target.value)}
+                placeholder="YYYYMMDD"
+              />
+              <button
+                className="sec-btn"
+                onClick={() => fetchPremarketDecision(tradeDate)}
+                disabled={isLoadingDecision}
+              >
+                {isLoadingDecision ? '加载中...' : '🔄 刷新决策'}
+              </button>
+            </div>
+          </div>
+
+          {isLoadingDecision && !decisionData ? (
+            <div style={{ padding: '40px', textAlign: 'center' }}>
+              <span style={{ color: 'var(--text-secondary)' }}>正在加载盘前决策数据...</span>
+            </div>
+          ) : !decisionData || decisionData.status === 'error' ? (
+            <div style={{ padding: '50px', textAlign: 'center', background: 'rgba(239,68,68,0.06)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: '14px' }}>
+              <div style={{ color: '#f87171', fontSize: '15px', marginBottom: '8px' }}>
+                ❌ 盘前决策数据加载失败
+              </div>
+              <span style={{ color: 'var(--text-dark)', fontSize: '13px' }}>
+                {decisionData?.message || '后端聚合异常，请检查数据库状态或运行盘前工作流后再试。'}
+              </span>
+            </div>
+          ) : !decisionData || decisionData.status === 'no_success_run' ? (
+            <div style={{ padding: '50px', textAlign: 'center', background: 'rgba(0,0,0,0.12)', borderRadius: '14px' }}>
+              <span style={{ color: 'var(--text-dark)', fontSize: '15px' }}>
+                {decisionData?.status === 'no_success_run'
+                  ? '💡 该日期暂无成功执行的盘前工作流，请先在工作台运行盘前筛选。'
+                  : '💡 无盘前决策数据。'}
+              </span>
+            </div>
+          ) : (
+            <>
+              {/* 运行信息摘要 + 决策摘要区 */}
+              {(() => {
+                let structuredData = null;
+                try {
+                  structuredData = decisionData.report?.structured_data_json
+                    ? JSON.parse(decisionData.report.structured_data_json)
+                    : null;
+                } catch { /* ignore parse errors */ }
+
+                return (
+                  <div style={{ background: 'rgba(255,255,255,0.03)', border: '1px solid var(--card-border)', borderRadius: '12px', padding: '16px', marginBottom: '24px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: structuredData ? '12px' : '0', fontSize: '14px' }}>
+                      <div>
+                        <span style={{ color: 'var(--text-secondary)' }}>工作流: </span>
+                        <strong style={{ color: 'var(--gold-primary)', fontFamily: 'var(--font-mono)' }}>{decisionData.run?.run_id}</strong>
+                        <span style={{ marginLeft: '16px', color: 'var(--text-secondary)' }}>数据质量: </span>
+                        <span className="status-badge" style={{ background: ['high', 'normal'].includes(decisionData.run?.data_quality) ? 'rgba(34,197,94,0.15)' : 'rgba(239,68,68,0.15)' }}>
+                          {decisionData.run?.data_quality || 'unknown'}
+                        </span>
+                      </div>
+                      <button
+                        className="gold-btn"
+                        style={{ fontSize: '13px', padding: '8px 16px' }}
+                        onClick={handleRunAIReview}
+                        disabled={isRunningAIReview}
+                      >
+                        {isRunningAIReview ? '🤖 AI 评审中...' : '🤖 启动 AI 盘前复核'}
+                      </button>
+                    </div>
+                    {structuredData && (
+                      <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '10px', display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '12px', fontSize: '12px' }}>
+                        <div><span style={{ color: 'var(--text-secondary)' }}>市场状态: </span><strong style={{ color: '#fff' }}>{structuredData.market_context?.market_permission || '--'}</strong></div>
+                        <div><span style={{ color: 'var(--text-secondary)' }}>主线: </span><strong style={{ color: '#fff' }}>{structuredData.cycle || '--'}</strong></div>
+                        <div><span style={{ color: 'var(--text-secondary)' }}>防守模式: </span><strong style={{ color: structuredData.defense_mode ? '#f87171' : 'var(--green-primary)' }}>{structuredData.defense_mode ? '防守' : '进攻'}</strong></div>
+                        <div><span style={{ color: 'var(--text-secondary)' }}>数据质量: </span><strong style={{ color: structuredData.global_data_quality?.status === 'high' ? 'var(--green-primary)' : '#f59e0b' }}>{structuredData.global_data_quality?.status || '--'}</strong></div>
+                        <div><span style={{ color: 'var(--text-secondary)' }}>已有计划: </span><strong style={{ color: 'var(--gold-primary)' }}>{(decisionData.buy_plan_index || []).length} 个</strong></div>
+                      </div>
+                    )}
+                    {structuredData?.late_warning && (
+                      <div style={{ marginTop: '12px', background: 'rgba(239,68,68,0.1)', border: '1px solid rgba(239,68,68,0.3)', borderRadius: '8px', padding: '12px 16px', display: 'flex', alignItems: 'flex-start', gap: '8px' }}>
+                        <span style={{ fontSize: '16px', flexShrink: 0 }}>🚨</span>
+                        <div>
+                          <div style={{ color: '#f87171', fontWeight: 'bold', fontSize: '13px', marginBottom: '4px' }}>
+                            {structuredData.mode === 'post_market_replay' ? '盘后回放模式' : '执行警告'}
+                          </div>
+                          <div style={{ color: '#fca5a5', fontSize: '13px', lineHeight: '1.5' }}>
+                            {structuredData.late_warning}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
+              {/* AI 评审结果 */}
+              {(() => {
+                if (decisionData.ai_review) {
+                  return (
+                    <div style={{ background: 'rgba(255,165,0,0.05)', border: '1px solid rgba(255,165,0,0.2)', borderRadius: '12px', padding: '20px', marginBottom: '24px' }}>
+                      <h3 style={{ color: 'var(--gold-primary)', margin: '0 0 12px 0' }}>🤖 AI 盘前复核意见</h3>
+                      <div style={{ fontSize: '14px', color: '#fff', lineHeight: '1.7', whiteSpace: 'pre-wrap' }}>
+                        {decisionData.ai_review.content_markdown}
+                      </div>
+                      {decisionData.ai_review.risk_summary && (
+                        <div style={{ marginTop: '12px', color: '#f87171', fontSize: '13px' }}>
+                          ⚠️ 风险摘要: {decisionData.ai_review.risk_summary}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+                if (aiReviewStatus === 'not_configured') {
+                  return (
+                    <div style={{ background: 'rgba(239,68,68,0.05)', border: '1px solid rgba(239,68,68,0.2)', borderRadius: '12px', padding: '20px', marginBottom: '24px', textAlign: 'center', fontSize: '14px', color: '#f87171' }}>
+                      ❌ 未配置大模型服务，请在 <strong>系统设置</strong> 中配置 LLM API 地址、密钥和模型名称。
+                    </div>
+                  );
+                }
+                if (aiReviewStatus === 'failed') {
+                  return (
+                    <div style={{ background: 'rgba(239,68,68,0.05)', border: '1px solid rgba(239,68,68,0.15)', borderRadius: '12px', padding: '20px', marginBottom: '24px', textAlign: 'center', fontSize: '14px', color: '#f87171' }}>
+                      AI 评审执行失败，请检查大模型配置或网络连接后重试。
+                    </div>
+                  );
+                }
+                if (aiReviewStatus === 'loading') {
+                  return (
+                    <div style={{ background: 'rgba(0,0,0,0.08)', border: '1px dashed var(--card-border)', borderRadius: '12px', padding: '20px', marginBottom: '24px', textAlign: 'center', fontSize: '14px', color: 'var(--gold-primary)' }}>
+                      🤖 正在调用大模型进行盘前复核，请稍候...
+                    </div>
+                  );
+                }
+                return (
+                  <div style={{ background: 'rgba(0,0,0,0.1)', border: '1px dashed var(--card-border)', borderRadius: '12px', padding: '20px', marginBottom: '24px', textAlign: 'center', fontSize: '13px', color: 'var(--text-dark)' }}>
+                    点击上方按钮启动大模型对 Top20 预测进行专业策略复核。
+                  </div>
+                );
+              })()}
+
+              {/* 分层候选区 */}
+              <SectionCandidates
+                title="🥇 核心交易池 (Top 1-3)"
+                color="var(--gold-primary)"
+                candidates={decisionData.candidates.core_1_3}
+                onCloneToPlan={handleCloneToPlan}
+                onUpgrade={handleCloneToPlan}
+              />
+              <SectionCandidates
+                title="🥈 备选观察池 (Top 4-10)"
+                color="#f59e0b"
+                candidates={decisionData.candidates.backup_4_10}
+                onCloneToPlan={handleCloneToPlan}
+                onUpgrade={handleCloneToPlan}
+              />
+              <SectionCandidates
+                title="🥉 扩展观察池 (Top 11-20)"
+                color="var(--text-dark)"
+                candidates={decisionData.candidates.watch_11_20}
+                onCloneToPlan={handleCloneToPlan}
+                onUpgrade={handleCloneToPlan}
+              />
+
+              {/* 原报告正文折叠区 */}
+              <details style={{ marginTop: '24px', background: 'rgba(0,0,0,0.08)', borderRadius: '12px', padding: '16px' }}>
+                <summary style={{ cursor: 'pointer', fontSize: '15px', fontWeight: 'bold', color: 'var(--gold-primary)' }}>
+                  📄 原始盘前报告正文 (Markdown)
+                </summary>
+                {decisionData.report?.content_markdown ? (
+                  <pre style={{ marginTop: '12px', fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'pre-wrap', background: 'rgba(0,0,0,0.2)', padding: '16px', borderRadius: '8px', maxHeight: '400px', overflow: 'auto' }}>
+                    {decisionData.report.content_markdown}
+                  </pre>
+                ) : (
+                  <div style={{ marginTop: '12px', padding: '16px', textAlign: 'center', color: 'var(--text-dark)', fontSize: '13px', background: 'rgba(0,0,0,0.1)', borderRadius: '8px' }}>
+                    报告正文缺失 — 数据库未写入正文内容，可能为工作流数据缺口。
+                  </div>
+                )}
+              </details>
+            </>
+          )}
+        </div>
+      )}
+
       {/* Tab 2: 交易账本与持仓 */}
       {activeTab === 'ledger' && (
         <div className="glass-panel">
@@ -1067,6 +1518,12 @@ function App() {
                 />
               </div>
 
+              {token === '******' && (
+                <div style={{ marginTop: '8px', fontSize: '12px', color: 'var(--gold-primary)', background: 'rgba(255,165,0,0.08)', padding: '6px 10px', borderRadius: '6px' }}>
+                  Token 已保存，显示为 ****** 属安全脱敏，功能正常。
+                </div>
+              )}
+
               <div style={{ display: 'flex', gap: '12px', marginTop: '12px' }}>
                 <button className="gold-btn" onClick={handleSaveSettings} disabled={isSavingSettings}>
                   💾 保存全局配置
@@ -1074,6 +1531,58 @@ function App() {
                 <button className="sec-btn" onClick={handleTestToken} disabled={isTestingToken}>
                   🔌 连通性校验一键测试
                 </button>
+              </div>
+            </div>
+
+            <div className="settings-col">
+              <h3>🤖 大模型 AI 审批评分配置</h3>
+
+              <div className="input-group">
+                <span className="input-label">LLM Provider (如 openai / deepseek)</span>
+                <input
+                  type="text"
+                  className="glow-input"
+                  value={llmProvider}
+                  onChange={(e) => setLlmProvider(e.target.value)}
+                  placeholder="openai"
+                />
+              </div>
+
+              <div className="input-group" style={{ marginTop: '8px' }}>
+                <span className="input-label">API Base URL</span>
+                <input
+                  type="text"
+                  className="glow-input"
+                  value={llmApiBase}
+                  onChange={(e) => setLlmApiBase(e.target.value)}
+                  placeholder="https://api.openai.com/v1"
+                />
+              </div>
+
+              <div className="input-group" style={{ marginTop: '8px' }}>
+                <span className="input-label">API Key</span>
+                <input
+                  type="password"
+                  className="glow-input"
+                  value={llmApiKey}
+                  onChange={(e) => setLlmApiKey(e.target.value)}
+                  placeholder="sk-..."
+                />
+              </div>
+
+              <div className="input-group" style={{ marginTop: '8px' }}>
+                <span className="input-label">模型名称</span>
+                <input
+                  type="text"
+                  className="glow-input"
+                  value={llmModel}
+                  onChange={(e) => setLlmModel(e.target.value)}
+                  placeholder="gpt-4o"
+                />
+              </div>
+
+              <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px', borderRadius: '10px', border: '1px dashed var(--card-border)', fontSize: '12px', color: 'var(--text-secondary)', marginTop: '10px' }}>
+                API Key 保存后仅显示脱敏值 ******。未配置时 AI 盘前复核功能不可用。
               </div>
             </div>
 
@@ -1094,7 +1603,7 @@ function App() {
 
               <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px dashed var(--card-border)', fontSize: '13px', color: 'var(--text-secondary)', marginTop: '8px', lineHeight: '1.6' }}>
                 💡 <strong>关于 Windows 提醒降级防线：</strong><br />
-                在 Windows 10/11 本地单用户环境下，若本地 toast 通知环境或 Python `winrt` 包加载出错，系统会自动静默降级为“网页端声音与气泡弹窗”，绝不卡死盯盘主线程。
+                在 Windows 10/11 本地单用户环境下，若本地 toast 通知环境或 Python `winrt` 包加载出错，系统会自动静默降级为"网页端声音与气泡弹窗"，绝不卡死盯盘主线程。
               </div>
             </div>
           </div>
@@ -1185,171 +1694,330 @@ function App() {
         </div>
       )}
 
-      {/* Tab 4: 策略记忆回测中心 */}
+      {/* Tab 4: 策略记忆回测中心 (P4) */}
       {activeTab === 'backtest' && (
         <div className="glass-panel">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-            <h2>🔬 盘前 Top5 策略记忆前向表现回测</h2>
-            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-              <span className="input-label" style={{ margin: 0 }}>时间跨度</span>
-              <select 
-                className="glow-input" 
+            <h2>📊 策略记忆前向表现统计</h2>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <span className="input-label" style={{ margin: 0 }}>时间窗口</span>
+              <select
+                className="glow-input"
                 style={{ width: '120px', padding: '6px', height: '36px' }}
                 value={backtestTimeFrame}
-                onChange={(e) => setBacktestTimeFrame(e.target.value)}
+                onChange={(e) => { setBacktestTimeFrame(e.target.value); fetchBacktestStats(e.target.value, backtestHorizon); }}
               >
+                <option value="1w">近 1 周</option>
+                <option value="1m">近 1 月</option>
+                <option value="1y">近 1 年</option>
                 <option value="all">全部历史</option>
-                <option value="1w">最近 1 周</option>
-                <option value="1m">最近 1 个月</option>
-                <option value="1y">最近 1 年</option>
               </select>
-              
-              <button 
-                className="gold-btn" 
+
+              <span className="input-label" style={{ margin: '0 0 0 8px' }}>前向周期</span>
+              <div style={{ display: 'flex', gap: '4px' }}>
+                {[1, 3, 5, 10, 20].map(h => (
+                  <button key={h} className={backtestHorizon === h ? 'gold-btn' : 'sec-btn'}
+                    style={{ fontSize: '12px', padding: '6px 10px', height: '36px', minWidth: '36px' }}
+                    onClick={() => { setBacktestHorizon(h); fetchBacktestStats(backtestTimeFrame, h); }}
+                  >
+                    {h}日
+                  </button>
+                ))}
+              </div>
+
+              <button
+                className="gold-btn"
                 style={{ fontSize: '13px', padding: '8px 16px', height: '36px' }}
                 onClick={handleRecomputeBacktest}
                 disabled={isRecomputingBacktest}
               >
-                {isRecomputingBacktest ? '⚙️ 重算并更新中...' : '🔄 一键更新收益重算'}
+                {isRecomputingBacktest ? '⚙️ 更新中...' : '🔄 一键重算'}
               </button>
             </div>
           </div>
-          
+
           <p style={{ fontSize: '13.5px', color: 'var(--text-secondary)', marginBottom: '24px', lineHeight: '1.6', textAlign: 'left' }}>
-            💡 <strong>策略记忆归因防污染机制 (v3修订)：</strong>系统定期将历史盘前 Top5 快照在未来 1d/3d/5d/10d 的收益率进行回测。若快照日期距离当前最大行情日不足 10 日，10d 周期自动设为 <code>pending</code> 并<strong>物理排除在统计范围外</strong>，严禁将 pending 项计为 0 收益或失败，杜绝胜率数据污染。
+            💡 <strong>策略记忆归因防污染机制 (v3修订)：</strong>系统定期将历史盘前 Top5 快照在未来 N 日的收益率进行回测。若快照日期距离当前最大行情日不足 N 日，该周期自动设为 <code>pending</code> 并<strong>物理排除在统计范围外</strong>，严禁将 pending 项计为 0 收益或失败，杜绝胜率数据污染。
           </p>
 
-          {/* 1. 综合胜率大卡片 */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '30px' }}>
-            {['1d', '3d', '5d', '10d'].map((period) => {
-              const data = backtestStats?.metrics?.[period] || { count: 0, win_rate: 0.0, avg_pnl: 0.0 };
-              const winRatePct = (data.win_rate * 100).toFixed(1);
-              const avgPnlPct = (data.avg_pnl * 100).toFixed(2);
-              
-              return (
-                <div key={period} className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center', minHeight: 'auto' }}>
-                  <div style={{ color: 'var(--gold-primary)', fontWeight: 'bold', fontSize: '15px', textTransform: 'uppercase', marginBottom: '8px' }}>
-                    前向 {period} 表现
+          {/* 综合指标卡片 */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '16px', marginBottom: '30px' }}>
+            <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center', minHeight: 'auto' }}>
+              <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>样本总数</div>
+              <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#fff' }}>
+                {backtestStats?.summary?.sample_count ?? 0}
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                成功结转: {backtestStats?.summary?.success_count ?? 0}
+              </div>
+            </div>
+            <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center', minHeight: 'auto' }}>
+              <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>胜率 (止盈5%)</div>
+              <div style={{ fontSize: '32px', fontWeight: 'bold', color: (backtestStats?.summary?.win_rate_profit_5 ?? 0) >= 0.5 ? 'var(--green-primary)' : '#f87171' }}>
+                {((backtestStats?.summary?.win_rate_profit_5 ?? 0) * 100).toFixed(1)}%
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                止盈3%: {((backtestStats?.summary?.win_rate_profit_3 ?? 0) * 100).toFixed(1)}%
+              </div>
+            </div>
+            <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center', minHeight: 'auto' }}>
+              <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>平均收盘收益</div>
+              <div style={{ fontSize: '32px', fontWeight: 'bold', color: (backtestStats?.summary?.avg_close_return_pct ?? 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>
+                {(backtestStats?.summary?.avg_close_return_pct ?? 0) >= 0 ? '+' : ''}{(backtestStats?.summary?.avg_close_return_pct ?? 0).toFixed(2)}%
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                最大回撤: {(backtestStats?.summary?.avg_max_drawdown_pct ?? 0).toFixed(2)}%
+              </div>
+            </div>
+            <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center', minHeight: 'auto' }}>
+              <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>平均最大收益</div>
+              <div style={{ fontSize: '32px', fontWeight: 'bold', color: (backtestStats?.summary?.avg_max_return_pct ?? 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>
+                {(backtestStats?.summary?.avg_max_return_pct ?? 0) >= 0 ? '+' : ''}{(backtestStats?.summary?.avg_max_return_pct ?? 0).toFixed(2)}%
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                止损率: {((backtestStats?.summary?.stop_rate_3 ?? 0) * 100).toFixed(1)}%
+              </div>
+            </div>
+            <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center', minHeight: 'auto' }}>
+              <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>时间窗口</div>
+              <div style={{ fontSize: '24px', fontWeight: 'bold', color: 'var(--gold-primary)' }}>
+                {backtestStats?.window ?? '--'}
+              </div>
+              <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                前向 {backtestStats?.horizon_days ?? '--'} 日
+              </div>
+            </div>
+          </div>
+
+          {/* 分组归因明细表 */}
+          <h3 style={{ marginBottom: '12px' }}>🔍 分组前向表现归因</h3>
+          <div style={{ background: 'rgba(0,0,0,0.15)', borderRadius: '12px', border: '1px solid var(--card-border)', overflow: 'hidden' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+              <thead>
+                <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--card-border)', color: 'var(--text-secondary)' }}>
+                  <th style={{ padding: '12px 16px' }}>分组</th>
+                  <th style={{ padding: '12px 16px' }}>值</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>样本数</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>胜率 3%</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>胜率 5%</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>平均收益</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>最大回撤</th>
+                  <th style={{ padding: '12px 16px', textAlign: 'right' }}>止损率 3%</th>
+                </tr>
+              </thead>
+              <tbody>
+                {!backtestStats?.groups || backtestStats.groups.length === 0 ? (
+                  <tr>
+                    <td colSpan="8" style={{ padding: '30px', textAlign: 'center', color: 'var(--text-dark)' }}>
+                      暂无分组归因数据，请先执行「一键重算」。
+                    </td>
+                  </tr>
+                ) : (
+                  backtestStats.groups.map((item, idx) => (
+                    <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.02)', color: '#fff' }}>
+                      <td style={{ padding: '12px 16px', fontWeight: 'bold', color: 'var(--gold-primary)' }}>{item.group_type}</td>
+                      <td style={{ padding: '12px 16px', fontFamily: 'var(--font-mono)', fontSize: '12px' }}>{item.group_value}</td>
+                      <td style={{ padding: '12px 16px', textAlign: 'right', color: 'var(--text-secondary)' }}>{item.sample_count}</td>
+                      <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 'bold', color: (item.win_rate_profit_3 || 0) >= 0.5 ? 'var(--green-primary)' : '#f87171' }}>
+                        {((item.win_rate_profit_3 || 0) * 100).toFixed(1)}%
+                      </td>
+                      <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 'bold', color: (item.win_rate_profit_5 || 0) >= 0.5 ? 'var(--green-primary)' : '#f87171' }}>
+                        {((item.win_rate_profit_5 || 0) * 100).toFixed(1)}%
+                      </td>
+                      <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 'bold', color: (item.avg_close_return_pct || 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>
+                        {(item.avg_close_return_pct || 0) >= 0 ? '+' : ''}{(item.avg_close_return_pct || 0).toFixed(2)}%
+                      </td>
+                      <td style={{ padding: '12px 16px', textAlign: 'right', color: '#f87171' }}>
+                        {(item.avg_max_drawdown_pct || 0).toFixed(2)}%
+                      </td>
+                      <td style={{ padding: '12px 16px', textAlign: 'right', color: (item.stop_rate_3 || 0) > 0.1 ? '#f87171' : 'var(--text-secondary)' }}>
+                        {((item.stop_rate_3 || 0) * 100).toFixed(1)}%
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+
+          {/* 数据状态与生成时间 */}
+          {backtestStats && (
+            <div style={{ marginTop: '20px', fontSize: '12px', color: 'var(--text-dark)', textAlign: 'right' }}>
+              数据状态: {backtestStats.data_status} · 生成时间: {backtestStats.generated_at}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Tab: 持仓盯盘仪表盘 */}
+      {activeTab === 'dashboard' && (
+        <div className="glass-panel">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+            <h2>📊 持仓盯盘仪表盘</h2>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <button
+                className="sec-btn"
+                onClick={() => fetchDashboard()}
+                disabled={isLoadingDashboard}
+              >
+                🔄 {isLoadingDashboard ? '加载中...' : '刷新'}
+              </button>
+              <button
+                className="gold-btn"
+                onClick={handleRunMonitorOnce}
+                disabled={isRunningMonitor}
+              >
+                {isRunningMonitor ? '⏳ 盯盘执行中...' : '🚀 执行盯盘'}
+              </button>
+            </div>
+          </div>
+
+          {/* 上次盯盘结果 */}
+          {lastMonitorResult && (
+            <div style={{
+              background: lastMonitorResult.data_status === 'degraded'
+                ? 'rgba(239,68,68,0.08)' : 'rgba(16,185,129,0.08)',
+              border: `1px solid ${lastMonitorResult.data_status === 'degraded' ? 'rgba(239,68,68,0.3)' : 'rgba(16,185,129,0.3)'}`,
+              borderRadius: '12px', padding: '14px 20px', marginBottom: '20px',
+              display: 'flex', gap: '24px', alignItems: 'center', fontSize: '14px'
+            }}>
+              <span style={{ fontWeight: 'bold' }}>
+                {lastMonitorResult.data_status === 'degraded' ? '⚠️ 降级' : '✅ 正常'}
+              </span>
+              <span>检查 <strong>{lastMonitorResult.positions_checked}</strong> 个持仓</span>
+              <span>创建 <strong>{lastMonitorResult.alerts_created}</strong> 个提醒</span>
+              {lastMonitorResult.errors?.length > 0 && (
+                <span style={{ color: '#f87171' }}>错误: {lastMonitorResult.errors.join('; ')}</span>
+              )}
+            </div>
+          )}
+
+          {/* 持仓列表 */}
+          {isLoadingDashboard && !dashboardData ? (
+            <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)' }}>
+              加载持仓数据...
+            </div>
+          ) : !dashboardData || dashboardData.total_count === 0 ? (
+            <div style={{ padding: '40px', textAlign: 'center', background: 'rgba(0,0,0,0.1)', borderRadius: '12px' }}>
+              <span style={{ color: 'var(--text-dark)', fontSize: '14px' }}>
+                💡 暂无持仓记录，成交买入后将展示在这里。
+              </span>
+            </div>
+          ) : (
+            <div className="ledger-list" style={{ maxHeight: 'none', overflow: 'visible' }}>
+              {dashboardData.positions.map((pos) => (
+                <div key={pos.position_id} className="ledger-item" style={{
+                  borderLeft: `4px solid ${pos.return_pct >= 0 ? 'var(--green-primary)' : '#f87171'}`
+                }}>
+                  {/* 头部：名称 + 状态 */}
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '10px' }}>
+                    <div>
+                      <strong style={{ fontSize: '17px', color: '#fff' }}>{pos.name}</strong>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text-dark)', marginLeft: '8px' }}>{pos.code}</span>
+                      <span className="status-badge" style={{ marginLeft: '10px', fontSize: '11px' }}>{pos.status}</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                      {pos.latest_alert_type && (
+                        <span className="status-badge" style={{
+                          background: pos.latest_alert_type === 'stop_loss' ? 'var(--red-bg)' : 'var(--gold-bg)',
+                          borderColor: pos.latest_alert_type === 'stop_loss' ? 'rgba(239,68,68,0.3)' : 'var(--gold-border)',
+                          fontSize: '11px'
+                        }}>
+                          {pos.latest_alert_type === 'stop_loss' ? '🔴' : pos.latest_alert_type === 'take_profit' ? '🟢' : '🟡'}
+                          {pos.latest_alert_type}
+                        </span>
+                      )}
+                      {pos.unread_alert_count > 0 && (
+                        <span className="status-badge" style={{ background: 'var(--red-bg)', border: '1px solid rgba(239,68,68,0.3)', color: '#f87171', fontSize: '11px' }}>
+                          🛎️ {pos.unread_alert_count}
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#fff', margin: '10px 0' }}>
-                    {winRatePct}%
+
+                  {/* 价格与盈亏信息 */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '12px' }}>
+                    <div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>成本价</div>
+                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '15px', color: '#fff' }}>
+                        {pos.cost_price?.toFixed(2)}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>最新价</div>
+                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '15px', color: '#fff' }}>
+                        {pos.current_price?.toFixed(2)}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>持仓市值</div>
+                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '15px', color: '#fff' }}>
+                        {pos.current_value?.toFixed(0)}
+                      </div>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '11px', color: 'var(--text-secondary)' }}>浮动盈亏</div>
+                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '15px', fontWeight: 'bold', color: pos.unrealized_pnl >= 0 ? 'var(--green-primary)' : '#f87171' }}>
+                        {pos.unrealized_pnl >= 0 ? '+' : ''}{pos.unrealized_pnl?.toFixed(0)} / {pos.return_pct?.toFixed(1)}%
+                      </div>
+                    </div>
                   </div>
-                  <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '4px' }}>
-                    综合胜率 ({data.count} 样本)
+
+                  {/* 离场策略配置 */}
+                  <div style={{
+                    background: 'rgba(0,0,0,0.15)', borderRadius: '8px', padding: '10px 14px',
+                    display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px'
+                  }}>
+                    <div style={{ display: 'flex', gap: '16px', fontSize: '12px' }}>
+                      <span>
+                        止损: <strong style={{ color: '#f87171' }}>
+                          {pos.stop_loss_pct != null ? `${pos.stop_loss_pct}%` : '--'}
+                        </strong>
+                      </span>
+                      <span>
+                        止盈: <strong style={{ color: 'var(--green-primary)' }}>
+                          {pos.target_profit_pct != null ? `${pos.target_profit_pct}%` : '--'}
+                        </strong>
+                      </span>
+                      <span>
+                        移动止盈: <strong style={{ color: 'var(--gold-primary)' }}>
+                          {pos.trailing_trigger_pct != null
+                            ? `${pos.trailing_trigger_pct}% / ${pos.trailing_drawdown_pct}%`
+                            : '--'}
+                        </strong>
+                      </span>
+                      {pos.is_trailing_active === 1 && (
+                        <span className="status-badge" style={{ fontSize: '10px', padding: '2px 6px' }}>
+                          🏃 移动止盈中 (最高: {pos.highest_profit_pct?.toFixed(1)}%)
+                        </span>
+                      )}
+                    </div>
+                    <button
+                      className="sec-btn"
+                      style={{ fontSize: '12px', padding: '4px 10px' }}
+                      onClick={() => openExitStrategyDialog(pos)}
+                    >
+                      ⚙️ 编辑
+                    </button>
                   </div>
-                  <div style={{ fontSize: '14px', fontWeight: 'bold', color: data.avg_pnl >= 0 ? 'var(--green-primary)' : '#f87171' }}>
-                    平均收益: {data.avg_pnl >= 0 ? '+' : ''}{avgPnlPct}%
-                  </div>
+
+                  {/* 最新提醒 */}
+                  {pos.latest_alert_message && (
+                    <div style={{
+                      background: pos.latest_alert_type === 'stop_loss'
+                        ? 'rgba(239,68,68,0.08)' : pos.latest_alert_type === 'take_profit'
+                        ? 'rgba(16,185,129,0.08)' : 'rgba(223,176,108,0.08)',
+                      borderLeft: `3px solid ${pos.latest_alert_type === 'stop_loss' ? '#f87171' : pos.latest_alert_type === 'take_profit' ? 'var(--green-primary)' : 'var(--gold-primary)'}`,
+                      borderRadius: '6px', padding: '8px 12px', fontSize: '12px', color: 'var(--text-secondary)'
+                    }}>
+                      <strong>最新提醒:</strong> {pos.latest_alert_message}
+                      {pos.latest_alert_time && <span style={{ marginLeft: '12px', color: 'var(--text-dark)' }}>于 {pos.latest_alert_time}</span>}
+                    </div>
+                  )}
                 </div>
-              );
-            })}
-          </div>
-
-          <div className="ledger-container" style={{ display: 'grid', gridTemplateColumns: '1.2fr 0.8fr', gap: '20px' }}>
-            {/* 左侧：题材题材归因 */}
-            <div>
-              <h3 style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                🔥 策略记忆题材概念优势前向归因 (Top 15)
-                <span style={{ fontSize: '12px', color: 'var(--text-dark)', fontWeight: 'normal' }}>按 3d 周期综合核算</span>
-              </h3>
-              
-              <div style={{ background: 'rgba(0,0,0,0.15)', borderRadius: '12px', border: '1px solid var(--card-border)', overflow: 'hidden' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
-                  <thead>
-                    <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--card-border)', color: 'var(--text-secondary)' }}>
-                      <th style={{ padding: '12px 16px' }}>核心题材名称</th>
-                      <th style={{ padding: '12px 16px' }}>样本快照数</th>
-                      <th style={{ padding: '12px 16px' }}>3d 已结转</th>
-                      <th style={{ padding: '12px 16px', textAlign: 'right' }}>3d 前向胜率</th>
-                      <th style={{ padding: '12px 16px', textAlign: 'right' }}>3d 平均收益</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {!backtestStats?.theme_attribution || backtestStats.theme_attribution.length === 0 ? (
-                      <tr>
-                        <td colSpan="5" style={{ padding: '30px', textAlign: 'center', color: 'var(--text-dark)' }}>
-                          暂无题材前向归因数据，请重算或拓展盘前快照。
-                        </td>
-                      </tr>
-                    ) : (
-                      backtestStats.theme_attribution.map((item, idx) => (
-                        <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.02)', color: '#fff' }}>
-                          <td style={{ padding: '12px 16px', fontWeight: 'bold' }}>{item.theme}</td>
-                          <td style={{ padding: '12px 16px', color: 'var(--text-secondary)' }}>{item.samples}</td>
-                          <td style={{ padding: '12px 16px', color: 'var(--text-secondary)' }}>{item.completed_3d}</td>
-                          <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 'bold', color: 'var(--gold-primary)' }}>
-                            {(item.win_rate_3d * 100).toFixed(1)}%
-                          </td>
-                          <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 'bold', color: item.avg_pnl_3d >= 0 ? 'var(--green-primary)' : '#f87171' }}>
-                            {item.avg_pnl_3d >= 0 ? '+' : ''}{(item.avg_pnl_3d * 100).toFixed(2)}%
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+              ))}
             </div>
-
-            {/* 右侧：候选层归因与物理物理屏蔽 */}
-            <div>
-              <h3 style={{ marginBottom: '12px' }}>📊 评分候选分层池表现归因</h3>
-              
-              <div style={{ background: 'rgba(0,0,0,0.15)', borderRadius: '12px', border: '1px solid var(--card-border)', overflow: 'hidden', marginBottom: '24px' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
-                  <thead>
-                    <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--card-border)', color: 'var(--text-secondary)' }}>
-                      <th style={{ padding: '12px 16px' }}>候选层</th>
-                      <th style={{ padding: '12px 16px' }}>结转样本</th>
-                      <th style={{ padding: '12px 16px', textAlign: 'right' }}>3d 胜率</th>
-                      <th style={{ padding: '12px 16px', textAlign: 'right' }}>3d 平均</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {!backtestStats?.layer_attribution || backtestStats.layer_attribution.length === 0 ? (
-                      <tr>
-                        <td colSpan="4" style={{ padding: '30px', textAlign: 'center', color: 'var(--text-dark)' }}>
-                          暂无层级归因。
-                        </td>
-                      </tr>
-                    ) : (
-                      backtestStats.layer_attribution.map((item, idx) => (
-                        <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.02)', color: '#fff' }}>
-                          <td style={{ padding: '12px 16px' }}>
-                            <span className={`level-badge ${item.layer}`} style={{ padding: '3px 8px', fontSize: '11px' }}>
-                              候选层 {item.layer}
-                            </span>
-                          </td>
-                          <td style={{ padding: '12px 16px', color: 'var(--text-secondary)' }}>{item.completed_3d}</td>
-                          <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 'bold', color: 'var(--gold-primary)' }}>
-                            {(item.win_rate_3d * 100).toFixed(1)}%
-                          </td>
-                          <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 'bold', color: item.avg_pnl_3d >= 0 ? 'var(--green-primary)' : '#f87171' }}>
-                            {item.avg_pnl_3d >= 0 ? '+' : ''}{(item.avg_pnl_3d * 100).toFixed(2)}%
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              {/* 物理屏蔽历史重放回测按钮 */}
-              <div style={{ background: 'rgba(239, 68, 68, 0.05)', border: '1px solid rgba(239, 68, 68, 0.2)', padding: '20px', borderRadius: '14px', textAlign: 'center' }}>
-                <h4 style={{ color: '#ef4444', margin: '0 0 10px 0', fontSize: '15px' }}>🚨 历史行情回测重演沙盒</h4>
-                <p style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '16px', lineHeight: '1.5' }}>
-                  由于行情数据库 DuckDB 在多进程写操作下会产生写锁死冲突，为保障实盘辅助系统的绝对安全，历史行情重演与蒙特卡洛回测已被物理屏蔽。
-                </p>
-                <button 
-                  className="sec-btn"
-                  style={{ border: '1px solid #ef4444', color: '#ef4444', background: 'transparent', cursor: 'not-allowed', width: '100%', fontSize: '13px' }}
-                  onClick={() => addToast('error', '安全拦截：根据 Web 系统 V2 架构约束，已物理屏蔽“历史行情重演回测”，防止并发读写锁冲突与盘中盯盘主循环挂起。')}
-                >
-                  🔒 开启历史回测重演 (已锁死)
-                </button>
-              </div>
-            </div>
-          </div>
+          )}
         </div>
       )}
 
@@ -1514,6 +2182,83 @@ function App() {
         </div>
       )}
 
+      {/* 弹窗：离场策略编辑 */}
+      {showExitStrategyDialog && selectedPosForStrategy && (
+        <div className="glass-modal-overlay">
+          <div className="glass-modal">
+            <div className="modal-header">
+              <span className="modal-title">⚙️ 编辑离场策略</span>
+            </div>
+
+            <div className="modal-body">
+              <div style={{ background: 'rgba(0,0,0,0.2)', padding: '12px', borderRadius: '8px', fontSize: '14px', borderLeft: '3px solid var(--gold-primary)' }}>
+                <strong>{selectedPosForStrategy.name}</strong>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text-dark)', marginLeft: '8px' }}>
+                  {selectedPosForStrategy.code}
+                </span>
+                <div style={{ marginTop: '4px', fontSize: '12px', color: 'var(--text-secondary)' }}>
+                  成本 {selectedPosForStrategy.cost_price?.toFixed(2)} × {selectedPosForStrategy.quantity} 股
+                  · 当前 {selectedPosForStrategy.current_price?.toFixed(2)}
+                </div>
+              </div>
+
+              <div className="input-group">
+                <span className="input-label">止损百分比 (负数, 如 -5.0)</span>
+                <input
+                  type="number" step="0.1"
+                  className="glow-input"
+                  value={strategyForm.stop_loss_pct}
+                  onChange={(e) => setStrategyForm({ ...strategyForm, stop_loss_pct: e.target.value })}
+                  placeholder="-5.0"
+                />
+              </div>
+
+              <div className="input-group">
+                <span className="input-label">目标止盈百分比 (正数, 如 10.0)</span>
+                <input
+                  type="number" step="0.1"
+                  className="glow-input"
+                  value={strategyForm.target_profit_pct}
+                  onChange={(e) => setStrategyForm({ ...strategyForm, target_profit_pct: e.target.value })}
+                  placeholder="10.0"
+                />
+              </div>
+
+              <div className="input-group">
+                <span className="input-label">移动止盈触发百分比 (正数, 如 5.0)</span>
+                <input
+                  type="number" step="0.1"
+                  className="glow-input"
+                  value={strategyForm.trailing_trigger_pct}
+                  onChange={(e) => setStrategyForm({ ...strategyForm, trailing_trigger_pct: e.target.value })}
+                  placeholder="5.0"
+                />
+              </div>
+
+              <div className="input-group">
+                <span className="input-label">移动止盈回撤百分比 (正数, 如 1.5)</span>
+                <input
+                  type="number" step="0.1"
+                  className="glow-input"
+                  value={strategyForm.trailing_drawdown_pct}
+                  onChange={(e) => setStrategyForm({ ...strategyForm, trailing_drawdown_pct: e.target.value })}
+                  placeholder="1.5"
+                />
+              </div>
+            </div>
+
+            <div className="modal-footer">
+              <button className="sec-btn" onClick={() => setShowExitStrategyDialog(false)}>
+                取消
+              </button>
+              <button className="gold-btn" onClick={handleSaveExitStrategy} disabled={isSavingStrategy}>
+                {isSavingStrategy ? '保存中...' : '保存策略'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* 自定义 Toast 通告气泡 */}
       <div className="toast-container">
         {toasts.map((t) => (
@@ -1522,6 +2267,115 @@ function App() {
               {t.type === 'success' ? '✅' : t.type === 'error' ? '❌' : '⚠️'}
             </span>
             <span>{t.message}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SectionCandidates({ title, color, candidates, onCloneToPlan, onUpgrade }) {
+  if (!candidates || candidates.length === 0) return null;
+  const isWatch = title.includes('11-20');
+  const isBackup = title.includes('4-10');
+
+  return (
+    <div style={{ marginBottom: '24px' }}>
+      <h3 style={{ color, borderBottom: `2px solid ${color}`, paddingBottom: '8px', marginBottom: '14px' }}>
+        {title} ({candidates.length}只)
+      </h3>
+      <div className="cards-grid">
+        {candidates.map((stock) => (
+          <div key={stock.snapshot_id} className="stock-card">
+            <div className="card-header">
+              <div className="stock-identity">
+                <span className="stock-name">
+                  <span style={{ color, marginRight: '6px' }}>#{stock.rank}</span>
+                  {stock.name}
+                </span>
+                <span className="stock-code">{stock.code}</span>
+              </div>
+              <div className="score-badge">
+                <span className="score-val">{stock.total_score.toFixed(1)}</span>
+                <div className="score-lbl">综合评分</div>
+              </div>
+            </div>
+
+            <div className="stock-badges">
+              <span className={`level-badge ${stock.layer}`}>候选层 {stock.layer}</span>
+              <span className="concept-badge">题材: {stock.theme || '未知'}</span>
+            </div>
+
+            {stock.trading_strategy && Object.keys(stock.trading_strategy).length > 0 && (
+              <div style={{ background: 'rgba(0,0,0,0.15)', padding: '10px', borderRadius: '8px', marginTop: '10px', fontSize: '12px', color: 'var(--text-secondary)', textAlign: 'left', lineHeight: '1.6' }}>
+                <div style={{ color: 'var(--gold-primary)', fontWeight: 'bold', marginBottom: '4px' }}>📋 交易策略</div>
+                {stock.trading_strategy.buy_timing && <div>买入时机: {stock.trading_strategy.buy_timing}</div>}
+                {stock.trading_strategy.position_suggestion && <div>仓位建议: {stock.trading_strategy.position_suggestion}</div>}
+                {stock.trading_strategy.entry_conditions?.length > 0 && (
+                  <div>入场条件: {stock.trading_strategy.entry_conditions.join('；')}</div>
+                )}
+                {stock.trading_strategy.take_profit_strategy?.length > 0 && (
+                  <div>止盈: {stock.trading_strategy.take_profit_strategy.join('；')}</div>
+                )}
+                {stock.trading_strategy.stop_loss_strategy?.length > 0 && (
+                  <div>止损: {stock.trading_strategy.stop_loss_strategy.join('；')}</div>
+                )}
+                {stock.trading_strategy.invalid_conditions?.length > 0 && (
+                  <div>放弃条件: {stock.trading_strategy.invalid_conditions.join('、')}</div>
+                )}
+              </div>
+            )}
+
+            <div className="detail-row" style={{ marginTop: '10px' }}>
+              <span className="detail-label">买入触发信号条件</span>
+            </div>
+            <div style={{ background: 'rgba(0,0,0,0.2)', padding: '8px', borderRadius: '6px', fontSize: '12px', color: '#fff', borderLeft: `3px solid ${color}`, minHeight: '32px', marginBottom: '10px', textAlign: 'left' }}>
+              {stock.buy_trigger_condition || '满足主线高开、成交量健康。'}
+            </div>
+
+            <div className="detail-row">
+              <span className="detail-label">初排粗排评分</span>
+              <span className="detail-value" style={{ fontFamily: 'var(--font-mono)' }}>
+                {stock.first_score?.toFixed(1) || '0.0'}
+              </span>
+            </div>
+
+            {stock.reference_price > 0 && (
+              <div className="detail-row">
+                <span className="detail-label">参考价格</span>
+                <span className="detail-value" style={{ fontFamily: 'var(--font-mono)', color: 'var(--gold-primary)' }}>
+                  {stock.reference_price.toFixed(2)} 元
+                </span>
+              </div>
+            )}
+
+            <div className="card-footer">
+              {isWatch ? (
+                <button
+                  className="sec-btn"
+                  style={{ fontSize: '13px', padding: '6px 14px', cursor: 'not-allowed', color: '#9ca3af' }}
+                  disabled
+                >
+                  👁️ 观察池不交易
+                </button>
+              ) : isBackup ? (
+                <button
+                  className="gold-btn"
+                  style={{ fontSize: '13px', padding: '6px 14px', background: 'rgba(255,165,0,0.2)', color: 'var(--gold-primary)' }}
+                  onClick={() => onUpgrade(stock)}
+                >
+                  ⚠️ 强制提升为计划
+                </button>
+              ) : (
+                <button
+                  className="gold-btn"
+                  style={{ fontSize: '13px', padding: '6px 14px' }}
+                  onClick={() => onCloneToPlan(stock)}
+                >
+                  🧬 克隆为买入计划
+                </button>
+              )}
+            </div>
           </div>
         ))}
       </div>

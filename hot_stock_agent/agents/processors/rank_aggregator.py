@@ -38,6 +38,7 @@ def aggregate_ranks(
             "ts_code": code,
             "name": sig.get("name", ""),
             "total_score": round(sig.get("total_score", 0), 1),
+            "first_score": round(sig.get("first_score", 0), 1),
             "dimensions": {
                 "popularity": round(sig.get("popularity", 0), 1),
                 "capital_flow": round(sig.get("capital_flow", 0), 1),

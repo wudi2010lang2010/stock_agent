@@ -269,6 +269,7 @@ def run_collectors(
     collector_order: list | None = None,
     market_context_basis_date: str | None = None,
     market_context_basis_label: str = "",
+    log_fn=None,
 ) -> dict:
     """Sequential collector execution"""
     results = {}
@@ -292,9 +293,20 @@ def run_collectors(
         ]
         if include_concept:
             collector_order.insert(3, ("concept", _collect_concept))
+    collector_labels = {
+        "popularity": "人气热度(换手/成交/关注度)",
+        "capital_flow": "资金流(北向/主力/大单)",
+        "technical": "技术指标(均线/量价/MACD)",
+        "market_context": "大盘环境(指数/涨跌比/情绪)",
+        "institutional": "机构动向(龙虎榜/研报/调研)",
+        "concept": "题材概念(板块归属/热度)",
+    }
     for name, fn in collector_order:
         started = time.perf_counter()
+        label = collector_labels.get(name, name)
         print(f"[collector] {name} start")
+        if log_fn:
+            log_fn(f"  -> 正在采集{label}...")
         try:
             if name == "market_context":
                 kwargs = {"north_flow": get_shared_north_flow() if use_shared_north_flow else None}
@@ -314,6 +326,8 @@ def run_collectors(
                 results[name] = fn(candidate_pool, trade_date, prev_date, prev_date2)
             elapsed = time.perf_counter() - started
             print(f"[collector] {name} done in {elapsed:.1f}s")
+            if log_fn:
+                log_fn(f"  <- {label} 完成 ({elapsed:.1f}s)")
             meta["collectors"][name] = {
                 "elapsed_seconds": round(elapsed, 2),
                 "status": "success",
@@ -323,6 +337,8 @@ def run_collectors(
             elapsed = time.perf_counter() - started
             print(f"[{name}] Collector failed: {e}")
             print(f"[collector] {name} failed in {elapsed:.1f}s")
+            if log_fn:
+                log_fn(f"  !! {label} 失败: {e}")
             results[name] = None
             meta["collectors"][name] = {
                 "elapsed_seconds": round(elapsed, 2),

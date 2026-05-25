@@ -51,3 +51,27 @@ def test_extract_reference_price_from_daily_basic():
 def test_extract_reference_price_fallback_to_zero():
     price = _extract_reference_price("000001.SZ", None)
     assert price == 0.0
+
+
+def test_build_snapshot_rows_keeps_trading_strategy_json():
+    predictions = [{
+        "ts_code": "000001.SZ",
+        "name": "平安银行",
+        "total_score": 88.0,
+        "first_score": 80.0,
+        "layer": "A",
+        "reason_short": "放量突破",
+        "concept_tags": ["金融科技"],
+        "trading_strategy": {
+            "entry_timing": "回踩承接",
+            "take_profit": "冲高分批止盈",
+            "stop_loss": "跌破关键支撑止损",
+            "give_up_conditions": ["低开低走"],
+        },
+    }]
+
+    rows = build_snapshot_rows(predictions, "20260523", "run_1")
+
+    assert "trading_strategy_json" in rows[0]
+    parsed = json.loads(rows[0]["trading_strategy_json"])
+    assert "回踩承接" in parsed["entry_timing"]

@@ -15,14 +15,19 @@ from typing import Optional, List
 sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 from hot_stock_agent.storage.sqlite_store import SQLiteStore
-from hot_stock_agent.storage.duckdb_store import DuckDBStore, DuckDBLockError
+from hot_stock_agent.storage.duckdb_store import DuckDBStore, TooManyRetriesError
 from hot_stock_agent.services.task_service import TaskService, TaskRunner
 from hot_stock_agent.services.premarket_service import PremarketService
 from hot_stock_agent.services.position_monitor_service import PositionMonitorService
 from hot_stock_agent.services.data_sync_service import DataSyncService
-from hot_stock_agent.services.backtest_service import BacktestService
+from hot_stock_agent.services.exit_strategy_service import ensure_exit_strategy_for_position, update_exit_strategy
+from hot_stock_agent.services.strategy_memory_service import StrategyMemoryService
+from hot_stock_agent.services.strategy_outcome_service import StrategyOutcomeService
+from hot_stock_agent.services.strategy_metrics_service import StrategyMetricsService
 
-PID_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "web_server.pid")
+PID_FILE = os.environ.get("HSA_PID_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "web_server.pid"))
+DUCKDB_PATH = os.environ.get("HSA_DUCKDB_PATH", os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "quotes.duckdb"))
+SQLITE_PATH = os.environ.get("HSA_SQLITE_PATH", "")  # empty → use SQLiteStore default
 
 def is_pid_running(pid: int) -> bool:
     try:
@@ -48,6 +53,7 @@ def is_pid_running(pid: int) -> bool:
 
 def check_single_instance():
     current_pid = os.getpid()
+    check_port = int(os.environ.get("HSA_PORT", "8000"))
     if os.path.exists(PID_FILE):
         try:
             with open(PID_FILE, "r") as f:
@@ -55,21 +61,29 @@ def check_single_instance():
             if content:
                 existing_pid = int(content)
                 if existing_pid != current_pid and is_pid_running(existing_pid):
-                    print(f"ERROR: Web 系统的另一个实例 (PID: {existing_pid}) 已经在运行中。")
-                    print("为防止数据冲突与多实例写锁报错，请关闭其他实例后再试。")
-                    sys.exit(1)
+                    import socket
+                    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                    s.settimeout(0.5)
+                    port_in_use = s.connect_ex(("127.0.0.1", check_port)) == 0
+                    s.close()
+                    if not port_in_use:
+                        os.remove(PID_FILE)
+                        print(f"[PID] 旧 PID 文件已清理（{check_port} 端口未被占用）。")
+                    else:
+                        print(f"ERROR: {check_port} 端口已被占用 (PID: {existing_pid})。")
+                        print("请关闭占用此端口的程序后再试。")
+                        sys.exit(1)
         except (ValueError, PermissionError):
             pass
-            
-    # 写入当前 PID
+
     with open(PID_FILE, "w") as f:
         f.write(str(current_pid))
 
-def run_startup_gc():
+def run_startup_gc(sqlite_path: str = ""):
     print("[Startup GC] 正在执行启动期数据库垃圾回收与自愈机制...")
     from hot_stock_agent.storage.db_initializer import recover_stale_runs
-    recover_stale_runs()
-    store = SQLiteStore()
+    recover_stale_runs(sqlite_path or None)
+    store = SQLiteStore(sqlite_path or None)
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with store.get_conn() as conn:
         cursor = conn.cursor()
@@ -105,71 +119,70 @@ async def lifespan(app: FastAPI):
     check_single_instance()
     
     # 2. 执行 Startup GC (SQLite 自愈)
-    run_startup_gc()
-    
+    run_startup_gc(SQLITE_PATH)
+
     # 2.5 初始化任务服务与后台线程运行器
-    sqlite_store = SQLiteStore()
+    sqlite_store = SQLiteStore(SQLITE_PATH or None)
     task_service = TaskService(sqlite_store)
     task_runner = TaskRunner(task_service)
-    
+
     app.state.sqlite_store = sqlite_store
     app.state.task_service = task_service
     app.state.task_runner = task_runner
-    
-    # 3. 初始化并持有 DuckDB 写连接独占锁，确保 Web 运行时外部脚本只能只读行情库
-    print("[DuckDB] 正在初始化行情库写连接并锁定旁路锁...")
+
+    # 3. 初始化 DuckDB 行情库连接 (threading 串行化写入)
+    print("[DuckDB] 正在初始化行情库...")
     try:
-        # write_mode=True 会自动在 quotes.duckdb.lock 写入当前 Web 进程的 PID
-        duck_store = DuckDBStore(write_mode=True)
+        duck_store = DuckDBStore(str(DUCKDB_PATH))
+        # initialize tables on first write
+        with duck_store.get_conn(write_mode=True):
+            pass
         app.state.duck_store = duck_store
-        print("[DuckDB] 行情库写连接独占锁获取成功。")
-    except DuckDBLockError as e:
-        print(f"CRITICAL: 无法获取 DuckDB 行情库写锁。原因: {e}")
+        print("[DuckDB] 行情库连接初始化成功。")
+    except TooManyRetriesError as e:
+        print(f"CRITICAL: DuckDB 行情库连接失败。原因: {e}")
         # 如果获取失败，需要删除 PID 文件并强制退出
         if os.path.exists(PID_FILE):
             os.remove(PID_FILE)
         sys.exit(1)
         
-    # 3.5 初始化自动盯盘服务并启动后台线程
-    print("[Monitor] 正在启动盘中持仓自动盯盘服务...")
-    monitor_service = PositionMonitorService(sqlite_store, duck_store)
-    app.state.monitor_service = monitor_service
-    
-    monitor_stop_event = threading.Event()
-    app.state.monitor_stop_event = monitor_stop_event
-    
-    def monitor_thread_func():
-        print("[Monitor Thread] 自动盯盘后台线程已启动。")
-        while not monitor_stop_event.is_set():
-            try:
-                monitor_service.monitor_positions()
-            except Exception as ex:
-                print(f"[Monitor Thread] 自动盯盘执行异常: {ex}")
-            # 每10秒检测一次，如果触发退出则立刻中断
-            monitor_stop_event.wait(10.0)
-        print("[Monitor Thread] 自动盯盘后台线程安全退出。")
-        
-    monitor_thread = threading.Thread(target=monitor_thread_func, name="PositionMonitorDaemon", daemon=True)
-    monitor_thread.start()
-    app.state.monitor_thread = monitor_thread
+    # 3.5 初始化自动盯盘服务并启动后台线程 (测试环境可跳过)
+    if not os.environ.get("HSA_DISABLE_MONITOR"):
+        print("[Monitor] 正在启动盘中持仓自动盯盘服务...")
+        monitor_service = PositionMonitorService(sqlite_store, duck_store)
+        app.state.monitor_service = monitor_service
+
+        monitor_stop_event = threading.Event()
+        app.state.monitor_stop_event = monitor_stop_event
+
+        def monitor_thread_func():
+            print("[Monitor Thread] 自动盯盘后台线程已启动。")
+            while not monitor_stop_event.is_set():
+                try:
+                    monitor_service.monitor_positions()
+                except Exception as ex:
+                    print(f"[Monitor Thread] 自动盯盘执行异常: {ex}")
+                monitor_stop_event.wait(10.0)
+            print("[Monitor Thread] 自动盯盘后台线程安全退出。")
+
+        monitor_thread = threading.Thread(target=monitor_thread_func, name="PositionMonitorDaemon", daemon=True)
+        monitor_thread.start()
+        app.state.monitor_thread = monitor_thread
         
     yield
     
     # --- 关闭期 ---
     print("[Shutdown] 正在关闭 Web 服务实例...")
-    
-    # 停止盯盘守护线程
-    if hasattr(app.state, "monitor_stop_event") and app.state.monitor_stop_event:
+
+    # 停止盯盘守护线程 (仅当启动过)
+    if hasattr(app.state, "monitor_stop_event") and app.state.monitor_stop_event is not None:
         print("[Shutdown] 正在停止自动盯盘线程...")
         app.state.monitor_stop_event.set()
-        if hasattr(app.state, "monitor_thread") and app.state.monitor_thread:
+        if hasattr(app.state, "monitor_thread") and app.state.monitor_thread is not None:
             app.state.monitor_thread.join(timeout=3.0)
             print("[Shutdown] 自动盯盘线程已安全退出。")
 
-    # 释放 DuckDB 写锁与连接
-    if hasattr(app.state, "duck_store") and app.state.duck_store:
-        app.state.duck_store.close()
-        print("[DuckDB] 已释放行情库写连接独占锁。")
+    # DuckDB get_conn() releases lock automatically on context exit, no explicit close needed
         
     # 删除 PID 文件
     if os.path.exists(PID_FILE):
@@ -200,6 +213,10 @@ class SettingsUpdate(BaseModel):
     tushare_token: Optional[str] = None
     qpm_limit: Optional[int] = None
     windows_notification_enabled: Optional[int] = None
+    llm_provider: Optional[str] = None
+    llm_api_base: Optional[str] = None
+    llm_api_key: Optional[str] = None
+    llm_model: Optional[str] = None
 
 class PremarketRunRequest(BaseModel):
     trade_date: Optional[str] = None # 格式 YYYYMMDD，可选，默认今天
@@ -275,11 +292,27 @@ def run_premarket(req: PremarketRunRequest):
         "message": "盘前筛选任务已异步启动"
     }
 
+@app.get("/api/v1/premarket/runs")
+def get_premarket_runs(trade_date: Optional[str] = None):
+    """返回当天所有盘前工作流运行状态，前端刷新后恢复轮询。"""
+    if not trade_date:
+        trade_date = datetime.now().strftime("%Y%m%d")
+    sqlite_store: SQLiteStore = app.state.sqlite_store
+    with sqlite_store.get_conn() as conn:
+        rows = conn.execute("""
+            SELECT run_id, task_id, status, started_at, finished_at, summary
+            FROM workflow_runs
+            WHERE trade_date = ? AND workflow_type = 'premarket'
+            ORDER BY started_at DESC
+        """, (trade_date,)).fetchall()
+    return {"trade_date": trade_date, "runs": [dict(r) for r in rows]}
+
+
 @app.get("/api/v1/premarket/results")
 def get_premarket_results(trade_date: Optional[str] = None):
     from hot_stock_agent.storage.db_initializer import recover_stale_runs
-    recover_stale_runs()
-    
+    recover_stale_runs(SQLITE_PATH or None)
+
     sqlite_store: SQLiteStore = app.state.sqlite_store
     duck_store: DuckDBStore = app.state.duck_store
     if not trade_date:
@@ -342,6 +375,39 @@ def get_premarket_results(trade_date: Optional[str] = None):
         "results": results
     }
 
+# 2.5 盘前决策页聚合接口
+@app.get("/api/v1/premarket/decision")
+def get_premarket_decision(trade_date: Optional[str] = None):
+    sqlite_store: SQLiteStore = app.state.sqlite_store
+    duck_store: DuckDBStore = app.state.duck_store
+    if not trade_date:
+        trade_date = datetime.now().strftime("%Y%m%d")
+    from hot_stock_agent.services.premarket_decision_service import PremarketDecisionService
+    service = PremarketDecisionService(sqlite_store, duck_store)
+    result = service.get_decision(trade_date)
+    if result.get("status") == "error":
+        raise HTTPException(status_code=500, detail=result.get("message", "盘前决策数据聚合失败"))
+    return result
+
+
+class AIReviewRequest(BaseModel):
+    trade_date: str
+    run_id: str
+    scope: str = "premarket_decision"
+
+
+@app.post("/api/v1/premarket/ai-review")
+def run_ai_review(req: AIReviewRequest):
+    sqlite_store: SQLiteStore = app.state.sqlite_store
+    duck_store: DuckDBStore = app.state.duck_store
+    from hot_stock_agent.services.ai_review_service import AIReviewService
+    service = AIReviewService(sqlite_store, duck_store)
+    result = service.run_review(trade_date=req.trade_date, run_id=req.run_id, scope=req.scope)
+    if result["status"] == "not_configured":
+        return {"status": "not_configured", "message": result["message"], "review_id": None}
+    return result
+
+
 # 3. 系统配置接口
 @app.get("/api/v1/settings")
 def get_settings():
@@ -355,6 +421,8 @@ def get_settings():
     for row in rows:
         key, val = row["key"], row["value"]
         if key == "tushare_token" and val:
+            val = "******"
+        elif key == "llm_api_key" and val:
             val = "******"
         elif key == "qpm_limit":
             try:
@@ -373,24 +441,34 @@ def get_settings():
 @app.post("/api/v1/settings")
 def update_settings(settings: SettingsUpdate):
     sqlite_store: SQLiteStore = app.state.sqlite_store
-    with sqlite_store.get_conn() as conn:
-        cursor = conn.cursor()
-        if settings.tushare_token is not None and settings.tushare_token != "******":
-            cursor.execute(
-                "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('tushare_token', ?)",
-                (settings.tushare_token,)
-            )
-        if settings.qpm_limit is not None:
-            cursor.execute(
-                "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('qpm_limit', ?)",
-                (str(settings.qpm_limit),)
-            )
-        if settings.windows_notification_enabled is not None:
-            cursor.execute(
-                "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('windows_notification_enabled', ?)",
-                (str(settings.windows_notification_enabled),)
-            )
-    return {"status": "success", "message": "配置已保存"}
+    try:
+        with sqlite_store.get_conn() as conn:
+            cursor = conn.cursor()
+            if settings.tushare_token is not None and settings.tushare_token != "******":
+                cursor.execute(
+                    "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('tushare_token', ?)",
+                    (settings.tushare_token,)
+                )
+            if settings.qpm_limit is not None:
+                cursor.execute(
+                    "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('qpm_limit', ?)",
+                    (str(settings.qpm_limit),)
+                )
+            if settings.windows_notification_enabled is not None:
+                cursor.execute(
+                    "INSERT OR REPLACE INTO app_settings (key, value) VALUES ('windows_notification_enabled', ?)",
+                    (str(settings.windows_notification_enabled),)
+                )
+            for llm_key in ("llm_provider", "llm_api_base", "llm_api_key", "llm_model"):
+                val = getattr(settings, llm_key, None)
+                if val is not None and val != "******":
+                    cursor.execute(
+                        "INSERT OR REPLACE INTO app_settings (key, value) VALUES (?, ?)",
+                        (llm_key, val),
+                    )
+        return {"status": "success", "message": "配置已保存"}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"数据库写入失败: {e}")
 
 # 4. 交易接口 Pydantic 模型
 class BuyPlanCreate(BaseModel):
@@ -420,6 +498,13 @@ class ConfirmSellRequest(BaseModel):
     quantity: int
     trade_time: Optional[str] = None
 
+class ExitStrategyUpdate(BaseModel):
+    stop_loss_pct: Optional[float] = None
+    target_profit_pct: Optional[float] = None
+    trailing_trigger_pct: Optional[float] = None
+    trailing_drawdown_pct: Optional[float] = None
+    hard_exit_conditions: Optional[str] = None
+
 # 4.1 获取买入计划
 @app.get("/api/v1/trading/plans")
 def get_buy_plans():
@@ -433,26 +518,105 @@ def get_buy_plans():
 # 4.2 创建买入计划
 @app.post("/api/v1/trading/plans")
 def create_buy_plan(req: BuyPlanCreate):
-    if req.source == 'upgrade_backup':
-        if not req.upgrade_reason or len(req.upgrade_reason.strip()) < 10:
-            raise HTTPException(status_code=400, detail="备选提升为计划必须填写提升原由，且不少于 10 个字。")
-            
     sqlite_store: SQLiteStore = app.state.sqlite_store
+    duck_store: DuckDBStore = app.state.duck_store
     plan_id = f"plan_{req.code}_{int(time.time())}"
     now_str = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    with sqlite_store.get_conn() as conn:
-        cursor = conn.cursor()
+
+    # 反查 strategy_snapshots 获取快照字段（candidate_bucket / reference_price / run_id）
+    snapshot_info = None
+    if req.source_snapshot_id:
+        try:
+            with duck_store.get_conn(write_mode=False) as read_conn:
+                row = read_conn.execute(
+                    """SELECT candidate_bucket, reference_price, reference_price_source,
+                              reference_price_time, run_id
+                       FROM strategy_snapshots WHERE snapshot_id = ?""",
+                    (req.source_snapshot_id,)
+                ).fetchone()
+            if row:
+                snapshot_info = {
+                    "candidate_bucket": row[0],
+                    "reference_price": row[1],
+                    "reference_price_source": row[2],
+                    "reference_price_time": row[3],
+                    "run_id": row[4],
+                }
+        except Exception:
+            pass
+
+    # 来源校验：有快照时以数据库 candidate_bucket 推导 source，覆盖前端传入值
+    if snapshot_info:
+        bucket = snapshot_info["candidate_bucket"]
+        if bucket == "watch_11_20":
+            raise HTTPException(
+                status_code=400,
+                detail="观察池标的（Top11-20）不允许创建买入计划"
+            )
+        elif bucket == "core_1_3":
+            derived_source = "core_candidate"
+        elif bucket == "backup_4_10":
+            derived_source = "upgrade_backup"
+        else:
+            raise HTTPException(status_code=400, detail=f"未知候选池分层: {bucket}")
+    else:
+        # 无有效快照时，core_candidate / upgrade_backup 必须传 source_snapshot_id
+        if req.source in ("core_candidate", "upgrade_backup"):
+            raise HTTPException(
+                status_code=400,
+                detail="核心/备选池计划必须指定有效的 source_snapshot_id"
+            )
+        derived_source = req.source
+
+    # upgrade_backup 必须填写提升理由
+    if derived_source == 'upgrade_backup':
+        if not req.upgrade_reason or len(req.upgrade_reason.strip()) < 10:
+            raise HTTPException(status_code=400, detail="备选提升为计划必须填写提升原由，且不少于 10 个字。")
+
+    # 参考价约束：P2 候选池计划必须依赖快照有效参考价
+    if snapshot_info and derived_source in ("core_candidate", "upgrade_backup"):
+        ref_price_db = snapshot_info.get("reference_price")
+        if ref_price_db is None or ref_price_db <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail="该快照缺少有效参考价，禁止创建买入计划"
+            )
+
+    # 重复克隆保护：同一 source_snapshot_id 的未取消计划不能重复创建
+    if req.source_snapshot_id:
+        with sqlite_store.get_conn() as conn:
+            existing = conn.execute(
+                "SELECT plan_id FROM buy_plans WHERE source_snapshot_id = ? AND status = 'planned'",
+                (req.source_snapshot_id,)
+            ).fetchone()
+        if existing:
+            raise HTTPException(
+                status_code=409,
+                detail=f"该标的已有未确认的买入计划 ({existing['plan_id']})，请勿重复创建。"
+            )
+
+    # 参考价以数据库快照为准，仅当快照无参考价时回退到请求体
+    if snapshot_info and snapshot_info["reference_price"] is not None and snapshot_info["reference_price"] > 0:
+        ref_price = snapshot_info["reference_price"]
+        ref_source = snapshot_info["reference_price_source"] or "close_price"
+        ref_time = snapshot_info["reference_price_time"] or now_str
+    else:
         ref_price = req.reference_price or req.price
         ref_source = req.reference_price_source or "user_input"
         ref_time = req.reference_price_time or now_str
+
+    plan_run_id = snapshot_info["run_id"] if snapshot_info else None
+
+    with sqlite_store.get_conn() as conn:
+        cursor = conn.cursor()
         planned = req.planned_price or req.price
         cursor.execute("""
-            INSERT INTO buy_plans (plan_id, code, name, price, reference_price, reference_price_source,
+            INSERT INTO buy_plans (plan_id, run_id, code, name, price, reference_price, reference_price_source,
                 reference_price_time, planned_price, quantity, status, source, source_snapshot_id,
                 planned_at, notes, upgrade_reason)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?)
-        """, (plan_id, req.code, req.name, req.price, ref_price, ref_source, ref_time, planned,
-              req.quantity, req.source, req.source_snapshot_id, now_str, req.notes, req.upgrade_reason))
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'planned', ?, ?, ?, ?, ?)
+        """, (plan_id, plan_run_id, req.code, req.name, req.price, ref_price, ref_source, ref_time, planned,
+              req.quantity, derived_source, req.source_snapshot_id, now_str, req.notes, req.upgrade_reason))
     return {"status": "success", "plan_id": plan_id, "message": "买入计划创建成功"}
 
 # 4.3 取消买入计划
@@ -484,14 +648,14 @@ def confirm_buy(req: ConfirmBuyRequest):
     adj_factor = None
     adj_basis_date = None
     try:
-        cursor = duck_store.conn.execute("""
-            SELECT adj_factor, trade_date 
-            FROM adj_factors 
-            WHERE code = ? AND trade_date <= ? 
-            ORDER BY trade_date DESC 
-            LIMIT 1
-        """, (req.code, trade_date))
-        row = cursor.fetchone()
+        with duck_store.get_conn(write_mode=False) as read_conn:
+            row = read_conn.execute("""
+                SELECT adj_factor, trade_date
+                FROM adj_factors
+                WHERE code = ? AND trade_date <= ?
+                ORDER BY trade_date DESC
+                LIMIT 1
+            """, (req.code, trade_date)).fetchone()
         if row:
             adj_factor = float(row[0])
             adj_basis_date = row[1]
@@ -501,31 +665,64 @@ def confirm_buy(req: ConfirmBuyRequest):
     position_id = f"pos_{req.code}_{int(time.time())}"
     trade_id = f"tr_{req.code}_{int(time.time())}"
     amount = req.price * req.quantity
-    
+
+    # 查询关联计划的来源字段
+    plan_source_snapshot_id = None
+    plan_candidate_bucket = None
+    plan_upgrade_reason = None
+    if req.plan_id:
+        with sqlite_store.get_conn() as conn:
+            plan_row = conn.execute(
+                "SELECT source_snapshot_id, upgrade_reason, status FROM buy_plans WHERE plan_id = ?",
+                (req.plan_id,)
+            ).fetchone()
+        if not plan_row:
+            raise HTTPException(status_code=404, detail=f"买入计划 {req.plan_id} 不存在。")
+        if plan_row["status"] != "planned":
+            raise HTTPException(status_code=400, detail=f"买入计划状态为 '{plan_row['status']}'，无法重复确认。")
+        plan_source_snapshot_id = plan_row["source_snapshot_id"]
+        plan_upgrade_reason = plan_row["upgrade_reason"]
+        if plan_source_snapshot_id:
+            try:
+                with duck_store.get_conn(write_mode=False) as read_conn:
+                    snap_row = read_conn.execute(
+                        "SELECT candidate_bucket FROM strategy_snapshots WHERE snapshot_id = ?",
+                        (plan_source_snapshot_id,)
+                    ).fetchone()
+                if snap_row:
+                    plan_candidate_bucket = snap_row[0]
+            except Exception:
+                pass
+
     with sqlite_store.get_conn() as conn:
         cursor = conn.cursor()
-        
-        # 1. 插入成交记录
+
+        # 1. 插入成交记录（携带 plan_id）
         cursor.execute("""
-            INSERT INTO trades (trade_id, position_id, code, name, side, price, quantity, trade_time, amount)
-            VALUES (?, ?, ?, ?, 'buy', ?, ?, ?, ?)
-        """, (trade_id, position_id, req.code, req.name, req.price, req.quantity, trade_time, amount))
-        
+            INSERT INTO trades (trade_id, position_id, plan_id, code, name, side, price, quantity, trade_time, amount)
+            VALUES (?, ?, ?, ?, ?, 'buy', ?, ?, ?, ?)
+        """, (trade_id, position_id, req.plan_id, req.code, req.name, req.price, req.quantity, trade_time, amount))
+
         # 2. 如果有关联计划，更新其状态
         if req.plan_id:
             cursor.execute("UPDATE buy_plans SET status = 'confirmed' WHERE plan_id = ?", (req.plan_id,))
-            
-        # 3. 插入持仓记录
+
+        # 3. 插入持仓记录（携带来源追溯字段）
         cursor.execute("""
             INSERT INTO positions (
-                position_id, code, name, quantity, available_quantity, cost_price, 
-                current_price, status, adj_factor_at_open, adj_factor_basis_date, opened_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)
+                position_id, code, name, quantity, available_quantity, cost_price,
+                current_price, status, adj_factor_at_open, adj_factor_basis_date, opened_at,
+                source_snapshot_id, candidate_bucket, upgrade_reason
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?, ?, ?, ?)
         """, (
             position_id, req.code, req.name, req.quantity, req.quantity, req.price,
-            req.price, adj_factor, adj_basis_date, trade_time
+            req.price, adj_factor, adj_basis_date, trade_time,
+            plan_source_snapshot_id, plan_candidate_bucket, plan_upgrade_reason,
         ))
-        
+
+        # 4. 为持仓创建离场策略（幂等）
+        ensure_exit_strategy_for_position(conn, position_id)
+
     return {
         "status": "success",
         "position_id": position_id,
@@ -637,6 +834,91 @@ def mark_alerts_read(req: MarkReadRequest):
             cursor.execute("UPDATE alerts SET is_read = 1")
     return {"status": "success", "message": "警报已标记为已读"}
 
+# 4.8 持仓仪表盘接口
+@app.get("/api/v1/trading/position-dashboard")
+def get_position_dashboard():
+    sqlite_store: SQLiteStore = app.state.sqlite_store
+    with sqlite_store.get_conn() as conn:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT p.*,
+                   es.stop_loss_pct, es.target_profit_pct, es.trailing_trigger_pct,
+                   es.trailing_drawdown_pct, es.is_trailing_active, es.highest_price_since_open,
+                   es.highest_profit_pct, es.trigger_status, es.triggered_at,
+                   es.hard_exit_conditions,
+                   (SELECT alert_type FROM alerts WHERE position_id = p.position_id ORDER BY trigger_time DESC LIMIT 1) as latest_alert_type,
+                   (SELECT message FROM alerts WHERE position_id = p.position_id ORDER BY trigger_time DESC LIMIT 1) as latest_alert_message,
+                   (SELECT trigger_time FROM alerts WHERE position_id = p.position_id ORDER BY trigger_time DESC LIMIT 1) as latest_alert_time,
+                   (SELECT COUNT(*) FROM alerts WHERE position_id = p.position_id AND is_read = 0) as unread_alert_count
+            FROM positions p
+            LEFT JOIN exit_strategies es ON p.position_id = es.position_id
+            ORDER BY p.opened_at DESC
+        """)
+        rows = cursor.fetchall()
+
+    dashboard = []
+    for row in rows:
+        d = dict(row)
+        if d.get("current_price") and d.get("cost_price") and d.get("quantity"):
+            d["current_value"] = d["current_price"] * d["quantity"]
+            d["unrealized_pnl"] = (d["current_price"] - d["cost_price"]) * d["quantity"]
+            d["return_pct"] = round((d["current_price"] - d["cost_price"]) / d["cost_price"] * 100, 2)
+        else:
+            d["current_value"] = 0.0
+            d["unrealized_pnl"] = 0.0
+            d["return_pct"] = 0.0
+        dashboard.append(d)
+
+    return {"positions": dashboard, "total_count": len(dashboard)}
+
+# 4.9 更新持仓离场策略
+@app.post("/api/v1/trading/positions/{position_id}/exit-strategy")
+def update_position_exit_strategy(position_id: str, req: ExitStrategyUpdate):
+    sqlite_store: SQLiteStore = app.state.sqlite_store
+    with sqlite_store.get_conn() as conn:
+        cursor = conn.cursor()
+        cursor.execute("SELECT position_id, status FROM positions WHERE position_id = ?", (position_id,))
+        row = cursor.fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="持仓不存在")
+        if row["status"] != "open":
+            raise HTTPException(status_code=400, detail="已关闭持仓不允许修改离场策略")
+
+        payload = {}
+        if req.stop_loss_pct is not None:
+            if req.stop_loss_pct >= 0:
+                raise HTTPException(status_code=400, detail="止损百分比必须为负数")
+            payload["stop_loss_pct"] = req.stop_loss_pct
+        if req.target_profit_pct is not None:
+            if req.target_profit_pct <= 0:
+                raise HTTPException(status_code=400, detail="目标止盈百分比必须为正数")
+            payload["target_profit_pct"] = req.target_profit_pct
+        if req.trailing_trigger_pct is not None:
+            if req.trailing_trigger_pct <= 0:
+                raise HTTPException(status_code=400, detail="移动止盈触发百分比必须为正数")
+            payload["trailing_trigger_pct"] = req.trailing_trigger_pct
+        if req.trailing_drawdown_pct is not None:
+            if req.trailing_drawdown_pct <= 0:
+                raise HTTPException(status_code=400, detail="移动止盈回撤百分比必须为正数")
+            payload["trailing_drawdown_pct"] = req.trailing_drawdown_pct
+        if req.hard_exit_conditions is not None:
+            payload["hard_exit_conditions"] = req.hard_exit_conditions
+
+        ensure_exit_strategy_for_position(conn, position_id)
+        update_exit_strategy(conn, position_id, payload)
+
+    return {"status": "success", "message": "离场策略已更新"}
+
+# 4.10 手动触发盯盘运行
+@app.post("/api/v1/trading/monitor/run-once")
+def run_monitor_once():
+    monitor_service: PositionMonitorService = app.state.monitor_service
+    try:
+        result = monitor_service.monitor_positions()
+        return result
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"盯盘执行异常: {str(e)}")
+
 # 5. 数据同步接口
 class SyncTestRequest(BaseModel):
     token: str
@@ -650,7 +932,11 @@ def test_sync_token(req: SyncTestRequest):
     sqlite_store = app.state.sqlite_store
     duck_store = app.state.duck_store
     sync_service = DataSyncService(sqlite_store, duck_store)
-    success = sync_service.test_token(req.token)
+    # 前端 Token 字段已脱敏展示为 ******，此时应从数据库读取真实 Token
+    token_to_test = req.token
+    if token_to_test == "******":
+        token_to_test = sync_service._get_token_from_settings()
+    success = sync_service.test_token(token_to_test)
     if success:
         return {"status": "success", "message": "Tushare Token 校验通过，连通正常！"}
     else:
@@ -719,20 +1005,67 @@ def get_sync_status():
 # 6. 回测与策略记忆接口
 @app.post("/api/v1/backtest/recompute")
 def recompute_backtest():
+    sqlite_store = app.state.sqlite_store
     duck_store = app.state.duck_store
-    backtest_service = BacktestService(duck_store)
-    result = backtest_service.recompute_strategy_memory()
-    if result["status"] == "error":
-        raise HTTPException(status_code=500, detail=result["message"])
-    return result
+
+    memory_service = StrategyMemoryService(sqlite_store, duck_store)
+    outcome_service = StrategyOutcomeService(sqlite_store, duck_store)
+    metrics_service = StrategyMetricsService(sqlite_store, duck_store)
+
+    sync_result = memory_service.sync_memory_items()
+    outcome_result = outcome_service.compute_due_outcomes()
+    metrics_result = metrics_service.rebuild_metrics()
+
+    return {
+        "status": "success",
+        "sync": sync_result,
+        "outcomes": outcome_result,
+        "metrics": metrics_result,
+    }
 
 @app.get("/api/v1/backtest/statistics")
 def get_backtest_statistics(time_frame: str = 'all'):
     if time_frame not in ('1w', '1m', '1y', 'all'):
         raise HTTPException(status_code=400, detail="不支持的时间范围参数")
+    sqlite_store = app.state.sqlite_store
     duck_store = app.state.duck_store
-    backtest_service = BacktestService(duck_store)
-    return backtest_service.get_statistics(time_frame=time_frame)
+    metrics_service = StrategyMetricsService(sqlite_store, duck_store)
+    return metrics_service.get_metrics_dashboard(window_name=time_frame, horizon_days=5)
+
+# 7. P4: 策略记忆专用接口
+class _SyncRequest(BaseModel):
+    trade_date: Optional[str] = None
+
+@app.post("/api/v1/strategy-memory/sync")
+def strategy_memory_sync(body: _SyncRequest = None):
+    sqlite_store = app.state.sqlite_store
+    duck_store = app.state.duck_store
+    service = StrategyMemoryService(sqlite_store, duck_store)
+    trade_date = body.trade_date if body else None
+    return service.sync_memory_items(trade_date=trade_date)
+
+@app.post("/api/v1/strategy-memory/compute-outcomes")
+def strategy_memory_compute_outcomes():
+    sqlite_store = app.state.sqlite_store
+    duck_store = app.state.duck_store
+    service = StrategyOutcomeService(sqlite_store, duck_store)
+    return service.compute_due_outcomes()
+
+@app.post("/api/v1/strategy-memory/rebuild-metrics")
+def strategy_memory_rebuild_metrics(metric_date: Optional[str] = None):
+    sqlite_store = app.state.sqlite_store
+    duck_store = app.state.duck_store
+    service = StrategyMetricsService(sqlite_store, duck_store)
+    return service.rebuild_metrics(metric_date=metric_date)
+
+@app.get("/api/v1/strategy-memory/dashboard")
+def strategy_memory_dashboard(window: str = "1m", horizon: int = 5):
+    if window not in ("1w", "1m", "1y", "all"):
+        raise HTTPException(status_code=400, detail="无效的 window 参数，支持: 1w, 1m, 1y, all")
+    sqlite_store = app.state.sqlite_store
+    duck_store = app.state.duck_store
+    service = StrategyMetricsService(sqlite_store, duck_store)
+    return service.get_metrics_dashboard(window_name=window, horizon_days=horizon)
 
 
 
