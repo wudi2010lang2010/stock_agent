@@ -28,20 +28,27 @@ Hot Stock Agent V3 是 A 股交易决策辅助系统，不自动下单。目标�
 - V3.10 已优化 `market_context`：`limit_list_d` 失败快路径、板块 TopN 限制、iwencai 本地裁剪，并修复 `signal_processor._detect_event_risks` 内部自调用。
 - Web P1/P2 已完成数据库优先与盘前决策可视化改造：核心 Top1-3、备选4-10、观察11-20 分层展示，备选升级需要理由，观察池不可交易。
 - Web P3 持仓盯盘闭环已于 2026-05-25 验收通过：确认买入后生成持仓和离场策略，持仓盯盘可手动触发，止损/止盈/移动止盈/行情失联提醒写入数据库；系统仍然只做分析、提醒和风控，不自动下单。
+- Web P4 策略记忆统计已于 2026-05-25 验收通过：候选快照、买入计划、持仓状态与未来 1/3/5/10/20 日表现入库统计；旧 backtest 接口桥接到新策略记忆服务；不启用复杂历史撮合引擎。
+- Web P5 手动卖出记录与真实交易复盘闭环已于 2026-05-25 验收通过：用户手动录入卖出成交后，系统记录卖出原因、纪律归因、真实盈亏、累计收益率、T+1 合规标记和持仓天数，并刷新交易复盘与策略记忆统计；系统仍然不接券商、不自动卖出、不自动下单。
+- Web P6 每日交易驾驶舱已于 2026-05-26 验收通过：今日工作台聚合盘前推荐、买入计划、持仓风险、今日卖出、策略记忆、纪律提醒和下一步动作；保留手动运行盘前筛选入口；今日卖出口径已改为基于 `trades WHERE side='sell'`，可覆盖部分卖出；系统仍然只读聚合，不自动交易。
 
 ## 近期验证基线
 
 - 最近完整测试：`88 passed`。
 - Web P3 最近验收基线：`39 passed in 19.15s`，`npm run lint` 通过，`npm run build` 通过；运行态 `position-dashboard`、`monitor/run-once` 返回 200，浏览器持仓盯盘 Tab 与“执行盯盘”按钮可用，console 无 error/warn。
+- Web P4 最近验收基线：P4/P2/P3 相关测试 `55 passed`，旧 Web 集成测试 `5 passed`，前端 `npm run lint` 与 `npm run build` 通过；完成报告已归档到 `hot_stock_agent/docs/superpowers/reports/2026-05-25-P4-strategy-memory-completion.md`。
+- Web P5 最近验收基线：P5 定向测试 `13 passed`，P2/P3/P4 关键回归 `55 passed`，前端 `npm run lint` 与 `npm run build` 通过；完成报告已归档到 `hot_stock_agent/docs/superpowers/reports/2026-05-25-P5-manual-sell-review-completion.md`。
+- Web P1-P5 真实页面端到端验收已于 2026-05-25 复验通过：页面克隆买入计划、确认买入、持仓盯盘、分批卖出/清仓、交易复盘、策略记忆真实交易统计均可用；验收报告归档到 `hot_stock_agent/docs/superpowers/reports/2026-05-25-P1-P5-web-e2e-acceptance.md`，基线文档归档到 `hot_stock_agent/docs/superpowers/specs/2026-05-26-p1-p5-web-acceptance-baseline.md`。
+- Web P6 最近验收基线：P6 服务/API 测试 `4 passed`，P2-P5 关键回归 `13 passed`，P5 交易关闭 `6 passed`，前端 `npm run lint` 和 `npm run build` 通过；真实浏览器验收显示今日工作台 7 区块、运行盘前筛选按钮、刷新按钮可见，console 无 error/warn；Codex 验收报告归档到 `hot_stock_agent/docs/superpowers/reports/2026-05-26-P6-acceptance-report.md`。
 - 最近真实盘前验证目录：`hot_stock_agent/output/reports/20260515_v310_market_context_verify/`。
 - 最近真实盘前验证：`market_context` 约 2.79 秒，`limit_list_d fast-fail within 70s` 生效，iwencai 板块日志已限制 Top3。
 - 最近主要瓶颈：`candidate_pool` 约 18.07 秒；`collectors` 总耗时约 18.75 秒，其中 `popularity` 约 7.31 秒、`capital_flow` 约 4.75 秒、`institutional` 约 3.90 秒。
 
 ## 下一步优先级
 
-1. Web P4 优先做策略记忆统计：把每日盘前/盘中候选快照、买入计划、实际持仓和卖出结果沉淀为可统计样本，输出最近一周、一个月、一年胜率与收益表现。
-2. P4 先做策略记忆和结果补齐，不先做复杂历史重放撮合引擎；回测引擎必须另有中文设计后再推进。
-3. 不改候选池策略、评分权重、交易买卖规则，除非已有中文设计文档明确要求。
+1. 下一步进入 Web P7 设计：盘后复盘助手 / 每日收盘闭环，把当天推荐、计划、买入、盯盘提醒、卖出、真实盈亏、纪律执行、策略记忆更新和明日关注集中沉淀为可追溯复盘。
+2. P7 开发前必须先写中文设计文档和 Claude Code 执行计划，不要直接改代码。
+3. P7 只做复盘、归因、报告和下一日关注建议，不改候选池策略、评分权重、交易买卖规则。
 4. 继续避免实时失败后用本地历史文件伪装实时结果；历史行情只用于复盘、统计、回测和可追溯补齐。
 5. 继续保留中文设计文档、中文执行记录、测试和真实流程验证。
 
