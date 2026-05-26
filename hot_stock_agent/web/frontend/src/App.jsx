@@ -29,9 +29,7 @@ function App() {
   const [taskId, setTaskId] = useState(null);
   const [progress, setProgress] = useState(0);
   const [logs, setLogs] = useState('');
-  const [results, setResults] = useState([]);
-  const [taskStatus, setTaskStatus] = useState('');
-  
+
   // 交易账本状态
   const [buyPlans, setBuyPlans] = useState([]);
   const [positions, setPositions] = useState([]);
@@ -49,7 +47,16 @@ function App() {
   const [sellPrice, setSellPrice] = useState('');
   const [sellQty, setSellQty] = useState('');
   const [sellDate, setSellDate] = useState('');
+  const [sellReason, setSellReason] = useState('');
+  const [sellDisciplineTag, setSellDisciplineTag] = useState('manual_other');
+  const [sellNotes, setSellNotes] = useState('');
+  const [sellFee, setSellFee] = useState('');
+  const [sellTax, setSellTax] = useState('');
   const [isConfirmingSell, setIsConfirmingSell] = useState(false);
+
+  // 交易复盘状态
+  const [reviewData, setReviewData] = useState(null);
+  const [reviewWindow, setReviewWindow] = useState('1m');
   
   // 自定义 Toast 通知
   const [toasts, setToasts] = useState([]);
@@ -83,6 +90,11 @@ function App() {
   const [backtestHorizon, setBacktestHorizon] = useState(5);
   const [backtestStats, setBacktestStats] = useState(null);
   const [isRecomputingBacktest, setIsRecomputingBacktest] = useState(false);
+
+  // P-6 每日交易驾驶舱状态
+  const [dailyDashboard, setDailyDashboard] = useState(null);
+  const [dailyDashboardLoading, setDailyDashboardLoading] = useState(false);
+  const [dailyDashboardError, setDailyDashboardError] = useState(null);
 
   // P-3 持仓仪表盘状态
   const [dashboardData, setDashboardData] = useState(null);
@@ -137,7 +149,6 @@ function App() {
             const data = await res.json();
             if (data.status === 'running') {
               setTaskId(savedId);
-              setTaskStatus('running');
               setIsRunning(true);
               setProgress(data.progress || 50);
               setLogs(data.logs || '');
@@ -157,7 +168,6 @@ function App() {
       const runningRun = data.runs?.find(r => r.status === 'running' && r.task_id);
       if (runningRun) {
         setTaskId(runningRun.task_id);
-        setTaskStatus('running');
         setIsRunning(true);
         setProgress(50);
         startTaskPoller(runningRun.task_id);
@@ -170,7 +180,6 @@ function App() {
     fetchSettings();
     fetchBuyPlans();
     fetchPositions();
-    fetchPremarketResults(tradeDate);
     fetchSyncStatus();
     // eslint-disable-next-line react-hooks/set-state-in-effect
     resumeRunningTask(tradeDate);
@@ -437,6 +446,19 @@ function App() {
     }
   };
 
+  // P5 拉取交易复盘数据
+  async function fetchReviewData(window = '1m') {
+    try {
+      const res = await fetch(`${API_BASE}/trading/trade-review?window=${window}`);
+      if (res.ok) {
+        const data = await res.json();
+        setReviewData(data);
+      }
+    } catch (e) { console.error(e);
+      addToast('error', '获取交易复盘数据失败');
+    }
+  };
+
   // P-3 打开离场策略编辑 Dialog
   const openExitStrategyDialog = (pos) => {
     setSelectedPosForStrategy(pos);
@@ -542,6 +564,31 @@ function App() {
     }
   }, [activeTab, backtestTimeFrame, backtestHorizon]);
 
+  // 监听 Tab 切换到今日工作台，自动拉取驾驶舱
+  useEffect(() => {
+    if (activeTab === 'workbench') {
+      fetchDailyDashboard();
+    }
+  }, [activeTab]);
+
+  // P6 每日交易驾驶舱
+  const fetchDailyDashboard = async () => {
+    setDailyDashboardLoading(true);
+    setDailyDashboardError(null);
+    try {
+      const res = await fetch(`${API_BASE}/daily-dashboard`);
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || '每日驾驶舱加载失败');
+      }
+      setDailyDashboard(data);
+    } catch (err) {
+      setDailyDashboardError(err.message || '每日驾驶舱加载失败');
+    } finally {
+      setDailyDashboardLoading(false);
+    }
+  };
+
   // 拉取买入计划
   async function fetchBuyPlans() {
     try {
@@ -625,35 +672,22 @@ function App() {
     }
   };
 
-  // 拉取盘前预测结果
-  async function fetchPremarketResults(date) {
-    try {
-      const res = await fetch(`${API_BASE}/premarket/results?trade_date=${date}`);
-      if (res.ok) {
-        const data = await res.json();
-        setResults(data.results || []);
-      }
-    } catch (e) { console.error(e);
-      console.error(e);
-    }
-  };
-
+  // 轮询任务状态
   // 拉起盘前筛选后台任务
   const handleRunPremarket = async () => {
     if (isRunning) return;
     setIsRunning(true);
     setProgress(0);
     setLogs('');
-    setTaskStatus('');
     localStorage.removeItem('hsa_last_task');
-    
+
     try {
       const res = await fetch(`${API_BASE}/premarket/run`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ trade_date: tradeDate })
       });
-      
+
       if (res.ok) {
         const data = await res.json();
         setTaskId(data.task_id);
@@ -668,32 +702,28 @@ function App() {
           addToast('error', err.detail || '启动盘前筛选失败');
         }
         setIsRunning(false);
-        setTaskStatus('failed');
       }
     } catch (e) { console.error(e);
       addToast('error', '无法连接到后端 Web 服务，请检查服务是否运行。');
       setIsRunning(false);
-      setTaskStatus('failed');
     }
   };
 
   // 中断/取消任务
   const handleCancelTask = async () => {
-    if (!taskId) return;
     try {
       const res = await fetch(`${API_BASE}/tasks/${taskId}/cancel`, { method: 'POST' });
       if (res.ok) {
-        addToast('warn', '已发送取消指令，等待后台任务优雅退场...');
+        addToast('success', '任务已中断');
       }
     } catch (e) { console.error(e);
-      addToast('error', '操作失败');
+      addToast('error', '操作暂停失败');
     }
   };
 
-  // 轮询任务状态
   const startTaskPoller = (tid) => {
     if (pollerRef.current) clearInterval(pollerRef.current);
-    
+
     pollerRef.current = setInterval(async () => {
       try {
         const res = await fetch(`${API_BASE}/tasks/${tid}`);
@@ -701,14 +731,13 @@ function App() {
           const data = await res.json();
           setProgress(data.progress);
           setLogs(data.logs || '');
-          setTaskStatus(data.status);
-          
+
           if (data.status === 'success') {
             clearInterval(pollerRef.current);
             setIsRunning(false);
             localStorage.removeItem('hsa_last_task');
             addToast('success', '✨ 盘前筛选全部计算完成，Top20 快照已成功存盘！');
-            fetchPremarketResults(tradeDate);
+            fetchDailyDashboard();
           } else if (['failed', 'cancelled', 'interrupted'].includes(data.status)) {
             clearInterval(pollerRef.current);
             setIsRunning(false);
@@ -763,7 +792,8 @@ function App() {
         addToast('success', `个股 [${stock.name}] 已克隆到买入计划列表中！`);
         fetchBuyPlans();
       } else {
-        addToast('error', '克隆失败');
+        const errData = await res.json().catch(() => ({}));
+        addToast('error', `克隆失败：${errData.detail || res.statusText}`);
       }
     } catch (e) { console.error(e);
       addToast('error', '网络异常');
@@ -883,13 +913,18 @@ function App() {
     setSellPrice(pos.current_price || pos.cost_price);
     setSellQty(pos.available_quantity);
     const now = new Date();
-    const nowStr = now.getFullYear() + '-' + 
-      String(now.getMonth() + 1).padStart(2, '0') + '-' + 
-      String(now.getDate()).padStart(2, '0') + ' ' + 
-      String(now.getHours()).padStart(2, '0') + ':' + 
-      String(now.getMinutes()).padStart(2, '0') + ':' + 
+    const nowStr = now.getFullYear() + '-' +
+      String(now.getMonth() + 1).padStart(2, '0') + '-' +
+      String(now.getDate()).padStart(2, '0') + ' ' +
+      String(now.getHours()).padStart(2, '0') + ':' +
+      String(now.getMinutes()).padStart(2, '0') + ':' +
       String(now.getSeconds()).padStart(2, '0');
     setSellDate(nowStr);
+    setSellReason('');
+    setSellDisciplineTag('manual_other');
+    setSellNotes('');
+    setSellFee('');
+    setSellTax('');
     setShowSellDialog(true);
   };
 
@@ -901,21 +936,32 @@ function App() {
     }
     setIsConfirmingSell(true);
     try {
+      const body = {
+        price: parseFloat(sellPrice),
+        quantity: parseInt(sellQty),
+        trade_time: sellDate,
+        reason: sellReason || undefined,
+        discipline_tag: sellDisciplineTag,
+        notes: sellNotes || undefined,
+        fee: parseFloat(sellFee) || 0,
+        tax: parseFloat(sellTax) || 0,
+      };
       const res = await fetch(`${API_BASE}/trading/positions/${selectedPosForSell.position_id}/sell`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          price: parseFloat(sellPrice),
-          quantity: parseInt(sellQty),
-          trade_time: sellDate
-        })
+        body: JSON.stringify(body)
       });
-      
+
       if (res.ok) {
         const data = await res.json();
         addToast('success', `平仓卖出确认成功！本次实现盈亏: ${data.realized_pnl.toFixed(2)} 元`);
         setShowSellDialog(false);
         fetchPositions();
+        fetchDashboard();
+        if (data.position_status === 'closed') {
+          fetchReviewData(reviewWindow);
+          fetchBacktestStats(backtestTimeFrame, backtestHorizon);
+        }
       } else {
         const err = await res.json();
         addToast('error', err.detail || '平仓操作失败');
@@ -982,7 +1028,13 @@ function App() {
         >
           📊 持仓盯盘
         </button>
-        <button 
+        <button
+          className={`tab-btn ${activeTab === 'review' ? 'active' : ''}`}
+          onClick={() => { setActiveTab('review'); fetchReviewData(reviewWindow); }}
+        >
+          📋 交易复盘
+        </button>
+        <button
           className={`tab-btn ${activeTab === 'settings' ? 'active' : ''}`}
           onClick={() => setActiveTab('settings')}
         >
@@ -993,173 +1045,146 @@ function App() {
       {/* Tab 1: 今日工作台与盘前筛选 */}
       {activeTab === 'workbench' && (
         <div className="glass-panel">
-          <h2>📊 盘前主线筛选与 Top5 今日策略</h2>
-          
-          <div className="actions-bar">
-            <div className="input-group">
-              <span className="input-label">预测基准日期</span>
-              <input 
-                type="text" 
-                className="glow-input" 
-                value={tradeDate}
-                onChange={(e) => setTradeDate(e.target.value)}
-                placeholder="YYYYMMDD"
-                disabled={isRunning}
-              />
+          <h2>📈 今日工作台</h2>
+          {dailyDashboardLoading ? (
+            <div style={{ padding: '40px', textAlign: 'center', color: 'var(--text-secondary)' }}>每日驾驶舱加载中...</div>
+          ) : dailyDashboardError ? (
+            <div style={{ padding: '40px', textAlign: 'center' }}>
+              <div style={{ color: '#f87171', marginBottom: '12px' }}>每日驾驶舱加载失败</div>
+              <div style={{ color: 'var(--text-secondary)', fontSize: '13px', marginBottom: '16px' }}>{dailyDashboardError}</div>
+              <button className="sec-btn" onClick={fetchDailyDashboard}>重新加载</button>
             </div>
-            
-            <button 
-              className="gold-btn" 
-              onClick={handleRunPremarket}
-              disabled={isRunning}
-            >
-              {isRunning ? '🚀 盘前计算中...' : '🎯 启动盘前决策流'}
-            </button>
-            
-            {isRunning && (
-              <button className="sec-btn" onClick={handleCancelTask}>
-                🛑 暂停/中止
-              </button>
-            )}
-            
-            <button 
-              className="sec-btn"
-              onClick={() => fetchPremarketResults(tradeDate)}
-              disabled={isRunning}
-            >
-              🔄 刷新快照结果
-            </button>
-          </div>
-
-          {/* 进度显示 */}
-          {isRunning && (
-            <div className="progress-container">
-              <div className="progress-header">
-                <span style={{ color: 'var(--text-secondary)' }}>
-                  当前任务状态: <strong style={{ color: 'var(--gold-primary)' }}>{taskStatus === 'running' ? '进行中' : taskStatus}</strong>
-                </span>
-                <span style={{ color: '#fff', fontWeight: 'bold' }}>{progress}%</span>
-              </div>
-              <div className="progress-bar-bg">
-                <div className="progress-bar-fill" style={{ width: `${progress}%` }}></div>
-              </div>
+          ) : !dailyDashboard ? (
+            <div style={{ padding: '40px', textAlign: 'center' }}>
+              <button className="gold-btn" onClick={fetchDailyDashboard}>加载每日驾驶舱</button>
             </div>
-          )}
-
-          {/* 极客风格日志控制台 */}
-          {(isRunning || logs) && (
-            <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', fontSize: '13px' }}>
-                <span style={{ color: 'var(--text-secondary)' }}>🖥️ 任务运行日志控制台</span>
-                <span style={{ color: 'var(--text-dark)' }}>增量追加实时流</span>
+          ) : (
+            <>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+                  <button
+                    className="gold-btn"
+                    onClick={handleRunPremarket}
+                    disabled={isRunning}
+                  >
+                    {isRunning ? '🚀 盘前计算中...' : '🎯 运行盘前筛选'}
+                  </button>
+                  {isRunning && (
+                    <button className="sec-btn" onClick={handleCancelTask}>
+                      🛑 中断
+                    </button>
+                  )}
+                </div>
+                <button className="sec-btn" onClick={fetchDailyDashboard} disabled={dailyDashboardLoading}>
+                  🔄 {dailyDashboardLoading ? '加载中...' : '刷新'}
+                </button>
               </div>
-              <div className="terminal-logs" ref={logTerminalRef}>
-                {logs.split('\n').map((line, idx) => {
-                  let cls = '';
-                  if (line.includes('SUCCESS') || line.includes('passed')) cls = 'success';
-                  else if (line.includes('ERROR') || line.includes('CRITICAL') || line.includes('failed')) cls = 'error';
-                  else if (line.includes('WARNING') || line.includes('warn')) cls = 'warn';
-                  return (
-                    <p key={idx} className={`terminal-line ${cls}`}>
-                      {line}
-                    </p>
-                  );
-                })}
+              {isRunning && (
+                <div style={{ marginBottom: '16px', padding: '12px', background: 'rgba(255,165,0,0.08)', borderRadius: '8px', border: '1px solid rgba(255,165,0,0.2)', fontSize: '13px' }}>
+                  <span style={{ color: 'var(--gold-primary)' }}>⏳ 盘前任务运行中: {progress}%</span>
+                  {logs && (
+                    <details style={{ marginTop: '8px' }}>
+                      <summary style={{ color: 'var(--text-secondary)', cursor: 'pointer' }}>查看日志</summary>
+                      <pre style={{ marginTop: '6px', fontSize: '11px', color: 'var(--text-secondary)', maxHeight: '120px', overflow: 'auto' }}>{logs}</pre>
+                    </details>
+                  )}
+                </div>
+              )}
+              {/* 1. 状态条 */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '12px', fontSize: '13px', marginBottom: '20px', padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+                <div><span style={{ color: 'var(--text-dark)' }}>交易日:</span> <strong>{dailyDashboard.trade_date}</strong></div>
+                <div><span style={{ color: 'var(--text-dark)' }}>盘前:</span> <strong style={{ color: dailyDashboard.status_bar?.premarket_status === 'success' ? 'var(--green-primary)' : '#f87171' }}>{dailyDashboard.status_bar?.premarket_status || '--'}</strong></div>
+                <div><span style={{ color: 'var(--text-dark)' }}>同步:</span> <strong style={{ color: dailyDashboard.status_bar?.sync_status === 'success' ? 'var(--green-primary)' : 'var(--text-secondary)' }}>{dailyDashboard.status_bar?.sync_status || '--'}</strong></div>
+                <div><span style={{ color: 'var(--text-dark)' }}>持仓:</span> <strong style={{ color: 'var(--gold-primary)' }}>{dailyDashboard.status_bar?.open_position_count ?? 0}</strong></div>
+                <div><span style={{ color: 'var(--text-dark)' }}>提醒:</span> <strong style={{ color: (dailyDashboard.status_bar?.unread_alert_count ?? 0) > 0 ? '#f87171' : 'var(--text-secondary)' }}>{dailyDashboard.status_bar?.unread_alert_count ?? 0}</strong></div>
+                <div><span style={{ color: 'var(--text-dark)' }}>平仓:</span> <strong>{dailyDashboard.status_bar?.closed_today_count ?? 0}</strong></div>
               </div>
-            </div>
-          )}
-
-          {/* 快照结果卡片 */}
-          <div style={{ marginTop: '24px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h3>🔥 今日盘前 Top20 核心与备选池</h3>
-              <span style={{ fontSize: '13px', color: 'var(--text-dark)' }}>
-                基准日: {tradeDate} | 记录数: {results.length}
-              </span>
-            </div>
-            
-            {results.length === 0 ? (
-              <div style={{ padding: '40px', textAlign: 'center', background: 'rgba(0,0,0,0.15)', borderRadius: '12px', marginTop: '16px' }}>
-                <span style={{ color: 'var(--text-dark)', fontSize: '15px' }}>
-                  💡 暂无该日期策略快照，请选择正确的交易日或启动盘前决策流获取最新评分。
-                </span>
-              </div>
-            ) : (
-              <div className="cards-grid">
-                {results.map((stock, idx) => (
-                  <div key={stock.code} className="stock-card">
-                    <div className="card-header">
-                      <div className="stock-identity">
-                        <span className="stock-name">
-                          <span style={{ color: 'var(--gold-primary)', marginRight: '6px' }}>#{idx + 1}</span>
-                          {stock.name}
-                        </span>
-                        <span className="stock-code">{stock.code}</span>
-                      </div>
-                      <div className="score-badge">
-                        <span className="score-val">{stock.score.toFixed(1)}</span>
-                        <div className="score-lbl">综合评分</div>
-                      </div>
+              {/* 2. 盘前推荐 */}
+              <div style={{ marginBottom: '20px', padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+                <div style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--text-secondary)', marginBottom: '8px' }}>🔍 盘前推荐</div>
+                <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '10px' }}>
+                  核心 {dailyDashboard.premarket?.core_count ?? 0} / 备选 {dailyDashboard.premarket?.backup_count ?? 0} / 观察 {dailyDashboard.premarket?.watch_count ?? 0}
+                  {dailyDashboard.premarket?.data_status === 'missing' && <span style={{ color: '#f87171' }}>（今日无成功盘前流程）</span>}
+                </div>
+                {(dailyDashboard.premarket?.top_core || []).map(item => (
+                  <div key={item.snapshot_id || item.code} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'rgba(0,0,0,0.15)', borderRadius: '8px', marginBottom: '6px', fontSize: '13px' }}>
+                    <div>
+                      <strong style={{ color: 'var(--gold-primary)', marginRight: '8px' }}>{item.rank}. {item.name}</strong>
+                      <span style={{ color: 'var(--text-dark)' }}>{item.code}</span>
                     </div>
-
-                    <div className="stock-badges">
-                      <span className={`level-badge ${stock.layer}`}>候选层 {stock.layer}</span>
-                      <span className="concept-badge">题材: {stock.theme || '未知'}</span>
-                    </div>
-
-                    <div className="detail-row" style={{ marginTop: '12px' }}>
-                      <span className="detail-label">买入触发信号条件</span>
-                    </div>
-                    <div style={{ background: 'rgba(0,0,0,0.2)', padding: '10px', borderRadius: '8px', fontSize: '13px', color: '#fff', borderLeft: '3px solid var(--gold-primary)', minHeight: '38px', marginBottom: '14px', textAlign: 'left' }}>
-                      {stock.buy_trigger_condition || '满足主线高开、成交量健康。'}
-                    </div>
-
-                    <div className="detail-row">
-                      <span className="detail-label">初排粗排评分</span>
-                      <span className="detail-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                        {stock.score_details?.first_score?.toFixed(1) || '0.0'}
+                    <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                      <span style={{ color: '#fff' }}>{item.score?.toFixed(1)}</span>
+                      <span style={{ fontSize: '12px', color: item.has_confirmed_buy ? 'var(--green-primary)' : item.has_buy_plan ? 'var(--gold-primary)' : 'var(--text-secondary)' }}>
+                        {item.has_confirmed_buy ? '已买入' : item.has_buy_plan ? '有计划' : '未计划'}
                       </span>
-                    </div>
-                    
-                    <div className="detail-row">
-                      <span className="detail-label">冲突判定与博弈</span>
-                      <span className="detail-value" style={{ color: stock.score_details?.conflict_alerts?.length > 0 ? '#f87171' : 'var(--green-primary)' }}>
-                        {stock.score_details?.conflict_alerts?.length > 0 ? '检测到冲突' : '正常'}
-                      </span>
-                    </div>
-
-                    <div className="card-footer">
-                      {stock.candidate_bucket === 'watch_11_20' ? (
-                        <button 
-                          className="sec-btn" 
-                          style={{ fontSize: '13px', padding: '6px 14px', cursor: 'not-allowed', color: '#9ca3af' }}
-                          disabled
-                        >
-                          👁️ 观察池不交易
-                        </button>
-                      ) : stock.candidate_bucket === 'backup_4_10' ? (
-                        <button 
-                          className="gold-btn" 
-                          style={{ fontSize: '13px', padding: '6px 14px', background: 'rgba(255,165,0,0.2)', color: 'var(--gold-primary)' }}
-                          onClick={() => handleCloneToPlan(stock)}
-                        >
-                          ⚠️ 强制提升为计划
-                        </button>
-                      ) : (
-                        <button 
-                          className="gold-btn" 
-                          style={{ fontSize: '13px', padding: '6px 14px' }}
-                          onClick={() => handleCloneToPlan(stock)}
-                        >
-                          🧬 克隆为买入计划
-                        </button>
-                      )}
                     </div>
                   </div>
                 ))}
               </div>
-            )}
-          </div>
+              {/* 3. 计划执行 */}
+              <div style={{ marginBottom: '20px', padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+                <div style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--text-secondary)', marginBottom: '8px' }}>💼 买入计划</div>
+                <div style={{ display: 'flex', gap: '20px', fontSize: '13px' }}>
+                  <span>待确认 <strong style={{ color: 'var(--gold-primary)' }}>{dailyDashboard.plans?.planned_count ?? 0}</strong></span>
+                  <span>已确认 <strong style={{ color: 'var(--green-primary)' }}>{dailyDashboard.plans?.confirmed_count ?? 0}</strong></span>
+                  <span>已取消 <strong>{dailyDashboard.plans?.cancelled_count ?? 0}</strong></span>
+                  <span>核心 <strong>{dailyDashboard.plans?.core_plan_count ?? 0}</strong></span>
+                  <span>升级 <strong>{dailyDashboard.plans?.backup_plan_count ?? 0}</strong></span>
+                </div>
+              </div>
+              {/* 4. 持仓风险 */}
+              <div style={{ marginBottom: '20px', padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+                <div style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--text-secondary)', marginBottom: '8px' }}>⚠️ 持仓风险</div>
+                <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '10px' }}>
+                  open 持仓 {dailyDashboard.positions?.open_count ?? 0} / 未读提醒 {dailyDashboard.positions?.unread_alert_count ?? 0} / 风险项 <span style={{ color: (dailyDashboard.positions?.risk_count ?? 0) > 0 ? '#f87171' : 'var(--text-secondary)' }}>{dailyDashboard.positions?.risk_count ?? 0}</span>
+                </div>
+                {(dailyDashboard.positions?.items || []).slice(0, 5).map(pos => (
+                  <div key={pos.position_id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'rgba(0,0,0,0.15)', borderRadius: '8px', marginBottom: '6px', fontSize: '13px' }}>
+                    <strong style={{ color: 'var(--gold-primary)' }}>{pos.name}</strong>
+                    <span style={{ color: 'var(--text-dark)' }}>{pos.code}</span>
+                    <span style={{ color: (pos.return_pct ?? 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>{(pos.return_pct ?? 0) >= 0 ? '+' : ''}{pos.return_pct?.toFixed(2)}%</span>
+                    <span style={{ color: pos.latest_alert_type ? '#f87171' : 'var(--text-secondary)', fontSize: '12px' }}>{pos.latest_alert_type || '--'}</span>
+                  </div>
+                ))}
+              </div>
+              {/* 5. 今日卖出 */}
+              <div style={{ marginBottom: '20px', padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+                <div style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--text-secondary)', marginBottom: '8px' }}>💰 今日卖出</div>
+                <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>
+                  平仓 {dailyDashboard.sells?.closed_today_count ?? 0} / 盈亏 <span style={{ color: (dailyDashboard.sells?.realized_pnl_today ?? 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>{(dailyDashboard.sells?.realized_pnl_today ?? 0) >= 0 ? '+' : ''}{dailyDashboard.sells?.realized_pnl_today}</span> / T+1 <span style={{ color: (dailyDashboard.sells?.t1_violation_count ?? 0) > 0 ? '#f87171' : 'var(--text-secondary)' }}>{dailyDashboard.sells?.t1_violation_count ?? 0}</span>
+                </div>
+              </div>
+              {/* 6. 策略记忆 */}
+              <div style={{ marginBottom: '20px', padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+                <div style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--text-secondary)', marginBottom: '8px' }}>🧠 策略记忆</div>
+                <div style={{ display: 'flex', gap: '20px', fontSize: '13px' }}>
+                  <span>交易 <strong>{dailyDashboard.strategy_memory?.real_trade_summary?.closed_count ?? 0} 笔</strong></span>
+                  <span>胜率 <strong style={{ color: ((dailyDashboard.strategy_memory?.real_trade_summary?.win_rate || 0) * 100) >= 50 ? 'var(--green-primary)' : '#f87171' }}>{((dailyDashboard.strategy_memory?.real_trade_summary?.win_rate || 0) * 100).toFixed(1)}%</strong></span>
+                  <span>盈亏 <strong style={{ color: (dailyDashboard.strategy_memory?.real_trade_summary?.cumulative_pnl || 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>{(dailyDashboard.strategy_memory?.real_trade_summary?.cumulative_pnl || 0) >= 0 ? '+' : ''}{dailyDashboard.strategy_memory?.real_trade_summary?.cumulative_pnl}</strong></span>
+                  <span>状态 <strong>{dailyDashboard.strategy_memory?.data_status || '--'}</strong></span>
+                </div>
+              </div>
+              {/* 7. 纪律与下一步 */}
+              <div style={{ padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+                <div style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--text-secondary)', marginBottom: '8px' }}>📌 纪律与下一步</div>
+                {(dailyDashboard.discipline?.items || []).length === 0 ? (
+                  <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>暂无纪律提醒</div>
+                ) : (
+                  dailyDashboard.discipline?.items.map((item, idx) => (
+                    <div key={`${item.type}-${idx}`} style={{ color: '#f87171', fontSize: '13px', padding: '6px 12px', marginBottom: '6px', background: 'rgba(248,113,113,0.1)', borderRadius: '8px' }}>
+                      ⚠️ {item.message}
+                    </div>
+                  ))
+                )}
+                {(dailyDashboard.next_actions || []).map((action, idx) => (
+                  <div key={`${action.action_type}-${idx}`} style={{ fontSize: '13px', padding: '6px 12px', background: 'rgba(0,0,0,0.15)', borderRadius: '8px', marginTop: '6px' }}>
+                    <span style={{ color: action.priority === 'high' ? '#f87171' : 'var(--gold-primary)', fontWeight: 'bold' }}>{action.priority === 'high' ? '高' : '中'}</span>{' '}
+                    <span style={{ color: '#fff' }}>{action.title}</span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </div>
       )}
 
@@ -1840,6 +1865,78 @@ function App() {
             </table>
           </div>
 
+          {/* 真实交易统计 */}
+          {backtestStats?.real_trade_summary && (
+            <>
+              <h3 style={{ marginTop: '36px', marginBottom: '12px' }}>📈 真实交易统计</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '16px', marginBottom: '24px' }}>
+                <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center' }}>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>已平仓总数</div>
+                  <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#fff' }}>{backtestStats.real_trade_summary.closed_count}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>胜 {backtestStats.real_trade_summary.win_count} / 负 {backtestStats.real_trade_summary.loss_count}</div>
+                </div>
+                <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center' }}>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>胜率</div>
+                  <div style={{ fontSize: '28px', fontWeight: 'bold', color: (backtestStats.real_trade_summary.win_rate || 0) >= 0.5 ? 'var(--green-primary)' : '#f87171' }}>
+                    {((backtestStats.real_trade_summary.win_rate || 0) * 100).toFixed(1)}%
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>平均收益 {backtestStats.real_trade_summary.avg_return_pct}%</div>
+                </div>
+                <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center' }}>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>累计盈亏</div>
+                  <div style={{ fontSize: '28px', fontWeight: 'bold', color: (backtestStats.real_trade_summary.cumulative_pnl || 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>
+                    {(backtestStats.real_trade_summary.cumulative_pnl || 0) >= 0 ? '+' : ''}{backtestStats.real_trade_summary.cumulative_pnl}
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>元</div>
+                </div>
+                <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center' }}>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>平均持仓天数</div>
+                  <div style={{ fontSize: '28px', fontWeight: 'bold', color: '#fff' }}>{backtestStats.real_trade_summary.avg_holding_days}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>天</div>
+                </div>
+                <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center' }}>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>时间窗口</div>
+                  <div style={{ fontSize: '24px', fontWeight: 'bold', color: 'var(--gold-primary)' }}>{backtestStats.window}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>真实交易</div>
+                </div>
+              </div>
+
+              {backtestStats?.real_trade_groups?.length > 0 && (
+                <>
+                  <h4 style={{ marginBottom: '8px', color: 'var(--text-secondary)' }}>按候选层分组</h4>
+                  <div style={{ background: 'rgba(0,0,0,0.15)', borderRadius: '12px', border: '1px solid var(--card-border)', overflow: 'hidden', marginBottom: '24px' }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+                      <thead>
+                        <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--card-border)', color: 'var(--text-secondary)' }}>
+                          <th style={{ padding: '12px 16px' }}>候选层</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'right' }}>平仓数</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'right' }}>胜</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'right' }}>平均收益率</th>
+                          <th style={{ padding: '12px 16px', textAlign: 'right' }}>累计盈亏</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {backtestStats.real_trade_groups.map((g, idx) => (
+                          <tr key={idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.02)', color: '#fff' }}>
+                            <td style={{ padding: '12px 16px', fontWeight: 'bold', color: 'var(--gold-primary)' }}>{g.group_key}</td>
+                            <td style={{ padding: '12px 16px', textAlign: 'right' }}>{g.closed_count}</td>
+                            <td style={{ padding: '12px 16px', textAlign: 'right', color: (g.win_count || 0) > 0 ? 'var(--green-primary)' : 'var(--text-secondary)' }}>{g.win_count}</td>
+                            <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 'bold', color: (g.avg_return_pct || 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>
+                              {(g.avg_return_pct || 0) >= 0 ? '+' : ''}{(g.avg_return_pct || 0).toFixed(2)}%
+                            </td>
+                            <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 'bold', color: (g.cumulative_pnl || 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>
+                              {(g.cumulative_pnl || 0) >= 0 ? '+' : ''}{(g.cumulative_pnl || 0).toFixed(2)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
           {/* 数据状态与生成时间 */}
           {backtestStats && (
             <div style={{ marginTop: '20px', fontSize: '12px', color: 'var(--text-dark)', textAlign: 'right' }}>
@@ -2021,6 +2118,114 @@ function App() {
         </div>
       )}
 
+      {/* Tab: 交易复盘 */}
+      {activeTab === 'review' && (
+        <div className="glass-panel">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+            <h2>📋 真实交易复盘</h2>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              <span className="input-label" style={{ margin: 0 }}>时间窗口</span>
+              <select
+                className="glow-input"
+                style={{ width: '120px', padding: '6px', height: '36px' }}
+                value={reviewWindow}
+                onChange={(e) => { setReviewWindow(e.target.value); fetchReviewData(e.target.value); }}
+              >
+                <option value="1w">近 1 周</option>
+                <option value="1m">近 1 月</option>
+                <option value="1y">近 1 年</option>
+                <option value="all">全部历史</option>
+              </select>
+              <button className="sec-btn" onClick={() => fetchReviewData(reviewWindow)}>
+                🔄 刷新
+              </button>
+            </div>
+          </div>
+
+          {!reviewData ? (
+            <div style={{ padding: '50px', textAlign: 'center', background: 'rgba(0,0,0,0.1)', borderRadius: '14px' }}>
+              <span style={{ color: 'var(--text-dark)', fontSize: '15px' }}>
+                💡 暂无交易复盘数据，完成平仓操作后将展示在这里。
+              </span>
+            </div>
+          ) : (
+            <>
+              {/* 汇总指标卡片 */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '30px' }}>
+                <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center', minHeight: 'auto' }}>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>已平仓总数</div>
+                  <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#fff' }}>{reviewData.summary.closed_count}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>胜 {reviewData.summary.win_count} / 负 {reviewData.summary.loss_count}</div>
+                </div>
+                <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center', minHeight: 'auto' }}>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>胜率</div>
+                  <div style={{ fontSize: '32px', fontWeight: 'bold', color: (reviewData.summary.win_rate || 0) >= 0.5 ? 'var(--green-primary)' : '#f87171' }}>
+                    {((reviewData.summary.win_rate || 0) * 100).toFixed(1)}%
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>平均收益 {(reviewData.summary.avg_return_pct || 0).toFixed(1)}%</div>
+                </div>
+                <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center', minHeight: 'auto' }}>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>累计盈亏</div>
+                  <div style={{ fontSize: '32px', fontWeight: 'bold', color: (reviewData.summary.cumulative_realized_pnl || 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>
+                    {(reviewData.summary.cumulative_realized_pnl || 0) >= 0 ? '+' : ''}{reviewData.summary.cumulative_realized_pnl?.toFixed(0)}
+                  </div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>元</div>
+                </div>
+                <div className="stock-card" style={{ background: 'rgba(255,255,255,0.03)', padding: '20px', border: '1px solid var(--card-border)', textAlign: 'center', minHeight: 'auto' }}>
+                  <div style={{ color: 'var(--text-secondary)', fontSize: '12px', marginBottom: '4px' }}>平均持仓天数</div>
+                  <div style={{ fontSize: '32px', fontWeight: 'bold', color: '#fff' }}>{reviewData.summary.avg_holding_days}</div>
+                  <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>时间窗口: {reviewData.window}</div>
+                </div>
+              </div>
+
+              {/* 已平仓明细表 */}
+              <h3 style={{ marginBottom: '12px' }}>📄 已平仓明细</h3>
+              <div style={{ background: 'rgba(0,0,0,0.15)', borderRadius: '12px', border: '1px solid var(--card-border)', overflow: 'hidden' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px', textAlign: 'left' }}>
+                  <thead>
+                    <tr style={{ background: 'rgba(255,255,255,0.02)', borderBottom: '1px solid var(--card-border)', color: 'var(--text-secondary)' }}>
+                      <th style={{ padding: '12px 16px' }}>名称</th>
+                      <th style={{ padding: '12px 16px', textAlign: 'right' }}>实现盈亏</th>
+                      <th style={{ padding: '12px 16px', textAlign: 'right' }}>收益率</th>
+                      <th style={{ padding: '12px 16px', textAlign: 'right' }}>持仓天数</th>
+                      <th style={{ padding: '12px 16px' }}>原因</th>
+                      <th style={{ padding: '12px 16px' }}>平仓时间</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {reviewData.closed_positions.length === 0 ? (
+                      <tr>
+                        <td colSpan="6" style={{ padding: '30px', textAlign: 'center', color: 'var(--text-dark)' }}>
+                          暂无已平仓记录。
+                        </td>
+                      </tr>
+                    ) : (
+                      reviewData.closed_positions.map((pos, idx) => (
+                        <tr key={pos.position_id || idx} style={{ borderBottom: '1px solid rgba(255,255,255,0.02)', color: '#fff' }}>
+                          <td style={{ padding: '12px 16px' }}>
+                            <strong>{pos.name}</strong>
+                            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: 'var(--text-dark)', marginLeft: '6px' }}>{pos.code}</span>
+                          </td>
+                          <td style={{ padding: '12px 16px', textAlign: 'right', fontWeight: 'bold', color: (pos.realized_pnl || 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>
+                            {(pos.realized_pnl || 0) >= 0 ? '+' : ''}{pos.realized_pnl?.toFixed(2)}
+                          </td>
+                          <td style={{ padding: '12px 16px', textAlign: 'right', color: (pos.realized_return_pct || 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>
+                            {(pos.realized_return_pct || 0) >= 0 ? '+' : ''}{(pos.realized_return_pct || 0).toFixed(2)}%
+                          </td>
+                          <td style={{ padding: '12px 16px', textAlign: 'right', color: 'var(--text-secondary)' }}>{pos.holding_days ?? '--'}</td>
+                          <td style={{ padding: '12px 16px', color: 'var(--text-secondary)' }}>{pos.closed_reason || '--'}</td>
+                          <td style={{ padding: '12px 16px', color: 'var(--text-secondary)' }}>{pos.closed_at || '--'}</td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
       {/* 弹窗：成交确认录入 */}
       {showBuyDialog && selectedPlanForBuy && (
         <div className="glass-modal-overlay">
@@ -2118,12 +2323,73 @@ function App() {
 
               <div className="input-group">
                 <span className="input-label">平仓时间 (YYYY-MM-DD HH:MM:SS)</span>
-                <input 
-                  type="text" 
-                  className="glow-input" 
+                <input
+                  type="text"
+                  className="glow-input"
                   value={sellDate}
                   onChange={(e) => setSellDate(e.target.value)}
                 />
+              </div>
+
+              <div className="input-group">
+                <span className="input-label">卖出原因</span>
+                <input
+                  type="text"
+                  className="glow-input"
+                  value={sellReason}
+                  onChange={(e) => setSellReason(e.target.value)}
+                  placeholder="例如：达到止盈目标、触发止损、手动换股等"
+                />
+              </div>
+
+              <div className="input-group">
+                <span className="input-label">纪律标签</span>
+                <select
+                  className="glow-input"
+                  value={sellDisciplineTag}
+                  onChange={(e) => setSellDisciplineTag(e.target.value)}
+                >
+                  <option value="take_profit">止盈离场</option>
+                  <option value="stop_loss">止损离场</option>
+                  <option value="trailing_exit">移动止盈触发</option>
+                  <option value="manual_switch">手动换股</option>
+                  <option value="manual_reduce">手动减仓</option>
+                  <option value="manual_other">其他手动操作</option>
+                </select>
+              </div>
+
+              <div className="input-group">
+                <span className="input-label">交易备注</span>
+                <textarea
+                  className="glow-input"
+                  rows="2"
+                  value={sellNotes}
+                  onChange={(e) => setSellNotes(e.target.value)}
+                  placeholder="记录本次平仓的思考、市场背景等..."
+                />
+              </div>
+
+              <div style={{ display: 'flex', gap: '12px' }}>
+                <div className="input-group" style={{ flex: 1 }}>
+                  <span className="input-label">手续费</span>
+                  <input
+                    type="number" step="0.1"
+                    className="glow-input"
+                    value={sellFee}
+                    onChange={(e) => setSellFee(e.target.value)}
+                    placeholder="0.0"
+                  />
+                </div>
+                <div className="input-group" style={{ flex: 1 }}>
+                  <span className="input-label">印花税</span>
+                  <input
+                    type="number" step="0.1"
+                    className="glow-input"
+                    value={sellTax}
+                    onChange={(e) => setSellTax(e.target.value)}
+                    placeholder="0.0"
+                  />
+                </div>
               </div>
             </div>
 

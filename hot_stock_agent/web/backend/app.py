@@ -24,6 +24,8 @@ from hot_stock_agent.services.exit_strategy_service import ensure_exit_strategy_
 from hot_stock_agent.services.strategy_memory_service import StrategyMemoryService
 from hot_stock_agent.services.strategy_outcome_service import StrategyOutcomeService
 from hot_stock_agent.services.strategy_metrics_service import StrategyMetricsService
+from hot_stock_agent.services.trade_close_service import TradeCloseService, TradeCloseError
+from hot_stock_agent.services.trade_review_service import TradeReviewService
 
 PID_FILE = os.environ.get("HSA_PID_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "web_server.pid"))
 DUCKDB_PATH = os.environ.get("HSA_DUCKDB_PATH", os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "data", "quotes.duckdb"))
@@ -337,8 +339,8 @@ def get_premarket_results(trade_date: Optional[str] = None):
         with duck_store.get_conn(write_mode=False) as duck_conn:
             # 加入 run_id 校验，只读取与最新成功的 run_id 一致的数据
             d_cursor = duck_conn.execute("""
-                SELECT code, name, layer, total_score, score_details_json, theme, buy_trigger_condition, reference_price, created_at, candidate_bucket
-                FROM strategy_snapshots 
+                SELECT code, name, layer, total_score, score_details_json, theme, buy_trigger_condition, reference_price, created_at, candidate_bucket, snapshot_id
+                FROM strategy_snapshots
                 WHERE trade_date = ? AND run_id = ?
                 ORDER BY total_score DESC
             """, (trade_date, latest_run_id))
@@ -365,7 +367,8 @@ def get_premarket_results(trade_date: Optional[str] = None):
             "buy_trigger_condition": row[6],
             "reference_price": row[7],
             "created_at": row[8],
-            "candidate_bucket": row[9] if len(row) > 9 else "unknown"
+            "candidate_bucket": row[9] if len(row) > 9 else "unknown",
+            "snapshot_id": row[10] if len(row) > 10 else None,
         })
         
     return {
@@ -497,6 +500,12 @@ class ConfirmSellRequest(BaseModel):
     price: float
     quantity: int
     trade_time: Optional[str] = None
+    reason: Optional[str] = None
+    discipline_tag: Optional[str] = None
+    source_alert_id: Optional[str] = None
+    notes: Optional[str] = None
+    fee: float = 0.0
+    tax: float = 0.0
 
 class ExitStrategyUpdate(BaseModel):
     stop_loss_pct: Optional[float] = None
@@ -749,64 +758,33 @@ def get_positions(status: Optional[str] = None):
 @app.post("/api/v1/trading/positions/{position_id}/sell")
 def confirm_sell(position_id: str, req: ConfirmSellRequest):
     sqlite_store: SQLiteStore = app.state.sqlite_store
-    trade_time = req.trade_time or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    trade_id = f"tr_sell_{int(time.time())}"
-    amount = req.price * req.quantity
-    
-    with sqlite_store.get_conn() as conn:
-        cursor = conn.cursor()
-        
-        # 1. 查找持仓信息
-        cursor.execute("SELECT * FROM positions WHERE position_id = ?", (position_id,))
-        pos = cursor.fetchone()
-        if not pos:
-            raise HTTPException(status_code=404, detail="持仓记录不存在")
-        if pos["status"] != "open":
-            raise HTTPException(status_code=400, detail="该持仓已关闭")
-            
-        cur_qty = pos["quantity"]
-        avail_qty = pos["available_quantity"]
-        
-        if req.quantity > avail_qty:
-            raise HTTPException(status_code=400, detail=f"卖出数量 {req.quantity} 超过可用持仓量 {avail_qty}")
-            
-        cost_price = pos["cost_price"]
-        # 计算已实现盈亏 (卖出价 - 成本价) * 卖出数量
-        realized_pnl = (req.price - cost_price) * req.quantity
-        
-        # 2. 插入卖出成交记录
-        cursor.execute("""
-            INSERT INTO trades (trade_id, position_id, code, name, side, price, quantity, trade_time, amount)
-            VALUES (?, ?, ?, ?, 'sell', ?, ?, ?, ?)
-        """, (trade_id, position_id, pos["code"], pos["name"], req.price, req.quantity, trade_time, amount))
-        
-        # 3. 更新持仓
-        new_qty = cur_qty - req.quantity
-        new_avail_qty = avail_qty - req.quantity
-        new_status = "open" if new_qty > 0 else "closed"
-        closed_at = trade_time if new_qty == 0 else None
-        
-        # 累计已实现盈亏
-        total_pnl = (pos["realized_pnl"] or 0.0) + realized_pnl
-        
-        cursor.execute("""
-            UPDATE positions
-            SET quantity = ?,
-                available_quantity = ?,
-                status = ?,
-                closed_at = ?,
-                realized_pnl = ?
-            WHERE position_id = ?
-        """, (new_qty, new_avail_qty, new_status, closed_at, total_pnl, position_id))
-        
-    return {
-        "status": "success",
-        "trade_id": trade_id,
-        "realized_pnl": realized_pnl,
-        "message": f"卖出平仓确认成功。本次实现盈亏: {realized_pnl:.2f} 元。"
-    }
+    duck_store: DuckDBStore = app.state.duck_store
+    service = TradeCloseService(sqlite_store, duck_store)
+    try:
+        return service.record_sell(
+            position_id=position_id,
+            price=req.price,
+            quantity=req.quantity,
+            trade_time=req.trade_time,
+            reason=req.reason,
+            discipline_tag=req.discipline_tag,
+            source_alert_id=req.source_alert_id,
+            notes=req.notes,
+            fee=req.fee,
+            tax=req.tax,
+        )
+    except TradeCloseError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message)
 
-# 4.7 警报接口
+# 4.7 真实交易复盘接口
+@app.get("/api/v1/trading/trade-review")
+def get_trade_review(window: str = "1m"):
+    if window not in ("1w", "1m", "1y", "all"):
+        raise HTTPException(status_code=400, detail="无效的 window 参数，可选: 1w, 1m, 1y, all")
+    service = TradeReviewService(app.state.sqlite_store)
+    return service.get_review_dashboard(window=window)
+
+# 4.8 警报接口
 class MarkReadRequest(BaseModel):
     alert_ids: Optional[List[str]] = None
 
@@ -1068,5 +1046,15 @@ def strategy_memory_dashboard(window: str = "1m", horizon: int = 5):
     return service.get_metrics_dashboard(window_name=window, horizon_days=horizon)
 
 
+@app.get("/api/v1/daily-dashboard")
+def get_daily_dashboard(trade_date: Optional[str] = None):
+    if trade_date is not None:
+        if len(trade_date) != 8 or not trade_date.isdigit():
+            raise HTTPException(status_code=400, detail="trade_date 必须使用 YYYYMMDD 格式")
+
+    from hot_stock_agent.services.daily_dashboard_service import DailyDashboardService
+
+    service = DailyDashboardService(app.state.sqlite_store, app.state.duck_store)
+    return service.get_dashboard(trade_date=trade_date)
 
 

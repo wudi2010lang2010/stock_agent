@@ -58,6 +58,9 @@ class StrategyMetricsService:
                 ORDER BY group_type, group_value
             """, (window_name, horizon_days)).fetchall()
 
+        real_trade_summary = self._get_real_trade_summary(window_name)
+        real_trade_groups = self._get_real_trade_groups(window_name)
+
         return {
             "window": window_name,
             "horizon_days": horizon_days,
@@ -70,9 +73,71 @@ class StrategyMetricsService:
                 "avg_max_drawdown_pct": 0.0,
             },
             "groups": [dict(row) for row in groups],
+            "real_trade_summary": real_trade_summary,
+            "real_trade_groups": real_trade_groups,
             "data_status": "success",
             "generated_at": datetime.now().isoformat(timespec="seconds"),
         }
+
+    def _real_trade_window_start(self, window_name: str) -> Optional[str]:
+        days = WINDOW_DAYS.get(window_name)
+        if days is not None:
+            return (datetime.now() - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
+        return None
+
+    def _get_real_trade_summary(self, window_name: str) -> dict:
+        where = ["status = 'closed'"]
+        params: list = []
+        ws = self._real_trade_window_start(window_name)
+        if ws:
+            where.append("closed_at >= ?")
+            params.append(ws)
+
+        with self.sqlite_store.get_conn() as conn:
+            row = conn.execute(f"""
+                SELECT
+                    COUNT(*) AS closed_count,
+                    SUM(CASE WHEN realized_pnl > 0 THEN 1 ELSE 0 END) AS win_count,
+                    SUM(CASE WHEN realized_pnl < 0 THEN 1 ELSE 0 END) AS loss_count,
+                    AVG(realized_return_pct) AS avg_return_pct,
+                    AVG(holding_days) AS avg_holding_days,
+                    COALESCE(SUM(realized_pnl), 0) AS cumulative_pnl
+                FROM positions
+                WHERE {" AND ".join(where)}
+            """, tuple(params)).fetchone()
+
+        n = row["closed_count"] or 0
+        return {
+            "closed_count": n,
+            "win_count": int(row["win_count"] or 0),
+            "loss_count": int(row["loss_count"] or 0),
+            "win_rate": round(int(row["win_count"] or 0) / n, 4) if n else 0.0,
+            "avg_return_pct": round(float(row["avg_return_pct"] or 0), 2),
+            "avg_holding_days": round(float(row["avg_holding_days"] or 0), 1),
+            "cumulative_pnl": round(float(row["cumulative_pnl"]), 2),
+        }
+
+    def _get_real_trade_groups(self, window_name: str) -> list[dict]:
+        where = ["status = 'closed'"]
+        params: list = []
+        ws = self._real_trade_window_start(window_name)
+        if ws:
+            where.append("closed_at >= ?")
+            params.append(ws)
+
+        with self.sqlite_store.get_conn() as conn:
+            return [dict(row) for row in conn.execute(f"""
+                SELECT
+                    candidate_bucket AS group_key,
+                    COUNT(*) AS closed_count,
+                    SUM(CASE WHEN realized_pnl > 0 THEN 1 ELSE 0 END) AS win_count,
+                    AVG(realized_return_pct) AS avg_return_pct,
+                    COALESCE(SUM(realized_pnl), 0) AS cumulative_pnl
+                FROM positions
+                WHERE {" AND ".join(where)}
+                GROUP BY candidate_bucket
+                ORDER BY closed_count DESC
+            """, tuple(params)).fetchall()]
 
     def _write_group(
         self,

@@ -122,8 +122,16 @@ class DBInitializer:
                 amount REAL NOT NULL,
                 fee REAL DEFAULT 0.0,
                 tax REAL DEFAULT 0.0,
+                realized_pnl REAL,
+                return_pct REAL,
+                reason TEXT,
+                discipline_tag TEXT,
+                source_alert_id TEXT,
+                is_t1_compliant INTEGER,
+                holding_days INTEGER,
                 notes TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP,
                 FOREIGN KEY(plan_id) REFERENCES buy_plans(plan_id),
                 FOREIGN KEY(position_id) REFERENCES positions(position_id)
             )
@@ -146,6 +154,12 @@ class DBInitializer:
                 opened_at TIMESTAMP NOT NULL,
                 closed_at TIMESTAMP,
                 realized_pnl REAL DEFAULT 0.0,
+                closed_reason TEXT,
+                closed_trade_id TEXT,
+                realized_return_pct REAL,
+                holding_days INTEGER,
+                discipline_summary TEXT,
+                last_sell_price REAL,
                 source_snapshot_id TEXT,
                 candidate_bucket TEXT,
                 upgrade_reason TEXT,
@@ -636,8 +650,13 @@ class DBInitializer:
 
     def _migrate_sqlite_columns(self, cursor, has_business_data):
         expected_columns = {
-            'positions': {'source_snapshot_id': 'TEXT', 'candidate_bucket': 'TEXT', 'upgrade_reason': 'TEXT'},
-            'trades': {'plan_id': 'TEXT', 'position_id': 'TEXT'},
+            'positions': {'source_snapshot_id': 'TEXT', 'candidate_bucket': 'TEXT', 'upgrade_reason': 'TEXT',
+                          'closed_reason': 'TEXT', 'closed_trade_id': 'TEXT', 'realized_return_pct': 'REAL',
+                          'holding_days': 'INTEGER', 'discipline_summary': 'TEXT', 'last_sell_price': 'REAL'},
+            'trades': {'plan_id': 'TEXT', 'position_id': 'TEXT',
+                       'realized_pnl': 'REAL', 'return_pct': 'REAL', 'reason': 'TEXT',
+                       'discipline_tag': 'TEXT', 'source_alert_id': 'TEXT', 'is_t1_compliant': 'INTEGER',
+                       'holding_days': 'INTEGER', 'updated_at': 'TIMESTAMP'},
             'ai_reviews': {'input_hash': 'TEXT'},
             'task_runs': {
                 'task_type': 'TEXT DEFAULT ''unknown''',
