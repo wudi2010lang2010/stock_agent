@@ -96,6 +96,14 @@ function App() {
   const [dailyDashboardLoading, setDailyDashboardLoading] = useState(false);
   const [dailyDashboardError, setDailyDashboardError] = useState(null);
 
+  // P7 盘后复盘状态
+  const [postmarketReview, setPostmarketReview] = useState(null);
+  const [postmarketLoading, setPostmarketLoading] = useState(false);
+  const [postmarketError, setPostmarketError] = useState('');
+
+  // P7.5 定时任务状态
+  const [schedulerData, setSchedulerData] = useState(null);
+
   // P-3 持仓仪表盘状态
   const [dashboardData, setDashboardData] = useState(null);
   const [isLoadingDashboard, setIsLoadingDashboard] = useState(false);
@@ -568,6 +576,8 @@ function App() {
   useEffect(() => {
     if (activeTab === 'workbench') {
       fetchDailyDashboard();
+      fetchPostmarketReview();
+      fetchSchedulerJobs();
     }
   }, [activeTab]);
 
@@ -587,6 +597,87 @@ function App() {
     } finally {
       setDailyDashboardLoading(false);
     }
+  };
+
+  // P7 盘后复盘
+  const fetchPostmarketReview = async () => {
+    try {
+      setPostmarketError('');
+      const response = await fetch(`${API_BASE}/postmarket-review`);
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || '读取盘后复盘失败');
+      }
+      setPostmarketReview(data);
+    } catch (error) {
+      setPostmarketError(error.message);
+    }
+  };
+
+  const handleGeneratePostmarketReview = async (force = false) => {
+    try {
+      setPostmarketLoading(true);
+      setPostmarketError('');
+      const response = await fetch(`${API_BASE}/postmarket-review/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ force }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        throw new Error(data.detail || '生成盘后复盘失败');
+      }
+      setPostmarketReview(data);
+      await fetchDailyDashboard();
+    } catch (error) {
+      setPostmarketError(error.message);
+    } finally {
+      setPostmarketLoading(false);
+    }
+  };
+
+  // P7.5 定时任务
+  const fetchSchedulerJobs = async () => {
+    try {
+      const res = await fetch(`${API_BASE}/scheduler/jobs`);
+      if (res.ok) {
+        setSchedulerData(await res.json());
+      }
+    } catch (e) { console.error(e); }
+  };
+
+  const handleSchedulerToggle = async (enabled) => {
+    try {
+      const res = await fetch(`${API_BASE}/scheduler/enabled`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      });
+      if (res.ok) {
+        await fetchSchedulerJobs();
+      }
+    } catch (e) { console.error(e); }
+  };
+
+  const handleSchedulerJobToggle = async (jobId, enabled) => {
+    try {
+      await fetch(`${API_BASE}/scheduler/jobs/${jobId}/enabled`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled }),
+      });
+      await fetchSchedulerJobs();
+    } catch (e) { console.error(e); }
+  };
+
+  const handleSchedulerRunOnce = async (jobId) => {
+    try {
+      const res = await fetch(`${API_BASE}/scheduler/jobs/${jobId}/run-once`, { method: 'POST' });
+      if (res.ok) {
+        addToast('success', '任务已提交执行');
+        await fetchSchedulerJobs();
+      }
+    } catch (e) { console.error(e); }
   };
 
   // 拉取买入计划
@@ -1182,6 +1273,130 @@ function App() {
                     <span style={{ color: '#fff' }}>{action.title}</span>
                   </div>
                 ))}
+              </div>
+              {/* 8. P7 盘后复盘 */}
+              <div style={{ marginTop: '20px', padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                  <div style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--text-secondary)' }}>📋 盘后复盘</div>
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      className="gold-btn"
+                      style={{ fontSize: '12px', padding: '6px 12px', height: '30px' }}
+                      onClick={() => handleGeneratePostmarketReview(false)}
+                      disabled={postmarketLoading}
+                    >
+                      {postmarketLoading ? '生成中...' : '生成盘后复盘'}
+                    </button>
+                    <button
+                      className="sec-btn"
+                      style={{ fontSize: '12px', padding: '6px 12px', height: '30px' }}
+                      onClick={() => handleGeneratePostmarketReview(true)}
+                      disabled={postmarketLoading}
+                    >
+                      重新生成
+                    </button>
+                    <button
+                      className="sec-btn"
+                      style={{ fontSize: '12px', padding: '6px 12px', height: '30px' }}
+                      onClick={fetchPostmarketReview}
+                      disabled={postmarketLoading}
+                    >
+                      刷新
+                    </button>
+                  </div>
+                </div>
+                {postmarketError && (
+                  <div style={{ color: '#f87171', fontSize: '13px', marginBottom: '12px' }}>{postmarketError}</div>
+                )}
+                {postmarketReview?.review ? (
+                  <div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))', gap: '10px', fontSize: '13px', marginBottom: '16px' }}>
+                      <div><span style={{ color: 'var(--text-dark)' }}>候选总数:</span> <strong>{postmarketReview.review.summary?.total_candidates ?? 0}</strong></div>
+                      <div><span style={{ color: 'var(--text-dark)' }}>待确认计划:</span> <strong style={{ color: (postmarketReview.review.summary?.planned_count ?? 0) > 0 ? 'var(--gold-primary)' : 'var(--text-secondary)' }}>{postmarketReview.review.summary?.planned_count ?? 0}</strong></div>
+                      <div><span style={{ color: 'var(--text-dark)' }}>未读提醒:</span> <strong style={{ color: (postmarketReview.review.summary?.unread_alert_count ?? 0) > 0 ? '#f87171' : 'var(--text-secondary)' }}>{postmarketReview.review.summary?.unread_alert_count ?? 0}</strong></div>
+                      <div><span style={{ color: 'var(--text-dark)' }}>今日卖出:</span> <strong>{postmarketReview.review.summary?.sell_trade_count ?? 0}</strong></div>
+                      <div><span style={{ color: 'var(--text-dark)' }}>真实盈亏:</span> <strong style={{ color: (postmarketReview.review.summary?.realized_pnl_today ?? 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>{(postmarketReview.review.summary?.realized_pnl_today ?? 0) >= 0 ? '+' : ''}{postmarketReview.review.summary?.realized_pnl_today ?? 0}</strong></div>
+                      <div><span style={{ color: 'var(--text-dark)' }}>T+1 风险:</span> <strong style={{ color: (postmarketReview.review.summary?.t1_violation_count ?? 0) > 0 ? '#f87171' : 'var(--text-secondary)' }}>{postmarketReview.review.summary?.t1_violation_count ?? 0}</strong></div>
+                    </div>
+                    <div style={{ fontSize: '13px', fontWeight: 'bold', color: 'var(--text-secondary)', marginBottom: '6px' }}>纪律提醒</div>
+                    {(postmarketReview.review.discipline || []).length === 0 ? (
+                      <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px' }}>暂无</div>
+                    ) : (
+                      postmarketReview.review.discipline.map((item, idx) => (
+                        <div key={`${item.type}-${idx}`} style={{ color: item.level === 'high' ? '#f87171' : item.level === 'medium' ? 'var(--gold-primary)' : 'var(--text-secondary)', fontSize: '13px', padding: '4px 10px', marginBottom: '4px', background: 'rgba(0,0,0,0.15)', borderRadius: '6px' }}>
+                          [{item.level}] {item.message}
+                        </div>
+                      ))
+                    )}
+                    <div style={{ fontSize: '13px', fontWeight: 'bold', color: 'var(--text-secondary)', marginBottom: '6px', marginTop: '12px' }}>明日关注</div>
+                    {(postmarketReview.review.next_day_focus || []).length === 0 ? (
+                      <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '12px' }}>暂无</div>
+                    ) : (
+                      postmarketReview.review.next_day_focus.map((item, idx) => (
+                        <div key={`${item.focus_type}-${idx}`} style={{ fontSize: '13px', padding: '4px 10px', marginBottom: '4px', background: 'rgba(0,0,0,0.15)', borderRadius: '6px' }}>
+                          <span style={{ color: item.priority === 'high' ? '#f87171' : 'var(--gold-primary)', fontWeight: 'bold' }}>{item.name || '系统'}</span>{' '}
+                          <span style={{ color: 'var(--text-secondary)' }}>{item.reason}</span>
+                        </div>
+                      ))
+                    )}
+                    <details style={{ marginTop: '12px' }}>
+                      <summary style={{ color: 'var(--text-secondary)', cursor: 'pointer', fontSize: '13px' }}>复盘正文 (Markdown)</summary>
+                      <pre style={{ marginTop: '8px', fontSize: '12px', color: 'var(--text-secondary)', whiteSpace: 'pre-wrap', lineHeight: '1.6', background: 'rgba(0,0,0,0.2)', padding: '12px', borderRadius: '8px', maxHeight: '300px', overflow: 'auto' }}>{postmarketReview.review.review_markdown}</pre>
+                    </details>
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>尚未生成盘后复盘，点击上方按钮生成。</div>
+                )}
+              </div>
+              {/* 9. P7.5 定时任务 */}
+              <div style={{ marginTop: '20px', padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                  <div style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--text-secondary)' }}>⏰ 定时任务</div>
+                  <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                    <span style={{ fontSize: '12px', color: 'var(--text-dark)' }}>总开关</span>
+                    <button
+                      className={schedulerData?.enabled ? 'gold-btn' : 'sec-btn'}
+                      style={{ fontSize: '12px', padding: '4px 12px', height: '28px' }}
+                      onClick={() => handleSchedulerToggle(!schedulerData?.enabled)}
+                    >
+                      {schedulerData?.enabled ? '已启用' : '已停用'}
+                    </button>
+                    <button className="sec-btn" style={{ fontSize: '12px', padding: '4px 12px', height: '28px' }} onClick={fetchSchedulerJobs}>刷新</button>
+                  </div>
+                </div>
+                {schedulerData?.jobs?.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    {schedulerData.jobs.map(job => (
+                      <div key={job.job_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'rgba(0,0,0,0.15)', borderRadius: '8px', fontSize: '13px' }}>
+                        <div style={{ flex: 1 }}>
+                          <strong style={{ color: '#fff' }}>{job.job_name}</strong>
+                          <span style={{ color: 'var(--text-dark)', marginLeft: '8px', fontSize: '12px' }}>{job.schedule_type === 'fixed_time' ? job.schedule_value : `每${job.schedule_value}分钟`}</span>
+                        </div>
+                        <div style={{ display: 'flex', gap: '12px', alignItems: 'center', color: 'var(--text-secondary)', fontSize: '12px' }}>
+                          <span>下次: <strong style={{ color: job.next_run ? 'var(--gold-primary)' : 'var(--text-dark)' }}>{job.next_run || '--'}</strong></span>
+                          <span>状态: <strong style={{ color: job.status === 'running' ? 'var(--gold-primary)' : job.status === 'failed' ? '#f87171' : 'var(--text-secondary)' }}>{job.status || 'idle'}</strong></span>
+                          <span>上次: {job.last_run_at ? job.last_run_at.slice(11, 16) : '--'}</span>
+                          <button
+                            className={job.enabled ? 'gold-btn' : 'sec-btn'}
+                            style={{ fontSize: '11px', padding: '2px 8px', height: '24px' }}
+                            onClick={() => handleSchedulerJobToggle(job.job_id, !job.enabled)}
+                          >
+                            {job.enabled ? '停用' : '启用'}
+                          </button>
+                          <button
+                            className="sec-btn"
+                            style={{ fontSize: '11px', padding: '2px 8px', height: '24px' }}
+                            onClick={() => handleSchedulerRunOnce(job.job_id)}
+                          >
+                            执行一次
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>暂无定时任务，点击刷新加载。</div>
+                )}
               </div>
             </>
           )}

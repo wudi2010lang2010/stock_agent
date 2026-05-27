@@ -170,11 +170,44 @@ async def lifespan(app: FastAPI):
         monitor_thread = threading.Thread(target=monitor_thread_func, name="PositionMonitorDaemon", daemon=True)
         monitor_thread.start()
         app.state.monitor_thread = monitor_thread
-        
+
+    # 4. 初始化本机调度服务并启动后台 tick 线程 (测试环境可跳过)
+    if not os.environ.get("HSA_DISABLE_MONITOR"):
+        print("[Scheduler] 正在初始化本机定时任务调度服务...")
+        from hot_stock_agent.services.scheduler_service import SchedulerService
+        scheduler_service = SchedulerService(sqlite_store, task_runner)
+        scheduler_service.seed_default_jobs()
+        app.state.scheduler_service = scheduler_service
+
+        scheduler_stop_event = threading.Event()
+        app.state.scheduler_stop_event = scheduler_stop_event
+
+        def scheduler_thread_func():
+            print("[Scheduler Thread] 调度后台线程已启动（默认全局关闭，唤醒后检测到未启用则跳过所有任务）。")
+            while not scheduler_stop_event.is_set():
+                try:
+                    scheduler_service.tick()
+                except Exception as ex:
+                    print(f"[Scheduler Thread] tick 异常: {ex}")
+                scheduler_stop_event.wait(30.0)
+            print("[Scheduler Thread] 调度后台线程安全退出。")
+
+        scheduler_thread = threading.Thread(target=scheduler_thread_func, name="SchedulerDaemon", daemon=True)
+        scheduler_thread.start()
+        app.state.scheduler_thread = scheduler_thread
+
     yield
-    
+
     # --- 关闭期 ---
     print("[Shutdown] 正在关闭 Web 服务实例...")
+
+    # 停止调度守护线程
+    if hasattr(app.state, "scheduler_stop_event") and app.state.scheduler_stop_event is not None:
+        print("[Shutdown] 正在停止调度线程...")
+        app.state.scheduler_stop_event.set()
+        if hasattr(app.state, "scheduler_thread") and app.state.scheduler_thread is not None:
+            app.state.scheduler_thread.join(timeout=3.0)
+            print("[Shutdown] 调度线程已安全退出。")
 
     # 停止盯盘守护线程 (仅当启动过)
     if hasattr(app.state, "monitor_stop_event") and app.state.monitor_stop_event is not None:
@@ -1056,5 +1089,164 @@ def get_daily_dashboard(trade_date: Optional[str] = None):
 
     service = DailyDashboardService(app.state.sqlite_store, app.state.duck_store)
     return service.get_dashboard(trade_date=trade_date)
+
+
+class PostmarketReviewGenerateRequest(BaseModel):
+    trade_date: Optional[str] = None
+    force: bool = False
+
+
+def _validate_trade_date_or_400(trade_date: Optional[str]):
+    if trade_date is not None and (len(trade_date) != 8 or not trade_date.isdigit()):
+        raise HTTPException(status_code=400, detail="trade_date 必须使用 YYYYMMDD 格式")
+
+
+@app.get("/api/v1/postmarket-review")
+def get_postmarket_review(trade_date: Optional[str] = None):
+    _validate_trade_date_or_400(trade_date)
+    from hot_stock_agent.services.postmarket_review_service import PostmarketReviewService
+
+    service = PostmarketReviewService(app.state.sqlite_store, app.state.duck_store)
+    return service.get_review(trade_date=trade_date)
+
+
+@app.post("/api/v1/postmarket-review/generate")
+def generate_postmarket_review(req: PostmarketReviewGenerateRequest):
+    _validate_trade_date_or_400(req.trade_date)
+    from hot_stock_agent.services.postmarket_review_service import PostmarketReviewService
+
+    service = PostmarketReviewService(app.state.sqlite_store, app.state.duck_store)
+    try:
+        return service.generate_review(trade_date=req.trade_date, force=req.force)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+# ---- P7.5 系统维护 API ----
+class ClearTradingDataRequest(BaseModel):
+    confirm_text: str
+
+
+@app.get("/api/v1/maintenance/trading-data-preview")
+def get_maintenance_trading_data_preview():
+    from hot_stock_agent.services.maintenance_service import MaintenanceService
+
+    service = MaintenanceService(app.state.sqlite_store, app.state.duck_store)
+    return service.preview_clear_trading_data()
+
+
+@app.post("/api/v1/maintenance/clear-test-trading-data")
+def post_maintenance_clear_test_trading_data(req: ClearTradingDataRequest):
+    from hot_stock_agent.services.maintenance_service import MaintenanceService
+
+    service = MaintenanceService(app.state.sqlite_store, app.state.duck_store)
+    try:
+        return service.clear_test_trading_data(confirm_text=req.confirm_text)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.post("/api/v1/maintenance/recompute-statistics")
+def post_maintenance_recompute_statistics():
+    from hot_stock_agent.services.maintenance_service import MaintenanceService
+
+    service = MaintenanceService(app.state.sqlite_store, app.state.duck_store)
+    task_runner = getattr(app.state, 'task_runner', None)
+    try:
+        return service.recompute_statistics(task_runner=task_runner)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.get("/api/v1/maintenance/backups")
+def get_maintenance_backups():
+    sqlite_store = app.state.sqlite_store
+    with sqlite_store.get_conn() as conn:
+        rows = conn.execute(
+            "SELECT backup_id, trade_date, backup_path, file_size, tables_cleared, rows_deleted, created_at FROM maintenance_backups ORDER BY created_at DESC LIMIT 50"
+        ).fetchall()
+    return {"backups": [dict(row) for row in rows]}
+
+
+# ---- P7.5 定时任务 API ----
+class SchedulerEnabledRequest(BaseModel):
+    enabled: bool
+
+
+class JobEnabledRequest(BaseModel):
+    enabled: bool
+
+
+@app.get("/api/v1/scheduler/jobs")
+def get_scheduler_jobs():
+    from hot_stock_agent.services.scheduler_service import SchedulerService
+
+    task_runner = getattr(app.state, 'task_runner', None)
+    if task_runner is None:
+        from hot_stock_agent.services.task_service import TaskService, TaskRunner
+        task_service = TaskService(app.state.sqlite_store)
+        task_runner = TaskRunner(task_service)
+
+    service = SchedulerService(app.state.sqlite_store, task_runner)
+    service.seed_default_jobs()
+    return {
+        "enabled": service.is_enabled(),
+        "jobs": service.list_jobs(),
+    }
+
+
+@app.post("/api/v1/scheduler/enabled")
+def set_scheduler_enabled(req: SchedulerEnabledRequest):
+    from hot_stock_agent.services.scheduler_service import SchedulerService
+    from hot_stock_agent.services.task_service import TaskService, TaskRunner
+
+    task_runner = getattr(app.state, 'task_runner', None)
+    if task_runner is None:
+        task_service = TaskService(app.state.sqlite_store)
+        task_runner = TaskRunner(task_service)
+
+    service = SchedulerService(app.state.sqlite_store, task_runner)
+    service.set_enabled(req.enabled)
+    return {"enabled": service.is_enabled()}
+
+
+@app.post("/api/v1/scheduler/jobs/{job_id}/enabled")
+def set_scheduler_job_enabled(job_id: str, req: JobEnabledRequest):
+    sqlite_store = app.state.sqlite_store
+    with sqlite_store.get_conn() as conn:
+        existing = conn.execute(
+            "SELECT job_id FROM scheduler_jobs WHERE job_id = ?", (job_id,)
+        ).fetchone()
+        if not existing:
+            raise HTTPException(status_code=404, detail="任务不存在")
+        conn.execute(
+            "UPDATE scheduler_jobs SET enabled = ? WHERE job_id = ?",
+            (1 if req.enabled else 0, job_id),
+        )
+    return {"job_id": job_id, "enabled": req.enabled}
+
+
+@app.post("/api/v1/scheduler/jobs/{job_id}/run-once")
+def post_scheduler_job_run_once(job_id: str):
+    from hot_stock_agent.services.scheduler_service import SchedulerService
+    from hot_stock_agent.services.task_service import TaskService, TaskRunner
+
+    sqlite_store = app.state.sqlite_store
+    task_runner = getattr(app.state, 'task_runner', None)
+    if task_runner is None:
+        task_service = TaskService(sqlite_store)
+        task_runner = TaskRunner(task_service)
+
+    with sqlite_store.get_conn() as conn:
+        row = conn.execute(
+            "SELECT job_type FROM scheduler_jobs WHERE job_id = ?", (job_id,)
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="任务不存在")
+
+    service = SchedulerService(sqlite_store, task_runner)
+    return service.run_job_once(row["job_type"])
 
 

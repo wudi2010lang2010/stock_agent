@@ -263,8 +263,14 @@ class DBInitializer:
             CREATE TABLE IF NOT EXISTS scheduler_jobs (
                 job_id TEXT PRIMARY KEY,
                 job_type TEXT NOT NULL,
+                job_name TEXT,
+                enabled INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL,
+                schedule_type TEXT,
+                schedule_value TEXT,
+                last_run_at TIMESTAMP,
                 next_run TEXT,
+                last_task_id TEXT,
                 created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
@@ -430,6 +436,168 @@ class DBInitializer:
             cursor.execute(
                 "CREATE INDEX IF NOT EXISTS idx_strategy_memory_metrics_lookup "
                 "ON strategy_memory_metrics(window_name, horizon_days, group_type)"
+            )
+
+            # 19. P7: postmarket_reviews
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS postmarket_reviews (
+                review_id TEXT PRIMARY KEY,
+                trade_date TEXT NOT NULL UNIQUE,
+                status TEXT NOT NULL,
+                data_status TEXT NOT NULL,
+                source_dashboard_json TEXT NOT NULL,
+                summary_json TEXT NOT NULL,
+                discipline_json TEXT NOT NULL,
+                next_day_focus_json TEXT NOT NULL,
+                review_markdown TEXT NOT NULL,
+                generated_at TIMESTAMP NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """)
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_postmarket_reviews_date "
+                "ON postmarket_reviews(trade_date)"
+            )
+
+            # 20. P7.5: task_events (结构化任务日志)
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS task_events (
+                event_id TEXT PRIMARY KEY,
+                task_id TEXT NOT NULL,
+                event_time TIMESTAMP NOT NULL,
+                stage TEXT NOT NULL,
+                level TEXT NOT NULL,
+                title TEXT NOT NULL,
+                summary TEXT NOT NULL,
+                metrics_json TEXT,
+                raw_ref TEXT,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """)
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_task_events_task "
+                "ON task_events(task_id, event_time)"
+            )
+
+            # 21. P7.5: maintenance_backups
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS maintenance_backups (
+                backup_id TEXT PRIMARY KEY,
+                trade_date TEXT NOT NULL,
+                backup_path TEXT NOT NULL,
+                file_size INTEGER DEFAULT 0,
+                tables_cleared TEXT,
+                rows_deleted INTEGER DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """)
+
+            # 22. P7.5: intraday_checkpoints
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS intraday_checkpoints (
+                checkpoint_id TEXT PRIMARY KEY,
+                trade_date TEXT NOT NULL,
+                time_label TEXT NOT NULL,
+                data_status TEXT NOT NULL,
+                top20_summary_json TEXT,
+                position_summary_json TEXT,
+                sector_summary_json TEXT,
+                generated_at TIMESTAMP NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """)
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_intraday_checkpoints_date "
+                "ON intraday_checkpoints(trade_date, time_label)"
+            )
+
+            # 23. P7.5: intraday_sector_flows
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS intraday_sector_flows (
+                flow_id TEXT PRIMARY KEY,
+                trade_date TEXT NOT NULL,
+                time_label TEXT NOT NULL,
+                sector_name TEXT NOT NULL,
+                sector_code TEXT,
+                direction TEXT NOT NULL,
+                net_amount REAL DEFAULT 0.0,
+                pct_change REAL DEFAULT 0.0,
+                rank INTEGER DEFAULT 0,
+                data_status TEXT NOT NULL,
+                generated_at TIMESTAMP NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """)
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_intraday_sector_flows_lookup "
+                "ON intraday_sector_flows(trade_date, time_label, direction)"
+            )
+
+            # 24. P7.5: intraday_sector_leaders
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS intraday_sector_leaders (
+                leader_id TEXT PRIMARY KEY,
+                trade_date TEXT NOT NULL,
+                time_label TEXT NOT NULL,
+                sector_name TEXT NOT NULL,
+                sector_status TEXT,
+                leader_type TEXT NOT NULL,
+                code TEXT NOT NULL,
+                name TEXT NOT NULL,
+                reason TEXT,
+                data_status TEXT NOT NULL,
+                generated_at TIMESTAMP NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """)
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_intraday_sector_leaders_lookup "
+                "ON intraday_sector_leaders(trade_date, time_label, sector_name)"
+            )
+
+            # 25. P7.5: intraday_news_events
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS intraday_news_events (
+                event_id TEXT PRIMARY KEY,
+                trade_date TEXT NOT NULL,
+                time_label TEXT NOT NULL,
+                news_hash TEXT NOT NULL UNIQUE,
+                title TEXT NOT NULL,
+                content TEXT,
+                pub_time TEXT,
+                source TEXT,
+                data_status TEXT NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """)
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_intraday_news_events_date "
+                "ON intraday_news_events(trade_date, time_label)"
+            )
+
+            # 26. P7.5: intraday_news_analysis
+            cursor.execute("""
+            CREATE TABLE IF NOT EXISTS intraday_news_analysis (
+                analysis_id TEXT PRIMARY KEY,
+                trade_date TEXT NOT NULL,
+                time_label TEXT NOT NULL,
+                window_start TEXT NOT NULL,
+                window_end TEXT NOT NULL,
+                total_news INTEGER DEFAULT 0,
+                valid_news INTEGER DEFAULT 0,
+                related_sectors_json TEXT,
+                related_stocks_json TEXT,
+                sentiment_summary_json TEXT,
+                impact_notes TEXT,
+                data_status TEXT NOT NULL,
+                generated_at TIMESTAMP NOT NULL,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+            """)
+            cursor.execute(
+                "CREATE INDEX IF NOT EXISTS idx_intraday_news_analysis_date "
+                "ON intraday_news_analysis(trade_date, time_label)"
             )
 
             # 插入默认配置
@@ -701,7 +869,7 @@ class DBInitializer:
                 'updated_at': 'TIMESTAMP DEFAULT CURRENT_TIMESTAMP',
             },
         }
-        
+
         for table, cols in expected_columns.items():
             cursor.execute(f"SELECT name FROM sqlite_master WHERE type='table' AND name='{table}'")
             if not cursor.fetchone():

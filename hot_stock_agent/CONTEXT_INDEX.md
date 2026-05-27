@@ -31,6 +31,11 @@ Hot Stock Agent V3 是 A 股交易决策辅助系统，不自动下单。目标�
 - Web P4 策略记忆统计已于 2026-05-25 验收通过：候选快照、买入计划、持仓状态与未来 1/3/5/10/20 日表现入库统计；旧 backtest 接口桥接到新策略记忆服务；不启用复杂历史撮合引擎。
 - Web P5 手动卖出记录与真实交易复盘闭环已于 2026-05-25 验收通过：用户手动录入卖出成交后，系统记录卖出原因、纪律归因、真实盈亏、累计收益率、T+1 合规标记和持仓天数，并刷新交易复盘与策略记忆统计；系统仍然不接券商、不自动卖出、不自动下单。
 - Web P6 每日交易驾驶舱已于 2026-05-26 验收通过：今日工作台聚合盘前推荐、买入计划、持仓风险、今日卖出、策略记忆、纪律提醒和下一步动作；保留手动运行盘前筛选入口；今日卖出口径已改为基于 `trades WHERE side='sell'`，可覆盖部分卖出；系统仍然只读聚合，不自动交易。
+- Web P7 盘后复盘助手已于 2026-05-26 完成中文设计与 Claude Code 执行计划：目标是在 P6 今日工作台基础上手动生成并持久化盘后复盘，覆盖当日推荐、计划、买入、持仓提醒、卖出、真实盈亏、纪律执行、策略记忆状态和明日关注；P7 只做复盘、归因、报告和下一日关注建议，不改候选池策略、评分权重、买卖规则。
+- P7 之后新增学习型交易辅助路线已整理到 `hot_stock_agent/docs/superpowers/specs/2026-05-26-post-p7-learning-trading-roadmap.md`：包含系统维护、日志治理、定时任务、盘中板块热钱雷达、候选来源追溯、自定义筛选、分层打法、疑似龙头、交易位、实时行情悬浮卡、交易纪律评分、机会等级、失败案例库、三套剧本和 Claude Code 多角色评审。
+- Hot Stock Agent V3 整体需求说明书已整理到 `hot_stock_agent/docs/superpowers/specs/2026-05-26-hot-stock-agent-overall-requirements.md`：作为 P7 之后拆分 P7.5/P7.6/P7.7/P7.8/P8 的总需求源，覆盖盘前、盘中、盘后、交易录入、学习辅助和 Claude Code 多角色评审。
+- Web P7.5 系统维护、日志治理、本机定时任务与盘中雷达已完成中文设计和 Claude Code 执行计划，文档分别为 `hot_stock_agent/docs/superpowers/specs/2026-05-26-web-p75-maintenance-scheduler-intraday-radar-design.md` 和 `hot_stock_agent/docs/superpowers/plans/2026-05-26-web-p75-maintenance-scheduler-intraday-radar-implementation-plan.md`；P7.5 需在 P7 验收后实施，且必须分 P7.5-A/P7.5-B/P7.5-C 三批交付。
+- Web P7.5-A 系统维护与日志治理已于 2026-05-27 经 Codex 复审通过：新增维护基础表、结构化任务日志、清空测试交易数据、备份记录和统计重算 API；清空操作要求确认文字，删除失败全事务回滚，重算强制通过 TaskRunner 异步启动；系统仍然不自动交易。
 
 ## 近期验证基线
 
@@ -40,17 +45,23 @@ Hot Stock Agent V3 是 A 股交易决策辅助系统，不自动下单。目标�
 - Web P5 最近验收基线：P5 定向测试 `13 passed`，P2/P3/P4 关键回归 `55 passed`，前端 `npm run lint` 与 `npm run build` 通过；完成报告已归档到 `hot_stock_agent/docs/superpowers/reports/2026-05-25-P5-manual-sell-review-completion.md`。
 - Web P1-P5 真实页面端到端验收已于 2026-05-25 复验通过：页面克隆买入计划、确认买入、持仓盯盘、分批卖出/清仓、交易复盘、策略记忆真实交易统计均可用；验收报告归档到 `hot_stock_agent/docs/superpowers/reports/2026-05-25-P1-P5-web-e2e-acceptance.md`，基线文档归档到 `hot_stock_agent/docs/superpowers/specs/2026-05-26-p1-p5-web-acceptance-baseline.md`。
 - Web P6 最近验收基线：P6 服务/API 测试 `4 passed`，P2-P5 关键回归 `13 passed`，P5 交易关闭 `6 passed`，前端 `npm run lint` 和 `npm run build` 通过；真实浏览器验收显示今日工作台 7 区块、运行盘前筛选按钮、刷新按钮可见，console 无 error/warn；Codex 验收报告归档到 `hot_stock_agent/docs/superpowers/reports/2026-05-26-P6-acceptance-report.md`。
+- Web P7 设计基线：中文设计文档归档到 `hot_stock_agent/docs/superpowers/specs/2026-05-26-web-p7-postmarket-review-design.md`，Claude Code 执行计划归档到 `hot_stock_agent/docs/superpowers/plans/2026-05-26-web-p7-postmarket-review-implementation-plan.md`；实现前必须先按计划写失败测试。
+- P7 后续路线基线：学习型交易辅助路线文档归档到 `hot_stock_agent/docs/superpowers/specs/2026-05-26-post-p7-learning-trading-roadmap.md`，后续 P7.5/P7.6/P7.7/P7.8/P8 设计应从该文档拆分，不要直接混入 P7 盘后复盘实现。
+- 整体需求基线：总需求文档归档到 `hot_stock_agent/docs/superpowers/specs/2026-05-26-hot-stock-agent-overall-requirements.md`，后续给 Claude Code 的任何阶段计划都应优先引用该文档和对应阶段设计文档。
+- Web P7.5 设计基线：系统维护、日志治理、本机定时任务、盘中 15 分钟检查、板块热钱雷达和财联社新闻雷达文档已归档；注意 09:30 不跑财联社新闻，新闻从 10:00 开始每 30 分钟运行。
+- Web P7.5-A 最近验收基线：P7.5-A 定向测试 `20 passed`，P6/P5/P4 关键回归 `13 passed`，前端 `npm run lint` 与 `npm run build` 通过；完成报告归档到 `hot_stock_agent/docs/superpowers/reports/2026-05-26-P75-A-completion.md`。
 - 最近真实盘前验证目录：`hot_stock_agent/output/reports/20260515_v310_market_context_verify/`。
 - 最近真实盘前验证：`market_context` 约 2.79 秒，`limit_list_d fast-fail within 70s` 生效，iwencai 板块日志已限制 Top3。
 - 最近主要瓶颈：`candidate_pool` 约 18.07 秒；`collectors` 总耗时约 18.75 秒，其中 `popularity` 约 7.31 秒、`capital_flow` 约 4.75 秒、`institutional` 约 3.90 秒。
 
 ## 下一步优先级
 
-1. 下一步进入 Web P7 设计：盘后复盘助手 / 每日收盘闭环，把当天推荐、计划、买入、盯盘提醒、卖出、真实盈亏、纪律执行、策略记忆更新和明日关注集中沉淀为可追溯复盘。
-2. P7 开发前必须先写中文设计文档和 Claude Code 执行计划，不要直接改代码。
+1. 下一步让 Claude Code 按 `hot_stock_agent/docs/superpowers/plans/2026-05-26-web-p7-postmarket-review-implementation-plan.md` 实现 Web P7。
+2. P7 实现完成后，先让 Codex 审查代码和报告，再做页面验收。
 3. P7 只做复盘、归因、报告和下一日关注建议，不改候选池策略、评分权重、交易买卖规则。
-4. 继续避免实时失败后用本地历史文件伪装实时结果；历史行情只用于复盘、统计、回测和可追溯补齐。
-5. 继续保留中文设计文档、中文执行记录、测试和真实流程验证。
+4. P7.5-A 已验收，下一步进入 P7.5-B：按 `hot_stock_agent/docs/superpowers/plans/2026-05-26-web-p75-maintenance-scheduler-intraday-radar-implementation-plan.md` 的任务 5 和任务 6，实现本机定时任务服务、调度 API 和前端定时任务区块。
+5. 继续避免实时失败后用本地历史文件伪装实时结果；历史行情只用于复盘、统计、回测和可追溯补齐。
+6. 继续保留中文设计文档、中文执行记录、测试和真实流程验证。
 
 ## 常用入口
 

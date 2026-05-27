@@ -156,6 +156,29 @@ class TaskService:
                 return dict(row)
             return None
 
+    def append_task_event(
+        self,
+        task_id: str,
+        stage: str,
+        level: str,
+        title: str,
+        summary: str,
+        metrics: dict = None,
+        raw_ref: str = None,
+    ) -> str:
+        """写入结构化任务日志的轻量包装（委托 TaskEventService）。"""
+        from hot_stock_agent.services.task_event_service import TaskEventService
+        svc = TaskEventService(self.store)
+        return svc.append_event(
+            task_id=task_id,
+            stage=stage,
+            level=level,
+            title=title,
+            summary=summary,
+            metrics=metrics,
+            raw_ref=raw_ref,
+        )
+
     def is_task_cancelled(self, task_id: str) -> bool:
         """检查任务是否被用户暂停/取消"""
         status = self.get_task_status(task_id)
