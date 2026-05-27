@@ -104,6 +104,11 @@ function App() {
   // P7.5 定时任务状态
   const [schedulerData, setSchedulerData] = useState(null);
 
+  // P7.5 盘中雷达状态
+  const [intradayCheckpoint, setIntradayCheckpoint] = useState(null);
+  const [intradaySectorRadar, setIntradaySectorRadar] = useState(null);
+  const [intradayNewsRadar, setIntradayNewsRadar] = useState(null);
+
   // P-3 持仓仪表盘状态
   const [dashboardData, setDashboardData] = useState(null);
   const [isLoadingDashboard, setIsLoadingDashboard] = useState(false);
@@ -677,6 +682,20 @@ function App() {
         addToast('success', '任务已提交执行');
         await fetchSchedulerJobs();
       }
+    } catch (e) { console.error(e); }
+  };
+
+  // P7.5 盘中雷达
+  const fetchIntradayRadar = async () => {
+    try {
+      const [cpRes, sectorRes, newsRes] = await Promise.all([
+        fetch(`${API_BASE}/intraday/checkpoints/latest`),
+        fetch(`${API_BASE}/intraday/sector-radar/latest`),
+        fetch(`${API_BASE}/intraday/news-radar/latest`),
+      ]);
+      if (cpRes.ok) setIntradayCheckpoint((await cpRes.json()).checkpoint);
+      if (sectorRes.ok) setIntradaySectorRadar(await sectorRes.json());
+      if (newsRes.ok) setIntradayNewsRadar(await newsRes.json());
     } catch (e) { console.error(e); }
   };
 
@@ -1396,6 +1415,41 @@ function App() {
                   </div>
                 ) : (
                   <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>暂无定时任务，点击刷新加载。</div>
+                )}
+              </div>
+              {/* 10. P7.5 盘中雷达 */}
+              <div style={{ marginTop: '20px', padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+                  <div style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--text-secondary)' }}>📡 盘中雷达</div>
+                  <button className="sec-btn" style={{ fontSize: '12px', padding: '4px 12px', height: '28px' }} onClick={fetchIntradayRadar}>刷新</button>
+                </div>
+                {intradayCheckpoint ? (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '12px', fontSize: '13px' }}>
+                    <div>
+                      <span style={{ color: 'var(--text-dark)' }}>检查时间: </span>
+                      <strong style={{ color: 'var(--gold-primary)' }}>{intradayCheckpoint.time_label}</strong>
+                    </div>
+                    <div>
+                      <span style={{ color: 'var(--text-dark)' }}>Top20 候选: </span>
+                      <strong>{(intradayCheckpoint.top20 || []).length} 只</strong>
+                    </div>
+                    <div>
+                      <span style={{ color: 'var(--text-dark)' }}>数据状态: </span>
+                      <strong style={{ color: intradayCheckpoint.data_status === 'unavailable' ? '#f87171' : 'var(--green-primary)' }}>{intradayCheckpoint.data_status}</strong>
+                    </div>
+                    {intradaySectorRadar?.data_status === 'unavailable' && (
+                      <div style={{ color: '#f87171', fontSize: '12px' }}>板块资金流向暂不可用</div>
+                    )}
+                    {intradayNewsRadar?.analysis ? (
+                      <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
+                        新闻: {intradayNewsRadar.analysis.valid_news} 条有效
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: '12px', color: 'var(--text-dark)' }}>新闻: 暂无</div>
+                    )}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>暂无盘中检查数据，等待调度触发或手动执行。</div>
                 )}
               </div>
             </>

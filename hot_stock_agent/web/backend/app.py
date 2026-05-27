@@ -1250,3 +1250,53 @@ def post_scheduler_job_run_once(job_id: str):
     return service.run_job_once(row["job_type"])
 
 
+# ---- P7.5 盘中雷达 API ----
+@app.get("/api/v1/intraday/checkpoints")
+def get_intraday_checkpoints():
+    sqlite_store = app.state.sqlite_store
+    with sqlite_store.get_conn() as conn:
+        rows = conn.execute(
+            "SELECT checkpoint_id, trade_date, time_label, data_status, generated_at "
+            "FROM intraday_checkpoints ORDER BY created_at DESC LIMIT 50"
+        ).fetchall()
+    return {"checkpoints": [dict(row) for row in rows]}
+
+
+@app.get("/api/v1/intraday/checkpoints/latest")
+def get_intraday_checkpoints_latest():
+    from hot_stock_agent.services.intraday_radar_service import IntradayRadarService
+    service = IntradayRadarService(app.state.sqlite_store, app.state.duck_store)
+    cp = service.get_latest_checkpoint()
+    if cp is None:
+        return {"checkpoint": None, "data_status": "missing"}
+    return {"checkpoint": cp, "data_status": cp["data_status"]}
+
+
+@app.post("/api/v1/intraday/run-once")
+def post_intraday_run_once(
+    trade_date: Optional[str] = None,
+    time_label: str = "09:30",
+):
+    from hot_stock_agent.services.intraday_radar_service import IntradayRadarService
+    trade_date = trade_date or datetime.now().strftime("%Y%m%d")
+    service = IntradayRadarService(app.state.sqlite_store, app.state.duck_store)
+    return service.run_checkpoint(trade_date=trade_date, time_label=time_label)
+
+
+@app.get("/api/v1/intraday/sector-radar/latest")
+def get_intraday_sector_radar_latest():
+    from hot_stock_agent.services.intraday_radar_service import IntradayRadarService
+    service = IntradayRadarService(app.state.sqlite_store, app.state.duck_store)
+    return service.get_latest_sector_radar()
+
+
+@app.get("/api/v1/intraday/news-radar/latest")
+def get_intraday_news_radar_latest():
+    from hot_stock_agent.services.cls_news_radar_service import ClsNewsRadarService
+    service = ClsNewsRadarService(app.state.sqlite_store, app.state.duck_store)
+    result = service.get_latest_analysis()
+    if result is None:
+        return {"analysis": None, "data_status": "missing"}
+    return {"analysis": result, "data_status": result["data_status"]}
+
+
