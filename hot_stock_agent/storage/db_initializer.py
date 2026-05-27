@@ -817,6 +817,30 @@ class DBInitializer:
             return False
 
     def _migrate_sqlite_columns(self, cursor, has_business_data):
+        # P7.5-B: 检测旧 scheduler_jobs 表（含 cron 列）并重建
+        try:
+            cols = {row[1] for row in cursor.execute("PRAGMA table_info(scheduler_jobs)").fetchall()}
+            if "cron" in cols:
+                cursor.execute("DROP TABLE scheduler_jobs")
+                cursor.execute("""
+                CREATE TABLE scheduler_jobs (
+                    job_id TEXT PRIMARY KEY,
+                    job_type TEXT NOT NULL,
+                    job_name TEXT,
+                    enabled INTEGER NOT NULL DEFAULT 0,
+                    status TEXT NOT NULL,
+                    schedule_type TEXT,
+                    schedule_value TEXT,
+                    last_run_at TIMESTAMP,
+                    next_run TEXT,
+                    last_task_id TEXT,
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+                """)
+        except Exception:
+            pass
+
         expected_columns = {
             'positions': {'source_snapshot_id': 'TEXT', 'candidate_bucket': 'TEXT', 'upgrade_reason': 'TEXT',
                           'closed_reason': 'TEXT', 'closed_trade_id': 'TEXT', 'realized_return_pct': 'REAL',

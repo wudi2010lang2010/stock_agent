@@ -176,7 +176,10 @@ async def lifespan(app: FastAPI):
         print("[Scheduler] 正在初始化本机定时任务调度服务...")
         from hot_stock_agent.services.scheduler_service import SchedulerService
         scheduler_service = SchedulerService(sqlite_store, task_runner)
-        scheduler_service.seed_default_jobs()
+        try:
+            scheduler_service.seed_default_jobs()
+        except Exception as exc:
+            print(f"[Scheduler] seed_default_jobs 失败: {exc}，调度服务继续运行。")
         app.state.scheduler_service = scheduler_service
 
         scheduler_stop_event = threading.Event()
