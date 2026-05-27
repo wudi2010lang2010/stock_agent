@@ -932,6 +932,11 @@ class DBInitializer:
                     reference_price DOUBLE,
                     reference_price_source VARCHAR,
                     reference_price_time VARCHAR,
+                    dragon_type VARCHAR,
+                    dragon_confidence INTEGER,
+                    dragon_reason VARCHAR,
+                    dragon_verify VARCHAR,
+                    trade_plan_json VARCHAR,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
             """)
@@ -939,7 +944,14 @@ class DBInitializer:
             return
 
         expected_columns = {
-            'strategy_snapshots': {'trading_strategy_json': 'VARCHAR'},
+            'strategy_snapshots': {
+                'trading_strategy_json': 'VARCHAR',
+                'dragon_type': 'VARCHAR',
+                'dragon_confidence': 'INTEGER',
+                'dragon_reason': 'VARCHAR',
+                'dragon_verify': 'VARCHAR',
+                'trade_plan_json': 'VARCHAR',
+            },
         }
         
         for table, cols in expected_columns.items():

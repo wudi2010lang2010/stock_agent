@@ -114,7 +114,8 @@ class DailyDashboardService:
 
             with self.duckdb_store.get_conn(write_mode=False) as duck_conn:
                 rows = duck_conn.execute("""
-                    SELECT code, name, total_score, candidate_bucket, snapshot_id
+                    SELECT code, name, total_score, candidate_bucket, snapshot_id,
+                           dragon_type, dragon_confidence, trade_plan_json
                     FROM strategy_snapshots
                     WHERE trade_date = ? AND run_id = ?
                     ORDER BY total_score DESC
@@ -138,6 +139,9 @@ class DailyDashboardService:
                         "snapshot_id": row[4],
                         "has_buy_plan": plan is not None,
                         "has_confirmed_buy": bool(plan and plan.get("status") == "confirmed"),
+                        "dragon_type": row[5] if len(row) > 5 else None,
+                        "dragon_confidence": row[6] if len(row) > 6 else None,
+                        "trade_plan_json": row[7] if len(row) > 7 else None,
                     })
 
             return {

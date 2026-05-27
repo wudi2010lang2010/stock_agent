@@ -372,7 +372,8 @@ def get_premarket_results(trade_date: Optional[str] = None):
         with duck_store.get_conn(write_mode=False) as duck_conn:
             # 加入 run_id 校验，只读取与最新成功的 run_id 一致的数据
             d_cursor = duck_conn.execute("""
-                SELECT code, name, layer, total_score, score_details_json, theme, buy_trigger_condition, reference_price, created_at, candidate_bucket, snapshot_id
+                SELECT code, name, layer, total_score, score_details_json, theme, buy_trigger_condition, reference_price, created_at, candidate_bucket, snapshot_id,
+                       dragon_type, dragon_confidence, dragon_reason, dragon_verify, trade_plan_json
                 FROM strategy_snapshots
                 WHERE trade_date = ? AND run_id = ?
                 ORDER BY total_score DESC
@@ -402,8 +403,37 @@ def get_premarket_results(trade_date: Optional[str] = None):
             "created_at": row[8],
             "candidate_bucket": row[9] if len(row) > 9 else "unknown",
             "snapshot_id": row[10] if len(row) > 10 else None,
+            "dragon_type": row[11] if len(row) > 11 else None,
+            "dragon_confidence": row[12] if len(row) > 12 else None,
+            "dragon_reason": row[13] if len(row) > 13 else None,
+            "dragon_verify": row[14] if len(row) > 14 else None,
+            "trade_plan_json": row[15] if len(row) > 15 else None,
         })
-        
+
+    # P7.6: 如果任一结果缺少 dragon_type，自动增强
+    if results and any(r.get("dragon_type") is None for r in results):
+        try:
+            from hot_stock_agent.services.dragon_identifier import DragonIdentifier
+            from hot_stock_agent.services.trade_plan_generator import TradePlanGenerator
+
+            enriched = DragonIdentifier().identify(results)
+            enriched = TradePlanGenerator().generate(enriched)
+
+            with duck_store.get_conn(write_mode=True) as write_conn:
+                for s in enriched:
+                    write_conn.execute(
+                        """UPDATE strategy_snapshots
+                           SET dragon_type=?, dragon_confidence=?, dragon_reason=?,
+                               dragon_verify=?, trade_plan_json=?
+                           WHERE snapshot_id=?""",
+                        (s.get("dragon_type"), s.get("dragon_confidence"),
+                         s.get("dragon_reason"), s.get("dragon_verify"),
+                         s.get("trade_plan_json"), s.get("snapshot_id")),
+                    )
+            results = enriched
+        except Exception as exc:
+            print(f"[P7.6] enrichment failed, returning unenriched results: {exc}")
+
     return {
         "trade_date": trade_date,
         "run_id": latest_run_id,

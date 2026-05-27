@@ -1217,17 +1217,28 @@ function App() {
                   {dailyDashboard.premarket?.data_status === 'missing' && <span style={{ color: '#f87171' }}>（今日无成功盘前流程）</span>}
                 </div>
                 {(dailyDashboard.premarket?.top_core || []).map(item => (
-                  <div key={item.snapshot_id || item.code} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'rgba(0,0,0,0.15)', borderRadius: '8px', marginBottom: '6px', fontSize: '13px' }}>
-                    <div>
-                      <strong style={{ color: 'var(--gold-primary)', marginRight: '8px' }}>{item.rank}. {item.name}</strong>
-                      <span style={{ color: 'var(--text-dark)' }}>{item.code}</span>
+                  <div key={item.snapshot_id || item.code} style={{ padding: '8px 12px', background: 'rgba(0,0,0,0.15)', borderRadius: '8px', marginBottom: '6px', fontSize: '13px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div>
+                        <strong style={{ color: 'var(--gold-primary)', marginRight: '8px' }}>{item.rank}. {item.name}</strong>
+                        <span style={{ color: 'var(--text-dark)' }}>{item.code}</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                        <span style={{ color: '#fff' }}>{item.score?.toFixed(1)}</span>
+                        <span style={{ fontSize: '12px', color: item.has_confirmed_buy ? 'var(--green-primary)' : item.has_buy_plan ? 'var(--gold-primary)' : 'var(--text-secondary)' }}>
+                          {item.has_confirmed_buy ? '已买入' : item.has_buy_plan ? '有计划' : '未计划'}
+                        </span>
+                      </div>
                     </div>
-                    <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                      <span style={{ color: '#fff' }}>{item.score?.toFixed(1)}</span>
-                      <span style={{ fontSize: '12px', color: item.has_confirmed_buy ? 'var(--green-primary)' : item.has_buy_plan ? 'var(--gold-primary)' : 'var(--text-secondary)' }}>
-                        {item.has_confirmed_buy ? '已买入' : item.has_buy_plan ? '有计划' : '未计划'}
-                      </span>
-                    </div>
+                    {item.dragon_type && item.dragon_type !== '暂无' && (
+                      <div style={{ marginTop: '4px', display: 'flex', gap: '12px', fontSize: '11px', color: 'var(--text-secondary)' }}>
+                        <span>🐉 <strong style={{ color: 'var(--gold-primary)' }}>{item.dragon_type}</strong> · {item.dragon_confidence}%</span>
+                        {item.trade_plan_json && (() => { try { const p = JSON.parse(item.trade_plan_json); return <><span>进场 {p.entry?.price_zone_low}-{p.entry?.price_zone_high}</span><span>止盈 {p.take_profit?.target_low}</span><span style={{ color: '#f87171' }}>止损 {p.stop_loss?.hard_stop_price}</span></>; } catch { return null; } })()}
+                      </div>
+                    )}
+                    {(!item.dragon_type || item.dragon_type === '暂无') && (
+                      <div style={{ marginTop: '4px', fontSize: '11px', color: 'var(--text-dark)' }}>🐉 暂无</div>
+                    )}
                   </div>
                 ))}
               </div>
