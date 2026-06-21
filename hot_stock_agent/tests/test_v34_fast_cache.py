@@ -1,3 +1,5 @@
+import os
+
 import pandas as pd
 
 from hot_stock_agent.agents.collectors import institutional, technical
@@ -6,9 +8,11 @@ from hot_stock_agent.utils.local_data_store import dc_concept_path, institutiona
 
 
 def test_v34_paths_are_stable():
-    assert str(dc_concept_path("20260515")).endswith("data\\snapshots\\dc_concept\\20260515.json")
+    assert str(dc_concept_path("20260515")).endswith(
+        os.path.join("data", "snapshots", "dc_concept", "20260515.json")
+    )
     assert str(institutional_report_path("20260515", "000001.SZ")).endswith(
-        "data\\snapshots\\institutional_report\\20260515\\000001.SZ.json"
+        os.path.join("data", "snapshots", "institutional_report", "20260515", "000001.SZ.json")
     )
 
 

@@ -337,12 +337,19 @@ class TestOvernightNewsWarning:
         # When SkillHub news adapter has data, don't say "新闻风控未启用"
         from hot_stock_agent.context.overnight_context import apply_layer3_news_to_context
         context = {"trade_date": "20260520", "themes": [], "warnings": [], "data_quality": {}}
-        # Simulate that news items exist (SkillHub returned data)
-        result = apply_layer3_news_to_context(context, ["000001.SZ"])
-        if result.get("data_quality", {}).get("news_available"):
-            warnings = result.get("warnings", [])
-            for w in warnings:
-                assert "未启用" not in w
+        # Simulate that news items exist (SkillHub returned data) — mock to avoid real network
+        fake_news = {
+            "all_news": [
+                {"title": "某题材利好消息", "source": "财联社", "publish_time": "2026-05-20 08:00",
+                 "summary": "", "url": "", "source_type": "cls_flash"},
+            ],
+            "data_quality": {"cls_available": True, "stock_news_available": True},
+        }
+        with patch("hot_stock_agent.utils.news_client.fetch_layer3_news", return_value=fake_news):
+            result = apply_layer3_news_to_context(context, ["000001.SZ"])
+        assert result["data_quality"]["news_available"] is True
+        for w in result.get("warnings", []):
+            assert "未启用" not in w
 
 
 def _v317_ctx(**overrides):
