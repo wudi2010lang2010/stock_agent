@@ -14,7 +14,9 @@ function App() {
   const [llmApiBase, setLlmApiBase] = useState('');
   const [llmApiKey, setLlmApiKey] = useState('');
   const [llmModel, setLlmModel] = useState('');
+  // eslint-disable-next-line no-unused-vars
   const [isTestingToken, setIsTestingToken] = useState(false);
+  // eslint-disable-next-line no-unused-vars
   const [isSavingSettings, setIsSavingSettings] = useState(false);
   
   // 盘前筛选状态
@@ -31,7 +33,9 @@ function App() {
   const [logs, setLogs] = useState('');
 
   // 交易账本状态
+  // eslint-disable-next-line no-unused-vars
   const [buyPlans, setBuyPlans] = useState([]);
+  // eslint-disable-next-line no-unused-vars
   const [positions, setPositions] = useState([]);
   
   // 弹窗状态
@@ -67,8 +71,11 @@ function App() {
   const [upgradeReason, setUpgradeReason] = useState('');
   
   // 数据同步状态
+  // eslint-disable-next-line no-unused-vars
   const [syncProgress, setSyncProgress] = useState(0);
+  // eslint-disable-next-line no-unused-vars
   const [syncStatus, setSyncStatus] = useState('pending');
+  // eslint-disable-next-line no-unused-vars
   const [lastSyncDate, setLastSyncDate] = useState('20260101');
   const [isSyncing, setIsSyncing] = useState(false);
   const [syncTaskId, setSyncTaskId] = useState(null);
@@ -78,6 +85,7 @@ function App() {
   const syncLogTerminalRef = useRef(null);
   const pollerRef = useRef(null);
   const syncPollerRef = useRef(null);
+  const schedulerPollerRef = useRef(null);
   
   // P-2 盘前决策 DTO 状态
   const [decisionData, setDecisionData] = useState(null);
@@ -200,6 +208,7 @@ function App() {
     return () => {
       if (pollerRef.current) clearInterval(pollerRef.current);
       if (syncPollerRef.current) clearInterval(syncPollerRef.current);
+      if (schedulerPollerRef.current) clearInterval(schedulerPollerRef.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -280,6 +289,7 @@ function App() {
   };
 
   // 保存设置
+  // eslint-disable-next-line no-unused-vars
   const handleSaveSettings = async () => {
     setIsSavingSettings(true);
     try {
@@ -328,6 +338,7 @@ function App() {
   };
 
   // 测试 Tushare Token 连通性
+  // eslint-disable-next-line no-unused-vars
   const handleTestToken = async () => {
     if (!token) {
       addToast('error', '请先填写 Token 才能进行校验');
@@ -355,6 +366,7 @@ function App() {
   };
 
   // 启动增量数据同步
+  // eslint-disable-next-line no-unused-vars
   const handleRunSync = async () => {
     if (isSyncing) return;
     setIsSyncing(true);
@@ -418,6 +430,7 @@ function App() {
   };
 
   // 暂停同步任务
+  // eslint-disable-next-line no-unused-vars
   const handleCancelSync = async () => {
     if (!syncTaskId) return;
     try {
@@ -583,6 +596,7 @@ function App() {
       fetchDailyDashboard();
       fetchPostmarketReview();
       fetchSchedulerJobs();
+      fetchIntradayRadar();
     }
   }, [activeTab]);
 
@@ -678,9 +692,17 @@ function App() {
   const handleSchedulerRunOnce = async (jobId) => {
     try {
       const res = await fetch(`${API_BASE}/scheduler/jobs/${jobId}/run-once`, { method: 'POST' });
-      if (res.ok) {
-        addToast('success', '任务已提交执行');
+      const data = await res.json();
+      if (res.ok && data.status === 'started') {
+        if (data.manual_warning) {
+          addToast('warn', data.manual_warning);
+        } else {
+          addToast('success', '任务已提交执行');
+        }
         await fetchSchedulerJobs();
+        startSchedulerTaskPoller(data.task_id, jobId);
+      } else {
+        addToast('error', data.message || data.detail || '任务启动失败');
       }
     } catch (e) { console.error(e); }
   };
@@ -697,6 +719,41 @@ function App() {
       if (sectorRes.ok) setIntradaySectorRadar(await sectorRes.json());
       if (newsRes.ok) setIntradayNewsRadar(await newsRes.json());
     } catch (e) { console.error(e); }
+  };
+
+  const refreshSchedulerOutputs = async (jobId) => {
+    await fetchSchedulerJobs();
+    if (['job_intraday', 'job_cls_news'].includes(jobId)) {
+      await fetchIntradayRadar();
+    }
+    if (jobId === 'job_postmarket_review') {
+      await fetchPostmarketReview();
+    }
+    await fetchDailyDashboard();
+  };
+
+  const startSchedulerTaskPoller = (taskId, jobId) => {
+    if (schedulerPollerRef.current) clearInterval(schedulerPollerRef.current);
+
+    schedulerPollerRef.current = setInterval(async () => {
+      try {
+        const res = await fetch(`${API_BASE}/tasks/${taskId}`);
+        if (!res.ok) return;
+
+        const data = await res.json();
+        if (data.status === 'success') {
+          clearInterval(schedulerPollerRef.current);
+          schedulerPollerRef.current = null;
+          await refreshSchedulerOutputs(jobId);
+          addToast('success', '定时任务执行完成，页面数据已刷新');
+        } else if (['failed', 'cancelled', 'interrupted'].includes(data.status)) {
+          clearInterval(schedulerPollerRef.current);
+          schedulerPollerRef.current = null;
+          await fetchSchedulerJobs();
+          addToast('error', `定时任务执行终止：${data.error_message || data.status}`);
+        }
+      } catch (e) { console.error(e); }
+    }, 1000);
   };
 
   // 拉取买入计划
@@ -1245,13 +1302,22 @@ function App() {
               {/* 3. 计划执行 */}
               <div style={{ marginBottom: '20px', padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
                 <div style={{ fontSize: '14px', fontWeight: 'bold', color: 'var(--text-secondary)', marginBottom: '8px' }}>💼 买入计划</div>
-                <div style={{ display: 'flex', gap: '20px', fontSize: '13px' }}>
+                <div style={{ display: 'flex', gap: '20px', fontSize: '13px', marginBottom: '6px' }}>
                   <span>待确认 <strong style={{ color: 'var(--gold-primary)' }}>{dailyDashboard.plans?.planned_count ?? 0}</strong></span>
                   <span>已确认 <strong style={{ color: 'var(--green-primary)' }}>{dailyDashboard.plans?.confirmed_count ?? 0}</strong></span>
                   <span>已取消 <strong>{dailyDashboard.plans?.cancelled_count ?? 0}</strong></span>
                   <span>核心 <strong>{dailyDashboard.plans?.core_plan_count ?? 0}</strong></span>
                   <span>升级 <strong>{dailyDashboard.plans?.backup_plan_count ?? 0}</strong></span>
                 </div>
+                {(dailyDashboard.plans?.items || []).filter(p => p.status === 'planned').map(plan => (
+                  <div key={plan.plan_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '4px 10px', background: 'rgba(0,0,0,0.15)', borderRadius: '6px', marginBottom: '3px', fontSize: '12px' }}>
+                    <span><strong style={{ color: '#fff' }}>{plan.name}</strong> <span style={{ color: 'var(--text-dark)' }}>{plan.code}</span> · {plan.price?.toFixed(2)}元 × {plan.quantity}股</span>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <button className="gold-btn" style={{ fontSize: '11px', padding: '2px 8px', height: '22px' }} onClick={() => openBuyDialog(plan)}>成交录入</button>
+                      <button className="sec-btn" style={{ fontSize: '11px', padding: '2px 8px', height: '22px', color: '#f87171' }} onClick={() => handleCancelPlan(plan.plan_id)}>取消</button>
+                    </div>
+                  </div>
+                ))}
               </div>
               {/* 4. 持仓风险 */}
               <div style={{ marginBottom: '20px', padding: '16px', background: 'rgba(255,255,255,0.03)', borderRadius: '12px', border: '1px solid var(--card-border)' }}>
@@ -1260,11 +1326,12 @@ function App() {
                   open 持仓 {dailyDashboard.positions?.open_count ?? 0} / 未读提醒 {dailyDashboard.positions?.unread_alert_count ?? 0} / 风险项 <span style={{ color: (dailyDashboard.positions?.risk_count ?? 0) > 0 ? '#f87171' : 'var(--text-secondary)' }}>{dailyDashboard.positions?.risk_count ?? 0}</span>
                 </div>
                 {(dailyDashboard.positions?.items || []).slice(0, 5).map(pos => (
-                  <div key={pos.position_id} style={{ display: 'flex', justifyContent: 'space-between', padding: '8px 12px', background: 'rgba(0,0,0,0.15)', borderRadius: '8px', marginBottom: '6px', fontSize: '13px' }}>
+                  <div key={pos.position_id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '8px 12px', background: 'rgba(0,0,0,0.15)', borderRadius: '8px', marginBottom: '6px', fontSize: '13px' }}>
                     <strong style={{ color: 'var(--gold-primary)' }}>{pos.name}</strong>
                     <span style={{ color: 'var(--text-dark)' }}>{pos.code}</span>
                     <span style={{ color: (pos.return_pct ?? 0) >= 0 ? 'var(--green-primary)' : '#f87171' }}>{(pos.return_pct ?? 0) >= 0 ? '+' : ''}{pos.return_pct?.toFixed(2)}%</span>
                     <span style={{ color: pos.latest_alert_type ? '#f87171' : 'var(--text-secondary)', fontSize: '12px' }}>{pos.latest_alert_type || '--'}</span>
+                    <button className="gold-btn" style={{ fontSize: '11px', padding: '2px 8px', height: '22px', background: 'rgba(248,113,113,0.2)', color: '#f87171' }} onClick={() => openSellDialog(pos)}>卖出</button>
                   </div>
                 ))}
               </div>
@@ -1394,6 +1461,23 @@ function App() {
                     <button className="sec-btn" style={{ fontSize: '12px', padding: '4px 12px', height: '28px' }} onClick={fetchSchedulerJobs}>刷新</button>
                   </div>
                 </div>
+                {schedulerData?.calendar && (
+                  <div style={{
+                    marginBottom: '10px',
+                    padding: '8px 10px',
+                    borderRadius: '8px',
+                    background: schedulerData.calendar.auto_run_allowed ? 'rgba(27, 191, 161, 0.08)' : 'rgba(248, 113, 113, 0.08)',
+                    border: `1px solid ${schedulerData.calendar.auto_run_allowed ? 'rgba(27, 191, 161, 0.35)' : 'rgba(248, 113, 113, 0.35)'}`,
+                    color: schedulerData.calendar.auto_run_allowed ? 'var(--green-primary)' : '#f87171',
+                    fontSize: '12px'
+                  }}>
+                    {schedulerData.calendar.status === 'open'
+                      ? `今日开市，下一交易日 ${schedulerData.calendar.next_trade_date_display || '--'}`
+                      : schedulerData.calendar.status === 'closed'
+                        ? `今日休市，自动调度已跳过，下一交易日 ${schedulerData.calendar.next_trade_date_display || '--'}`
+                        : '交易日历不可用，自动调度已保护性暂停'}
+                  </div>
+                )}
                 {schedulerData?.jobs?.length > 0 ? (
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                     {schedulerData.jobs.map(job => (
@@ -1450,6 +1534,31 @@ function App() {
                     </div>
                     {intradaySectorRadar?.data_status === 'unavailable' && (
                       <div style={{ color: '#f87171', fontSize: '12px' }}>板块资金流向暂不可用</div>
+                    )}
+                    {intradaySectorRadar?.data_basis === 'candidate_realtime_proxy' && intradaySectorRadar?.data_status !== 'unavailable' && (
+                      <div style={{ gridColumn: '1 / -1', fontSize: '12px', color: 'var(--text-dark)' }}>
+                        板块口径: 候选相关实时代理热度，仅用于观察，不代表全市场真实净流入。
+                      </div>
+                    )}
+                    {(intradaySectorRadar?.inflow_top5 || []).length > 0 && (
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <div style={{ marginBottom: '6px', color: 'var(--green-primary)', fontWeight: 'bold' }}>代理流入板块</div>
+                        {(intradaySectorRadar.inflow_top5 || []).map((sector) => (
+                          <div key={`in-${sector.sector_name}`} style={{ marginBottom: '4px', color: 'var(--text-secondary)' }}>
+                            {sector.sector_name} · 平均 {Number(sector.avg_pct_chg || 0).toFixed(2)}% · 龙头 {sector.leader?.name || '--'}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                    {(intradaySectorRadar?.outflow_top5 || []).length > 0 && (
+                      <div style={{ gridColumn: '1 / -1' }}>
+                        <div style={{ marginBottom: '6px', color: '#f87171', fontWeight: 'bold' }}>代理流出板块</div>
+                        {(intradaySectorRadar.outflow_top5 || []).map((sector) => (
+                          <div key={`out-${sector.sector_name}`} style={{ marginBottom: '4px', color: 'var(--text-secondary)' }}>
+                            {sector.sector_name} · 平均 {Number(sector.avg_pct_chg || 0).toFixed(2)}% · 领跌 {sector.laggard?.name || '--'}
+                          </div>
+                        ))}
+                      </div>
                     )}
                     {intradayNewsRadar?.analysis ? (
                       <div style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
@@ -1658,346 +1767,6 @@ function App() {
         </div>
       )}
 
-      {/* Tab 2: 交易账本与持仓 */}
-      {activeTab === 'ledger' && (
-        <div className="glass-panel">
-          <div className="ledger-container">
-            {/* 左侧：买入计划 */}
-            <div>
-              <h2>📝 条件化买入计划</h2>
-              <div className="ledger-list">
-                {buyPlans.length === 0 ? (
-                  <div style={{ padding: '30px', textAlign: 'center', background: 'rgba(0,0,0,0.1)', borderRadius: '12px' }}>
-                    <span style={{ color: 'var(--text-dark)', fontSize: '14px' }}>暂无买入计划。可以在首页 Top5 直接克隆生成。</span>
-                  </div>
-                ) : (
-                  buyPlans.map((plan) => (
-                    <div key={plan.plan_id} className="ledger-item">
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                        <div>
-                          <strong style={{ fontSize: '16px', color: '#fff' }}>{plan.name}</strong>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text-dark)', marginLeft: '8px' }}>{plan.code}</span>
-                        </div>
-                        <span className="status-badge" style={{ textTransform: 'uppercase', fontSize: '11px', fontWeight: 'bold' }}>
-                          {plan.status}
-                        </span>
-                      </div>
-                      
-                      <div style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '8px', textAlign: 'left' }}>
-                        {plan.notes || '无特别备忘记录'}
-                      </div>
-                      
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '13px', borderTop: '1px solid rgba(255,255,255,0.03)', paddingTop: '8px', marginTop: '8px' }}>
-                        <div>
-                          <span>预设价: <strong style={{ color: 'var(--gold-primary)', fontFamily: 'var(--font-mono)' }}>{plan.price.toFixed(2)}</strong> 元</span>
-                          <span style={{ marginLeft: '12px' }}>预设量: <strong style={{ color: '#fff', fontFamily: 'var(--font-mono)' }}>{plan.quantity}</strong> 股</span>
-                        </div>
-                        
-                        {plan.status === 'planned' && (
-                          <div style={{ display: 'flex', gap: '8px' }}>
-                            <button 
-                              className="gold-btn" 
-                              style={{ fontSize: '12px', padding: '4px 10px' }}
-                              onClick={() => openBuyDialog(plan)}
-                            >
-                              🤝 成交录入
-                            </button>
-                            <button 
-                              className="danger-btn" 
-                              style={{ fontSize: '12px', padding: '4px 10px' }}
-                              onClick={() => handleCancelPlan(plan.plan_id)}
-                            >
-                              取消
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* 右侧：当前持仓 */}
-            <div>
-              <h2>💼 个人实盘持仓账本</h2>
-              <div className="ledger-list">
-                {positions.length === 0 ? (
-                  <div style={{ padding: '30px', textAlign: 'center', background: 'rgba(0,0,0,0.1)', borderRadius: '12px' }}>
-                    <span style={{ color: 'var(--text-dark)', fontSize: '14px' }}>当前无实盘持仓记录。录入成交后将展示在这里。</span>
-                  </div>
-                ) : (
-                  positions.map((pos) => (
-                    <div key={pos.position_id} className="ledger-item" style={{ borderLeft: '4px solid var(--gold-primary)' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
-                        <div>
-                          <strong style={{ fontSize: '17px', color: '#fff' }}>{pos.name}</strong>
-                          <span style={{ fontFamily: 'var(--font-mono)', fontSize: '12px', color: 'var(--text-dark)', marginLeft: '8px' }}>{pos.code}</span>
-                        </div>
-                        
-                        {pos.adj_factor_at_open ? (
-                          <span className="status-badge" style={{ background: 'var(--gold-bg)', border: '1px solid var(--gold-border)', color: 'var(--gold-primary)', fontSize: '11px', fontWeight: 'bold' }}>
-                            复权因子: {pos.adj_factor_at_open.toFixed(4)}
-                          </span>
-                        ) : (
-                          <span className="status-badge" style={{ background: 'var(--red-bg)', border: '1px solid rgba(239, 68, 68, 0.3)', color: '#f87171', fontSize: '11px' }}>
-                            复权因子缺失 (降级)
-                          </span>
-                        )}
-                      </div>
-
-                      <div className="detail-row">
-                        <span className="detail-label">持仓股数 / 可用</span>
-                        <span className="detail-value" style={{ fontFamily: 'var(--font-mono)' }}>{pos.quantity} / {pos.available_quantity} 股</span>
-                      </div>
-
-                      <div className="detail-row">
-                        <span className="detail-label">持仓成本价 / 最新价</span>
-                        <span className="detail-value" style={{ fontFamily: 'var(--font-mono)' }}>
-                          {pos.cost_price.toFixed(2)} / {pos.current_price.toFixed(2)} 元
-                        </span>
-                      </div>
-
-                      {pos.adj_factor_basis_date && (
-                        <div className="detail-row">
-                          <span className="detail-label">因子获取基准日</span>
-                          <span className="detail-value" style={{ fontFamily: 'var(--font-mono)', color: 'var(--gold-primary)' }}>{pos.adj_factor_basis_date}</span>
-                        </div>
-                      )}
-
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px', borderTop: '1px solid rgba(255,255,255,0.03)', paddingTop: '10px' }}>
-                        <div>
-                          <span style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>累计盈亏: </span>
-                          <span className={`pnl-pill ${pos.realized_pnl >= 0 ? 'positive' : 'negative'}`}>
-                            {pos.realized_pnl >= 0 ? '+' : ''}{pos.realized_pnl.toFixed(2)} 元
-                          </span>
-                        </div>
-                        
-                        {pos.status === 'open' && (
-                          <button 
-                            className="gold-btn"
-                            style={{ fontSize: '12px', padding: '4px 10px', background: 'linear-gradient(135deg, #f87171 0%, #ef4444 100%)', color: '#fff' }}
-                            onClick={() => openSellDialog(pos)}
-                          >
-                            🚪 卖出平仓
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Tab 3: 系统设置与配置 */}
-      {activeTab === 'settings' && (
-        <div className="glass-panel">
-          <h2>⚙️ Hot Stock Agent 系统配置中心</h2>
-          
-          <div className="settings-grid">
-            <div className="settings-col">
-              <h3>🔑 数据源授权 & 限速配置</h3>
-              
-              <div className="input-group">
-                <span className="input-label">Tushare Token</span>
-                <input 
-                  type="password" 
-                  className="glow-input" 
-                  value={token}
-                  onChange={(e) => setToken(e.target.value)}
-                  placeholder="输入您的 Tushare 接口令牌"
-                />
-              </div>
-
-              <div className="input-group" style={{ marginTop: '8px' }}>
-                <span className="input-label">Tushare 限流阈值 (QPM / 每分钟限制数)</span>
-                <input 
-                  type="number" 
-                  className="glow-input" 
-                  value={qpm}
-                  onChange={(e) => setQpm(parseInt(e.target.value))}
-                  placeholder="默认 60 QPM"
-                />
-              </div>
-
-              {token === '******' && (
-                <div style={{ marginTop: '8px', fontSize: '12px', color: 'var(--gold-primary)', background: 'rgba(255,165,0,0.08)', padding: '6px 10px', borderRadius: '6px' }}>
-                  Token 已保存，显示为 ****** 属安全脱敏，功能正常。
-                </div>
-              )}
-
-              <div style={{ display: 'flex', gap: '12px', marginTop: '12px' }}>
-                <button className="gold-btn" onClick={handleSaveSettings} disabled={isSavingSettings}>
-                  💾 保存全局配置
-                </button>
-                <button className="sec-btn" onClick={handleTestToken} disabled={isTestingToken}>
-                  🔌 连通性校验一键测试
-                </button>
-              </div>
-            </div>
-
-            <div className="settings-col">
-              <h3>🤖 大模型 AI 审批评分配置</h3>
-
-              <div className="input-group">
-                <span className="input-label">LLM Provider (如 openai / deepseek)</span>
-                <input
-                  type="text"
-                  className="glow-input"
-                  value={llmProvider}
-                  onChange={(e) => setLlmProvider(e.target.value)}
-                  placeholder="openai"
-                />
-              </div>
-
-              <div className="input-group" style={{ marginTop: '8px' }}>
-                <span className="input-label">API Base URL</span>
-                <input
-                  type="text"
-                  className="glow-input"
-                  value={llmApiBase}
-                  onChange={(e) => setLlmApiBase(e.target.value)}
-                  placeholder="https://api.openai.com/v1"
-                />
-              </div>
-
-              <div className="input-group" style={{ marginTop: '8px' }}>
-                <span className="input-label">API Key</span>
-                <input
-                  type="password"
-                  className="glow-input"
-                  value={llmApiKey}
-                  onChange={(e) => setLlmApiKey(e.target.value)}
-                  placeholder="sk-..."
-                />
-              </div>
-
-              <div className="input-group" style={{ marginTop: '8px' }}>
-                <span className="input-label">模型名称</span>
-                <input
-                  type="text"
-                  className="glow-input"
-                  value={llmModel}
-                  onChange={(e) => setLlmModel(e.target.value)}
-                  placeholder="gpt-4o"
-                />
-              </div>
-
-              <div style={{ background: 'rgba(255,255,255,0.03)', padding: '12px', borderRadius: '10px', border: '1px dashed var(--card-border)', fontSize: '12px', color: 'var(--text-secondary)', marginTop: '10px' }}>
-                API Key 保存后仅显示脱敏值 ******。未配置时 AI 盘前复核功能不可用。
-              </div>
-            </div>
-
-            <div className="settings-col">
-              <h3>🔔 消息提醒与 Windows 系统通知</h3>
-              
-              <div className="input-group">
-                <span className="input-label">盯盘止盈止损通知通道</span>
-                <select 
-                  className="glow-input" 
-                  value={notification}
-                  onChange={(e) => setNotification(parseInt(e.target.value))}
-                >
-                  <option value={0}>仅网页声音警报与 Toast 弹窗 (推荐)</option>
-                  <option value={1}>启用 Windows 原生 System Toast 通知</option>
-                </select>
-              </div>
-
-              <div style={{ background: 'rgba(255,255,255,0.03)', padding: '16px', borderRadius: '12px', border: '1px dashed var(--card-border)', fontSize: '13px', color: 'var(--text-secondary)', marginTop: '8px', lineHeight: '1.6' }}>
-                💡 <strong>关于 Windows 提醒降级防线：</strong><br />
-                在 Windows 10/11 本地单用户环境下，若本地 toast 通知环境或 Python `winrt` 包加载出错，系统会自动静默降级为"网页端声音与气泡弹窗"，绝不卡死盯盘主线程。
-              </div>
-            </div>
-          </div>
-
-          {/* 🌌 Tushare 历史行情增量同步管理 */}
-          <div className="settings-sync-panel" style={{ marginTop: '24px', borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: '24px' }}>
-            <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px', margin: '0 0 10px 0' }}>🌌 Tushare 历史行情增量同步管理</h3>
-            <p style={{ fontSize: '13px', color: 'var(--text-secondary)', marginBottom: '16px', lineHeight: '1.5' }}>
-              本机行情数据同步面板，支持按交易日切片批量拉取近 3 年全市场 A 股日线数据、复权因子及基本指标。自带 QPM 限速保护及 SQLite-sync_progress 断点记忆。
-            </p>
-            
-            <div style={{ display: 'flex', gap: '20px', alignItems: 'center', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--card-border)', padding: '20px', borderRadius: '14px', marginBottom: '16px' }}>
-              <div style={{ flex: 1 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', fontSize: '14px' }}>
-                  <span>同步状态: <strong style={{ 
-                    color: syncStatus === 'running' ? 'var(--gold-primary)' : 
-                           ['success', 'completed'].includes(syncStatus) ? 'var(--green-primary)' : 
-                           syncStatus === 'paused' ? '#e11d48' :
-                           syncStatus === 'failed' ? '#ef4444' : 'var(--text-dark)'
-                  }}>
-                    {syncStatus === 'running' ? '⏳ 同步运行中' : 
-                     ['success', 'completed'].includes(syncStatus) ? '✅ 同步已完成' : 
-                     syncStatus === 'paused' ? '⏸️ 同步已暂停' : 
-                     syncStatus === 'failed' ? '❌ 同步失败' : '💤 待机'}
-                  </strong></span>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 'bold' }}>{syncProgress}%</span>
-                </div>
-                <div className="progress-bar-bg" style={{ height: '10px', background: 'rgba(255,255,255,0.05)', borderRadius: '5px', overflow: 'hidden' }}>
-                  <div className="progress-bar-fill" style={{ 
-                    width: `${syncProgress}%`, 
-                    height: '100%',
-                    borderRadius: '5px',
-                    transition: 'width 0.3s ease',
-                    background: syncStatus === 'failed' ? 'linear-gradient(90deg, #ef4444 0%, #b91c1c 100%)' : 'linear-gradient(90deg, var(--gold-primary) 0%, #f59e0b 100%)' 
-                  }}></div>
-                </div>
-              </div>
-              
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button 
-                  className="gold-btn" 
-                  onClick={handleRunSync} 
-                  disabled={isSyncing}
-                  style={{ whiteSpace: 'nowrap', padding: '10px 18px', fontSize: '13px' }}
-                >
-                  🚀 {syncStatus === 'paused' ? '续跑数据同步' : '一键补齐数据缺口'}
-                </button>
-                {isSyncing && (
-                  <button 
-                    className="sec-btn" 
-                    onClick={handleCancelSync}
-                    style={{ whiteSpace: 'nowrap', border: '1px solid rgba(239, 68, 68, 0.4)', color: '#f87171', padding: '10px 18px', fontSize: '13px' }}
-                  >
-                    ⏸️ 暂停同步
-                  </button>
-                )}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px', fontSize: '13px', color: 'var(--text-secondary)' }}>
-              <span>📅 上次同步断点日期: <strong style={{ color: '#fff', fontFamily: 'var(--font-mono)' }}>{lastSyncDate}</strong></span>
-              <span>⚠️ 同步完成自动重算行情前复权价格 (QFQ)</span>
-            </div>
-
-            {/* 控制台终端 */}
-            {(isSyncing || syncLogs) && (
-              <div style={{ marginTop: '20px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px', fontSize: '13px' }}>
-                  <span style={{ color: 'var(--text-secondary)' }}>🖥️ 数据同步实时追加日志终端</span>
-                  <span style={{ color: 'var(--text-dark)' }}>增量追加实时流</span>
-                </div>
-                <div className="terminal-logs" style={{ height: '180px', background: 'rgba(0, 0, 0, 0.45)' }} ref={syncLogTerminalRef}>
-                  {syncLogs.split('\n').map((line, idx) => {
-                    let cls = '';
-                    if (line.includes('SUCCESS') || line.includes('passed') || line.includes('✅') || line.includes('成功')) cls = 'success';
-                    else if (line.includes('ERROR') || line.includes('CRITICAL') || line.includes('failed') || line.includes('失败')) cls = 'error';
-                    else if (line.includes('WARNING') || line.includes('warn') || line.includes('警告')) cls = 'warn';
-                    return (
-                      <p key={idx} className={`terminal-line ${cls}`} style={{ margin: '3px 0', fontSize: '12px' }}>
-                        {line}
-                      </p>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
 
       {/* Tab 4: 策略记忆回测中心 (P4) */}
       {activeTab === 'backtest' && (
@@ -2503,6 +2272,200 @@ function App() {
               </div>
             </>
           )}
+        </div>
+      )}
+
+      {/* Tab: 系统设置与数据同步 */}
+      {activeTab === 'settings' && (
+        <div className="glass-panel">
+          <h2 style={{ marginBottom: '24px' }}>⚙️ 系统设置与数据同步</h2>
+
+          {/* 一、Tushare Token 配置 */}
+          <div style={{ marginBottom: '30px' }}>
+            <h3 style={{ marginBottom: '16px', color: 'var(--gold-primary)' }}>🔑 Tushare Token 配置</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: '12px', marginBottom: '12px' }}>
+              <div className="input-group" style={{ marginBottom: 0 }}>
+                <span className="input-label">Tushare Pro Token</span>
+                <input
+                  type="text"
+                  className="glow-input"
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  placeholder="请输入您的 Tushare Pro Token"
+                />
+              </div>
+              <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+                <button
+                  className="sec-btn"
+                  style={{ width: '100%', height: '42px' }}
+                  onClick={handleTestToken}
+                  disabled={isTestingToken}
+                >
+                  {isTestingToken ? '⏳ 测试中...' : '🔍 测试连通'}
+                </button>
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div className="input-group" style={{ marginBottom: 0 }}>
+                <span className="input-label">QPM 限制 (每分钟请求数)</span>
+                <input
+                  type="number"
+                  className="glow-input"
+                  value={qpm}
+                  onChange={(e) => setQpm(Number(e.target.value))}
+                />
+              </div>
+              <div className="input-group" style={{ marginBottom: 0 }}>
+                <span className="input-label">Windows 桌面通知</span>
+                <select
+                  className="glow-input"
+                  value={notification}
+                  onChange={(e) => setNotification(Number(e.target.value))}
+                >
+                  <option value={0}>关闭</option>
+                  <option value={1}>开启</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          {/* 二、LLM 大模型配置 */}
+          <div style={{ marginBottom: '30px' }}>
+            <h3 style={{ marginBottom: '16px', color: 'var(--gold-primary)' }}>🤖 LLM 大模型配置</h3>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
+              <div className="input-group" style={{ marginBottom: 0 }}>
+                <span className="input-label">模型服务商</span>
+                <select
+                  className="glow-input"
+                  value={llmProvider}
+                  onChange={(e) => setLlmProvider(e.target.value)}
+                >
+                  <option value="">-- 请选择 --</option>
+                  <option value="openai">OpenAI</option>
+                  <option value="deepseek">DeepSeek</option>
+                  <option value="zhipu">智谱 AI</option>
+                  <option value="qwen">通义千问</option>
+                  <option value="moonshot">Moonshot</option>
+                  <option value="custom">自定义</option>
+                </select>
+              </div>
+              <div className="input-group" style={{ marginBottom: 0 }}>
+                <span className="input-label">模型名称</span>
+                <input
+                  type="text"
+                  className="glow-input"
+                  value={llmModel}
+                  onChange={(e) => setLlmModel(e.target.value)}
+                  placeholder="例如: deepseek-chat"
+                />
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '12px' }}>
+              <div className="input-group" style={{ marginBottom: 0 }}>
+                <span className="input-label">API Base URL</span>
+                <input
+                  type="text"
+                  className="glow-input"
+                  value={llmApiBase}
+                  onChange={(e) => setLlmApiBase(e.target.value)}
+                  placeholder="例如: https://api.deepseek.com/v1"
+                />
+              </div>
+              <div className="input-group" style={{ marginBottom: 0 }}>
+                <span className="input-label">API Key</span>
+                <input
+                  type="password"
+                  className="glow-input"
+                  value={llmApiKey}
+                  onChange={(e) => setLlmApiKey(e.target.value)}
+                  placeholder="请输入 API Key"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* 保存按钮 */}
+          <div style={{ marginBottom: '30px' }}>
+            <button
+              className="gold-btn"
+              style={{ padding: '10px 32px', fontSize: '15px' }}
+              onClick={handleSaveSettings}
+              disabled={isSavingSettings}
+            >
+              {isSavingSettings ? '⏳ 保存中...' : '💾 保存所有设置'}
+            </button>
+          </div>
+
+          {/* 三、增量数据同步 */}
+          <div>
+            <h3 style={{ marginBottom: '16px', color: 'var(--gold-primary)' }}>📊 增量数据同步</h3>
+            <div style={{
+              background: 'rgba(0,0,0,0.15)', borderRadius: '12px', padding: '16px 20px',
+              marginBottom: '16px', display: 'flex', gap: '24px', alignItems: 'center'
+            }}>
+              <span style={{ fontSize: '14px' }}>
+                同步状态:
+                <strong style={{
+                  marginLeft: '6px',
+                  color: syncStatus === 'success' ? 'var(--green-primary)'
+                    : syncStatus === 'running' ? 'var(--gold-primary)'
+                    : syncStatus === 'failed' ? '#f87171'
+                    : 'var(--text-secondary)'
+                }}>
+                  {syncStatus === 'success' ? '✅ 已完成' : syncStatus === 'running' ? '⏳ 运行中' : syncStatus === 'failed' ? '❌ 失败' : '⏸ 待执行'}
+                </strong>
+              </span>
+              <span style={{ fontSize: '14px', color: 'var(--text-secondary)' }}>
+                最近同步至: <strong>{lastSyncDate}</strong>
+              </span>
+            </div>
+
+            <div style={{ display: 'flex', gap: '10px', marginBottom: '16px' }}>
+              <button
+                className="gold-btn"
+                onClick={handleRunSync}
+                disabled={isSyncing}
+              >
+                {isSyncing ? '⏳ 同步中...' : '🚀 启动增量同步'}
+              </button>
+              {isSyncing && (
+                <button className="sec-btn" onClick={handleCancelSync}>
+                  ⏸ 暂停同步
+                </button>
+              )}
+            </div>
+
+            {/* 进度条 */}
+            {isSyncing && (
+              <div style={{ marginBottom: '16px' }}>
+                <div style={{
+                  background: 'rgba(0,0,0,0.2)', borderRadius: '8px', height: '8px', overflow: 'hidden'
+                }}>
+                  <div style={{
+                    background: 'linear-gradient(90deg, var(--gold-primary), #f59e0b)',
+                    height: '100%', width: `${syncProgress}%`,
+                    borderRadius: '8px', transition: 'width 0.5s ease'
+                  }} />
+                </div>
+                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginTop: '4px', textAlign: 'right' }}>
+                  {syncProgress.toFixed(1)}%
+                </div>
+              </div>
+            )}
+
+            {/* 同步日志终端 */}
+            <div
+              ref={syncLogTerminalRef}
+              style={{
+                background: 'rgba(0,0,0,0.3)', borderRadius: '12px', padding: '16px',
+                fontFamily: 'var(--font-mono)', fontSize: '12px', color: '#a3e635',
+                maxHeight: '240px', overflowY: 'auto', whiteSpace: 'pre-wrap', lineHeight: '1.6',
+                border: '1px solid var(--card-border)'
+              }}
+            >
+              {syncLogs || '等待同步任务启动...'}
+            </div>
+          </div>
         </div>
       )}
 

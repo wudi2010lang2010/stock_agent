@@ -149,7 +149,7 @@ async def lifespan(app: FastAPI):
         sys.exit(1)
         
     # 3.5 初始化自动盯盘服务并启动后台线程 (测试环境可跳过)
-    if not os.environ.get("HSA_DISABLE_MONITOR"):
+    if _monitor_daemon_enabled():
         print("[Monitor] 正在启动盘中持仓自动盯盘服务...")
         monitor_service = PositionMonitorService(sqlite_store, duck_store)
         app.state.monitor_service = monitor_service
@@ -172,10 +172,10 @@ async def lifespan(app: FastAPI):
         app.state.monitor_thread = monitor_thread
 
     # 4. 初始化本机调度服务并启动后台 tick 线程 (测试环境可跳过)
-    if not os.environ.get("HSA_DISABLE_MONITOR"):
+    if _scheduler_daemon_enabled():
         print("[Scheduler] 正在初始化本机定时任务调度服务...")
         from hot_stock_agent.services.scheduler_service import SchedulerService
-        scheduler_service = SchedulerService(sqlite_store, task_runner)
+        scheduler_service = SchedulerService(sqlite_store, task_runner, duck_store)
         try:
             scheduler_service.seed_default_jobs()
         except Exception as exc:
@@ -1203,6 +1203,29 @@ def get_maintenance_backups():
     return {"backups": [dict(row) for row in rows]}
 
 
+# ---- P7.5-D 交易日历 API ----
+class CalendarSyncRequest(BaseModel):
+    start_date: str
+    end_date: str
+
+
+@app.get("/api/v1/calendar/today")
+def get_calendar_today(date: Optional[str] = None):
+    from hot_stock_agent.services.trading_calendar_service import TradingCalendarService
+    service = TradingCalendarService(app.state.sqlite_store)
+    return {"calendar": service.get_day_status(date)}
+
+
+@app.post("/api/v1/calendar/sync")
+def post_calendar_sync(req: CalendarSyncRequest):
+    from hot_stock_agent.services.trading_calendar_service import TradingCalendarService
+    service = TradingCalendarService(app.state.sqlite_store)
+    try:
+        return service.sync_calendar(req.start_date, req.end_date)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"交易日历同步失败: {exc}")
+
+
 # ---- P7.5 定时任务 API ----
 class SchedulerEnabledRequest(BaseModel):
     enabled: bool
@@ -1213,8 +1236,9 @@ class JobEnabledRequest(BaseModel):
 
 
 @app.get("/api/v1/scheduler/jobs")
-def get_scheduler_jobs():
+def get_scheduler_jobs(date: Optional[str] = None):
     from hot_stock_agent.services.scheduler_service import SchedulerService
+    from hot_stock_agent.services.trading_calendar_service import TradingCalendarService
 
     task_runner = getattr(app.state, 'task_runner', None)
     if task_runner is None:
@@ -1222,11 +1246,13 @@ def get_scheduler_jobs():
         task_service = TaskService(app.state.sqlite_store)
         task_runner = TaskRunner(task_service)
 
-    service = SchedulerService(app.state.sqlite_store, task_runner)
+    service = SchedulerService(app.state.sqlite_store, task_runner, app.state.duck_store)
     service.seed_default_jobs()
+    calendar = TradingCalendarService(app.state.sqlite_store).get_day_status(date)
     return {
         "enabled": service.is_enabled(),
         "jobs": service.list_jobs(),
+        "calendar": calendar,
     }
 
 
@@ -1240,7 +1266,7 @@ def set_scheduler_enabled(req: SchedulerEnabledRequest):
         task_service = TaskService(app.state.sqlite_store)
         task_runner = TaskRunner(task_service)
 
-    service = SchedulerService(app.state.sqlite_store, task_runner)
+    service = SchedulerService(app.state.sqlite_store, task_runner, app.state.duck_store)
     service.set_enabled(req.enabled)
     return {"enabled": service.is_enabled()}
 
@@ -1262,7 +1288,7 @@ def set_scheduler_job_enabled(job_id: str, req: JobEnabledRequest):
 
 
 @app.post("/api/v1/scheduler/jobs/{job_id}/run-once")
-def post_scheduler_job_run_once(job_id: str):
+def post_scheduler_job_run_once(job_id: str, date: Optional[str] = None):
     from hot_stock_agent.services.scheduler_service import SchedulerService
     from hot_stock_agent.services.task_service import TaskService, TaskRunner
 
@@ -1279,8 +1305,9 @@ def post_scheduler_job_run_once(job_id: str):
     if not row:
         raise HTTPException(status_code=404, detail="任务不存在")
 
-    service = SchedulerService(sqlite_store, task_runner)
-    return service.run_job_once(row["job_type"])
+    now = datetime.strptime(date, "%Y%m%d") if date else datetime.now()
+    service = SchedulerService(sqlite_store, task_runner, app.state.duck_store)
+    return service.run_job_once(row["job_type"], now=now, manual=True)
 
 
 # ---- P7.5 盘中雷达 API ----
@@ -1332,4 +1359,12 @@ def get_intraday_news_radar_latest():
         return {"analysis": None, "data_status": "missing"}
     return {"analysis": result, "data_status": result["data_status"]}
 
+def _monitor_daemon_enabled() -> bool:
+    """持仓盯盘只响应自己的环境开关。"""
+    return not os.environ.get("HSA_DISABLE_MONITOR")
+
+
+def _scheduler_daemon_enabled() -> bool:
+    """调度器使用独立环境开关，不与持仓盯盘开关耦合。"""
+    return not os.environ.get("HSA_DISABLE_SCHEDULER")
 

@@ -1,5 +1,18 @@
 *.duckdb
 *.db
+*.lock
 web_server.pid
 output/
 *.pyc
+__pycache__/
+.venv/
+.venv-mac/
+
+# Hot Stock Agent local configuration and runtime data
+hot_stock_agent/.env
+hot_stock_agent/data/
+hot_stock_agent/logs/
+hot_stock_agent/.cache/
+hot_stock_agent/*.egg-info/
+hot_stock_agent/web/backend/*.log
+hot_stock_agent/web/frontend/*.stackdump

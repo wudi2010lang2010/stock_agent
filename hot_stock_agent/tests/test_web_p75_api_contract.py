@@ -137,3 +137,57 @@ def test_scheduler_nonexistent_job_enabled_returns_404(tmp_path):
         json={"enabled": True},
     )
     assert resp.status_code == 404
+
+
+def test_scheduler_daemon_switch_is_independent_from_monitor(monkeypatch):
+    import hot_stock_agent.web.backend.app as app_module
+
+    monkeypatch.setenv("HSA_DISABLE_MONITOR", "1")
+    monkeypatch.delenv("HSA_DISABLE_SCHEDULER", raising=False)
+    assert app_module._monitor_daemon_enabled() is False
+    assert app_module._scheduler_daemon_enabled() is True
+
+    monkeypatch.delenv("HSA_DISABLE_MONITOR", raising=False)
+    monkeypatch.setenv("HSA_DISABLE_SCHEDULER", "1")
+    assert app_module._monitor_daemon_enabled() is True
+    assert app_module._scheduler_daemon_enabled() is False
+
+
+# ---- P7.5-D 交易日历 API 测试 ----
+def test_calendar_today_endpoint_returns_status(tmp_path):
+    client = _client(tmp_path)
+    with client.app.state.sqlite_store.get_conn() as conn:
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260604', 1)")
+
+    res = client.get("/api/v1/calendar/today?date=20260604")
+
+    assert res.status_code == 200
+    data = res.json()
+    assert data["calendar"]["status"] == "open"
+    assert data["calendar"]["auto_run_allowed"] is True
+
+
+def test_scheduler_jobs_includes_calendar_status(tmp_path):
+    client = _client(tmp_path)
+    with client.app.state.sqlite_store.get_conn() as conn:
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260604', 1)")
+
+    res = client.get("/api/v1/scheduler/jobs?date=20260604")
+
+    assert res.status_code == 200
+    assert res.json()["calendar"]["status"] == "open"
+
+
+def test_manual_run_once_closed_day_returns_warning(tmp_path):
+    client = _client(tmp_path)
+    # 先触发 seed_default_jobs
+    client.get("/api/v1/scheduler/jobs")
+    with client.app.state.sqlite_store.get_conn() as conn:
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260606', 0)")
+
+    res = client.post("/api/v1/scheduler/jobs/job_intraday/run-once?date=20260606")
+
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "started"
+    assert "仅用于调试或复盘" in data["manual_warning"]

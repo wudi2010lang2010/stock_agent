@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import uuid
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from hot_stock_agent.storage.sqlite_store import SQLiteStore
@@ -198,18 +199,32 @@ class ClsNewsRadarService:
         return start_dt.strftime("%Y-%m-%d %H:%M"), end_dt.strftime("%Y-%m-%d %H:%M")
 
     def _fetch_cls_news(self) -> list[dict]:
-        import akshare as ak
-        df = ak.stock_info_global_cls()
-        if df is None or df.empty:
-            return []
-        records = df.to_dict(orient="records")
+        import requests
+
+        response = requests.get(
+            "https://www.cls.cn/nodeapi/telegraphList",
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/114.0.0.0 Safari/537.36"
+                )
+            },
+            timeout=(3.05, 8),
+        )
+        response.raise_for_status()
+        records = response.json().get("data", {}).get("roll_data", [])
         return [
             {
-                "title": str(r.get("title", r.get("标题", ""))),
-                "content": str(r.get("content", r.get("内容", ""))),
-                "pub_time": str(r.get("datetime", r.get("time", r.get("发布时间", "")))),
+                "title": str(r.get("title", "")),
+                "content": str(r.get("content", "")),
+                "pub_time": datetime.fromtimestamp(
+                    int(r["ctime"]),
+                    tz=timezone(timedelta(hours=8)),
+                ).strftime("%Y-%m-%d %H:%M:%S"),
             }
             for r in records
+            if r.get("ctime") is not None
         ]
 
     @staticmethod
@@ -221,9 +236,52 @@ class ClsNewsRadarService:
                 matches.append({"sector": sector, "news_count": count})
         return sorted(matches, key=lambda x: x["news_count"], reverse=True)
 
+    def _extract_stocks(self, news: list[dict]) -> list[dict]:
+        basics: list[tuple[str, str]] = []
+        if self.duckdb_store is not None:
+            try:
+                with self.duckdb_store.get_conn(write_mode=False) as conn:
+                    basics = [
+                        (str(row[0]), str(row[1] or ""))
+                        for row in conn.execute("SELECT code, name FROM stock_basic").fetchall()
+                    ]
+            except Exception:
+                basics = []
+
+        by_number = {code[:6]: (code, name) for code, name in basics}
+        matches: dict[str, dict] = {}
+        for item in news:
+            text = f"{item.get('title', '')} {item.get('content', '')}"
+            for number in re.findall(r"(?<!\d)(\d{6})(?!\d)", text):
+                code, name = by_number.get(number, (self._infer_ts_code(number), ""))
+                self._record_stock_match(matches, code, name, "code")
+            for code, name in basics:
+                if len(name) >= 2 and name in text:
+                    self._record_stock_match(matches, code, name, "name")
+
+        return [
+            {
+                "code": item["code"],
+                "name": item["name"],
+                "matched_by": sorted(item["matched_by"]),
+            }
+            for item in sorted(matches.values(), key=lambda value: value["code"])
+        ]
+
     @staticmethod
-    def _extract_stocks(news: list[dict]) -> list[dict]:
-        return []
+    def _infer_ts_code(number: str) -> str:
+        if number.startswith(("6", "9")):
+            return f"{number}.SH"
+        if number.startswith(("4", "8")):
+            return f"{number}.BJ"
+        return f"{number}.SZ"
+
+    @staticmethod
+    def _record_stock_match(matches: dict, code: str, name: str, matched_by: str) -> None:
+        current = matches.setdefault(code, {"code": code, "name": name, "matched_by": set()})
+        if name and not current["name"]:
+            current["name"] = name
+        current["matched_by"].add(matched_by)
 
     @staticmethod
     def _summarize_sentiment(news: list[dict]) -> dict:

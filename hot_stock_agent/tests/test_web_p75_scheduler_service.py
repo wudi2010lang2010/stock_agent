@@ -25,6 +25,10 @@ def _now(hour: int, minute: int) -> datetime:
     return datetime(2026, 5, 27, hour, minute, 0)
 
 
+def _at(year: int, month: int, day: int, hour: int, minute: int) -> datetime:
+    return datetime(year, month, day, hour, minute, 0)
+
+
 def test_seed_default_jobs_creates_all_types(tmp_path):
     service, _ = _make_service(tmp_path)
     service.seed_default_jobs()
@@ -175,6 +179,7 @@ def test_tick_triggers_due_job(tmp_path):
     # 手动开启、设置某个 job 的 next_run 为当前时间
     service.set_enabled(True)
     with sqlite_store.get_conn() as conn:
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260527', 1)")
         conn.execute(
             "UPDATE scheduler_jobs SET next_run='09:30', enabled=1 WHERE job_type='intraday_check'"
         )
@@ -208,6 +213,7 @@ def test_first_tick_triggers_when_at_timepoint(tmp_path):
 
     # 启用 intraday_check 但 next_run=NULL
     with sqlite_store.get_conn() as conn:
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260527', 1)")
         conn.execute(
             "UPDATE scheduler_jobs SET enabled=1, next_run=NULL WHERE job_type='intraday_check'"
         )
@@ -220,7 +226,7 @@ def test_first_tick_triggers_when_at_timepoint(tmp_path):
         row = conn.execute(
             "SELECT next_run FROM scheduler_jobs WHERE job_type='intraday_check'"
         ).fetchone()
-    assert row["next_run"] == "09:45"
+    assert row["next_run"] == "2026-05-27 09:45"
 
 
 def test_first_tick_not_at_timepoint_only_sets_next(tmp_path):
@@ -241,7 +247,7 @@ def test_first_tick_not_at_timepoint_only_sets_next(tmp_path):
         row = conn.execute(
             "SELECT next_run FROM scheduler_jobs WHERE job_type='intraday_check'"
         ).fetchone()
-    assert row["next_run"] == "09:30"
+    assert row["next_run"] == "2026-05-27 09:30"
 
 
 def test_seed_idempotent(tmp_path):
@@ -252,3 +258,183 @@ def test_seed_idempotent(tmp_path):
     second = len(service.list_jobs())
 
     assert first == second
+
+
+def test_last_intraday_checkpoint_rolls_to_next_day(tmp_path):
+    """14:45 执行后必须直接保存第二天首个检查点，不能停在 23:59。"""
+    service, sqlite_store = _make_service(tmp_path)
+    service.seed_default_jobs()
+    service.set_enabled(True)
+    with sqlite_store.get_conn() as conn:
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260527', 1)")
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260528', 1)")
+        conn.execute(
+            "UPDATE scheduler_jobs SET enabled=1, next_run='14:45' "
+            "WHERE job_type='intraday_check'"
+        )
+
+    triggered = service.tick(now=_at(2026, 5, 27, 14, 45))
+
+    assert any(t["job_type"] == "intraday_check" for t in triggered)
+    with sqlite_store.get_conn() as conn:
+        row = conn.execute(
+            "SELECT next_run FROM scheduler_jobs WHERE job_type='intraday_check'"
+        ).fetchone()
+    assert row["next_run"] == "2026-05-28 09:30"
+
+
+def test_last_intraday_checkpoint_skips_weekend_to_next_trade_day(tmp_path):
+    """14:45 执行后若周末休市，next_run 应跳到下一开市日 09:30，而非自然日下一天。"""
+    service, sqlite_store = _make_service(tmp_path)
+    service.seed_default_jobs()
+    service.set_enabled(True)
+    with sqlite_store.get_conn() as conn:
+        # 06-05 周五开市，06-06/07 周末休市，06-08 周一开市
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260605', 1)")
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260606', 0)")
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260607', 0)")
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260608', 1)")
+        conn.execute(
+            "UPDATE scheduler_jobs SET enabled=1, next_run='14:45' "
+            "WHERE job_type='intraday_check'"
+        )
+
+    triggered = service.tick(now=_at(2026, 6, 5, 14, 45))
+
+    assert any(t["job_type"] == "intraday_check" for t in triggered)
+    with sqlite_store.get_conn() as conn:
+        row = conn.execute(
+            "SELECT next_run FROM scheduler_jobs WHERE job_type='intraday_check'"
+        ).fetchone()
+    # 必须跳过 06-06/07，直接写 06-08 09:30
+    assert row["next_run"] == "2026-06-08 09:30"
+
+
+def test_persisted_next_run_triggers_after_restart(tmp_path):
+    """服务重启后应继续使用带日期的 next_run，不依赖内存状态。"""
+    service, sqlite_store = _make_service(tmp_path)
+    service.seed_default_jobs()
+    service.set_enabled(True)
+    with sqlite_store.get_conn() as conn:
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260528', 1)")
+        conn.execute(
+            "UPDATE scheduler_jobs SET enabled=1, next_run='2026-05-28 09:30' "
+            "WHERE job_type='intraday_check'"
+        )
+
+    restarted = SchedulerService(sqlite_store, service.task_runner)
+    triggered = restarted.tick(now=_at(2026, 5, 28, 9, 30))
+
+    assert any(t["job_type"] == "intraday_check" for t in triggered)
+    with sqlite_store.get_conn() as conn:
+        row = conn.execute(
+            "SELECT next_run FROM scheduler_jobs WHERE job_type='intraday_check'"
+        ).fetchone()
+    assert row["next_run"] == "2026-05-28 09:45"
+
+
+def test_stale_previous_day_schedule_rolls_forward_without_catch_up(tmp_path):
+    """跨日过期任务不能在早晨补跑昨天的检查，应滚动到今天下一检查点。"""
+    service, sqlite_store = _make_service(tmp_path)
+    service.seed_default_jobs()
+    service.set_enabled(True)
+    with sqlite_store.get_conn() as conn:
+        conn.execute(
+            "UPDATE scheduler_jobs SET enabled=1, next_run='2026-05-27 14:45' "
+            "WHERE job_type='intraday_check'"
+        )
+
+    triggered = service.tick(now=_at(2026, 5, 28, 9, 0))
+
+    assert triggered == []
+    with sqlite_store.get_conn() as conn:
+        row = conn.execute(
+            "SELECT next_run FROM scheduler_jobs WHERE job_type='intraday_check'"
+        ).fetchone()
+    assert row["next_run"] == "2026-05-28 09:30"
+
+
+def test_seed_recovers_running_job_without_active_task(tmp_path):
+    """服务重启后，已中断任务对应的调度项不能永久停留在 running。"""
+    service, sqlite_store = _make_service(tmp_path)
+    service.seed_default_jobs()
+    with sqlite_store.get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO task_runs (
+                task_id, task_type, task_name, status, progress, logs,
+                created_at, updated_at
+            ) VALUES ('task_cls_interrupted', 'unknown', '财联社雷达', 'interrupted', 0, '',
+                      '2026-05-27 10:00:00', '2026-05-27 10:00:01')
+            """
+        )
+        conn.execute(
+            """
+            UPDATE scheduler_jobs
+            SET status='running', last_task_id='task_cls_interrupted'
+            WHERE job_type='cls_news_radar'
+            """
+        )
+
+    service.seed_default_jobs()
+
+    with sqlite_store.get_conn() as conn:
+        row = conn.execute(
+            "SELECT status FROM scheduler_jobs WHERE job_type='cls_news_radar'"
+        ).fetchone()
+    assert row["status"] == "idle"
+
+
+def test_tick_skips_closed_day_and_rolls_to_next_trade_day(tmp_path):
+    service, sqlite_store = _make_service(tmp_path)
+    service.seed_default_jobs()
+    service.set_enabled(True)
+    with sqlite_store.get_conn() as conn:
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260606', 0)")
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260608', 1)")
+        conn.execute(
+            "UPDATE scheduler_jobs SET enabled=1, next_run='2026-06-06 09:30' "
+            "WHERE job_type='intraday_check'"
+        )
+
+    triggered = service.tick(now=_at(2026, 6, 6, 9, 30))
+
+    assert triggered == []
+    with sqlite_store.get_conn() as conn:
+        row = conn.execute(
+            "SELECT next_run, status FROM scheduler_jobs WHERE job_type='intraday_check'"
+        ).fetchone()
+    assert row["next_run"] == "2026-06-08 09:30"
+    assert row["status"] == "idle"
+
+
+def test_tick_skips_when_calendar_missing(tmp_path):
+    service, sqlite_store = _make_service(tmp_path)
+    service.seed_default_jobs()
+    service.set_enabled(True)
+    with sqlite_store.get_conn() as conn:
+        conn.execute(
+            "UPDATE scheduler_jobs SET enabled=1, next_run='2026-06-06 09:30' "
+            "WHERE job_type='intraday_check'"
+        )
+
+    triggered = service.tick(now=_at(2026, 6, 6, 9, 30))
+
+    assert triggered == []
+    with sqlite_store.get_conn() as conn:
+        row = conn.execute(
+            "SELECT status FROM scheduler_jobs WHERE job_type='intraday_check'"
+        ).fetchone()
+    assert row["status"] == "idle"
+
+
+def test_manual_run_once_closed_day_returns_warning_and_starts(tmp_path):
+    service, sqlite_store = _make_service(tmp_path)
+    service.seed_default_jobs()
+    with sqlite_store.get_conn() as conn:
+        conn.execute("INSERT INTO trade_calendar VALUES ('SSE', '20260606', 0)")
+
+    result = service.run_job_once("intraday_check", now=_at(2026, 6, 6, 9, 30), manual=True)
+
+    assert result["status"] == "started"
+    assert "仅用于调试或复盘" in result["manual_warning"]

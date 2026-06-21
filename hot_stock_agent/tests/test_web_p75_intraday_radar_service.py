@@ -1,4 +1,7 @@
 from pathlib import Path
+from unittest.mock import patch
+
+import pandas as pd
 
 from hot_stock_agent.storage.db_initializer import DBInitializer
 from hot_stock_agent.storage.sqlite_store import SQLiteStore
@@ -85,3 +88,70 @@ def test_sector_radar_has_expected_shape(tmp_path):
     assert "data_status" in radar
     assert isinstance(radar["inflow_top5"], list)
     assert isinstance(radar["outflow_top5"], list)
+
+
+def _seed_top20(duckdb_store):
+    with duckdb_store.get_conn(write_mode=True) as conn:
+        conn.execute(
+            """
+            INSERT INTO strategy_snapshots (
+                snapshot_id, run_id, trade_date, rank, candidate_bucket,
+                code, name, layer, total_score, theme, sector, reference_price
+            ) VALUES
+                ('snap_1', 'run_1', '20260527', 1, 'core_1_3',
+                 '300001.SZ', '强势一号', 'A', 88, '机器人', '机器人', 10.0),
+                ('snap_2', 'run_1', '20260527', 2, 'backup_4_10',
+                 '300002.SZ', '弱势二号', 'B', 76, '机器人', '机器人', 20.0),
+                ('snap_3', 'run_1', '20260527', 3, 'watch_11_20',
+                 '300003.SZ', '领跌三号', 'C', 60, '地产', '地产', 8.0)
+            """
+        )
+
+
+def test_run_checkpoint_enriches_top20_with_realtime_quotes_and_sector_proxy(tmp_path):
+    sqlite_store, duckdb_store = _stores(tmp_path)
+    _seed_top20(duckdb_store)
+    service = IntradayRadarService(sqlite_store, duckdb_store)
+    quotes = pd.DataFrame([
+        {
+            "ts_code": "300001.SZ", "name": "强势一号", "close": 10.8,
+            "open": 10.1, "high": 10.9, "low": 10.0, "pct_chg": 8.0,
+            "amount": 100000000.0, "turnover_rate": 6.0, "volume_ratio": 2.0,
+        },
+        {
+            "ts_code": "300002.SZ", "name": "弱势二号", "close": 19.4,
+            "open": 20.1, "high": 20.2, "low": 19.2, "pct_chg": -3.0,
+            "amount": 50000000.0, "turnover_rate": 3.0, "volume_ratio": 0.8,
+        },
+        {
+            "ts_code": "300003.SZ", "name": "领跌三号", "close": 7.6,
+            "open": 8.0, "high": 8.0, "low": 7.5, "pct_chg": -5.0,
+            "amount": 30000000.0, "turnover_rate": 2.0, "volume_ratio": 0.7,
+        },
+    ])
+
+    with patch("hot_stock_agent.utils.tencent_client.get_quotes", return_value=quotes):
+        result = service.run_checkpoint(trade_date="20260527", time_label="10:00")
+
+    assert result["data_status"] == "partial"
+    assert result["top20"][0]["current_price"] == 10.8
+    assert result["top20"][0]["pct_chg"] == 8.0
+    assert result["top20"][0]["realtime_status"] == "success"
+    assert result["sector_summary"]["data_basis"] == "candidate_realtime_proxy"
+    assert result["sector_summary"]["data_status"] == "partial"
+    assert result["sector_summary"]["inflow_top5"][0]["sector_name"] == "机器人"
+    assert result["sector_summary"]["outflow_top5"][0]["laggard"]["name"] == "领跌三号"
+
+
+def test_run_checkpoint_does_not_fake_realtime_when_quote_api_fails(tmp_path):
+    sqlite_store, duckdb_store = _stores(tmp_path)
+    _seed_top20(duckdb_store)
+    service = IntradayRadarService(sqlite_store, duckdb_store)
+
+    with patch("hot_stock_agent.utils.tencent_client.get_quotes", return_value=None):
+        result = service.run_checkpoint(trade_date="20260527", time_label="10:00")
+
+    assert result["data_status"] == "partial"
+    assert result["top20"][0]["realtime_status"] == "unavailable"
+    assert result["top20"][0]["current_price"] is None
+    assert result["sector_summary"]["data_status"] == "unavailable"

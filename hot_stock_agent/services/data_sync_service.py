@@ -112,6 +112,10 @@ class DataSyncService:
         # 3. 获取该时间段内的全部交易日列表
         try:
             cal_df = pro.trade_cal(exchange='', start_date=start_date, end_date=end_date)
+            from hot_stock_agent.services.trading_calendar_service import TradingCalendarService
+            TradingCalendarService(self.sqlite_store).upsert_calendar_df(
+                cal_df, start_date=start_date, end_date=end_date,
+            )
             open_days_df = cal_df[cal_df["is_open"] == 1]
             trade_days = sorted(open_days_df["cal_date"].tolist())
         except Exception as e:

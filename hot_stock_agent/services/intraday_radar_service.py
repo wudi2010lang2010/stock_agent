@@ -25,7 +25,7 @@ class IntradayRadarService:
                 rows = conn.execute(
                     """
                     SELECT snapshot_id, code, name, rank, candidate_bucket, total_score,
-                           theme, reference_price
+                           theme, reference_price, sector
                     FROM strategy_snapshots
                     WHERE trade_date = ?
                     ORDER BY total_score DESC
@@ -45,6 +45,7 @@ class IntradayRadarService:
                         "score": row[5],
                         "theme": row[6],
                         "reference_price": row[7],
+                        "sector": row[8],
                         "status": self._classify_top20_status(row[4] or "unknown"),
                     }
                     for row in rows
@@ -68,10 +69,47 @@ class IntradayRadarService:
         except Exception as exc:
             position_summary["error"] = str(exc)
 
-        sector_summary = {"inflow_top5": [], "outflow_top5": [], "data_status": "unavailable"}
+        sector_summary = {
+            "inflow_top5": [],
+            "outflow_top5": [],
+            "advancing_sectors": [],
+            "fading_sectors": [],
+            "data_status": "unavailable",
+            "data_basis": "candidate_realtime_proxy",
+        }
 
         if top20:
-            data_status = "success"
+            realtime_map = self._fetch_realtime_map([stock["code"] for stock in top20])
+            for stock in top20:
+                quote = realtime_map.get(stock["code"])
+                if quote:
+                    stock.update({
+                        "current_price": self._to_float(quote.get("close")),
+                        "pct_chg": self._to_float(quote.get("pct_chg")),
+                        "open": self._to_float(quote.get("open")),
+                        "high": self._to_float(quote.get("high")),
+                        "low": self._to_float(quote.get("low")),
+                        "amount": self._to_float(quote.get("amount")),
+                        "turnover_rate": self._to_float(quote.get("turnover_rate")),
+                        "volume_ratio": self._to_float(quote.get("volume_ratio")),
+                        "realtime_status": "success",
+                    })
+                    stock["realtime_signal"] = self._classify_realtime_signal(stock)
+                else:
+                    stock.update({
+                        "current_price": None,
+                        "pct_chg": None,
+                        "open": None,
+                        "high": None,
+                        "low": None,
+                        "amount": None,
+                        "turnover_rate": None,
+                        "volume_ratio": None,
+                        "realtime_status": "unavailable",
+                        "realtime_signal": "unknown",
+                    })
+            sector_summary = self._build_sector_proxy(top20, trade_date, time_label)
+            data_status = "partial"
         elif top20_error:
             data_status = "unavailable"
         else:
@@ -108,6 +146,138 @@ class IntradayRadarService:
             "sector_summary": sector_summary,
             "generated_at": generated_at,
         }
+
+    @staticmethod
+    def _to_float(value) -> float:
+        try:
+            return float(value or 0)
+        except (TypeError, ValueError):
+            return 0.0
+
+    @staticmethod
+    def _fetch_realtime_map(codes: list[str]) -> dict[str, dict]:
+        try:
+            from hot_stock_agent.utils.tencent_client import get_quotes
+
+            quotes = get_quotes(codes)
+            if quotes is None or quotes.empty:
+                return {}
+            return {
+                str(row.get("ts_code")): row.to_dict()
+                for _, row in quotes.iterrows()
+                if row.get("ts_code")
+            }
+        except Exception:
+            return {}
+
+    def _build_sector_proxy(self, stocks: list[dict], trade_date: str, time_label: str) -> dict:
+        groups: dict[str, list[dict]] = {}
+        for stock in stocks:
+            if stock.get("realtime_status") != "success":
+                continue
+            sector_name = stock.get("sector") or stock.get("theme") or "未分类"
+            groups.setdefault(sector_name, []).append(stock)
+
+        if not groups:
+            return {
+                "inflow_top5": [],
+                "outflow_top5": [],
+                "advancing_sectors": [],
+                "fading_sectors": [],
+                "data_status": "unavailable",
+                "data_basis": "candidate_realtime_proxy",
+            }
+
+        sectors = []
+        for sector_name, items in groups.items():
+            pct_values = [self._to_float(item.get("pct_chg")) for item in items]
+            amount_values = [self._to_float(item.get("amount")) for item in items]
+            proxy_amount = sum(amount * pct / 100 for amount, pct in zip(amount_values, pct_values))
+            leader = max(items, key=lambda item: self._to_float(item.get("pct_chg")))
+            laggard = min(items, key=lambda item: self._to_float(item.get("pct_chg")))
+            sectors.append({
+                "sector_name": sector_name,
+                "candidate_count": len(items),
+                "avg_pct_chg": round(sum(pct_values) / len(pct_values), 2),
+                "candidate_amount": round(sum(amount_values), 2),
+                "proxy_amount": round(proxy_amount, 2),
+                "strong_count": sum(1 for pct in pct_values if pct >= 5),
+                "weak_count": sum(1 for pct in pct_values if pct <= -3),
+                "leader": {
+                    "code": leader["code"],
+                    "name": leader["name"],
+                    "pct_chg": self._to_float(leader.get("pct_chg")),
+                },
+                "laggard": {
+                    "code": laggard["code"],
+                    "name": laggard["name"],
+                    "pct_chg": self._to_float(laggard.get("pct_chg")),
+                },
+            })
+
+        inflow = sorted(
+            [sector for sector in sectors if sector["proxy_amount"] >= 0],
+            key=lambda item: item["proxy_amount"],
+            reverse=True,
+        )[:5]
+        outflow = sorted(
+            [sector for sector in sectors if sector["proxy_amount"] < 0],
+            key=lambda item: item["proxy_amount"],
+        )[:5]
+        summary = {
+            "inflow_top5": inflow,
+            "outflow_top5": outflow,
+            "advancing_sectors": [sector for sector in sectors if sector["avg_pct_chg"] >= 3],
+            "fading_sectors": [sector for sector in sectors if sector["avg_pct_chg"] <= -2],
+            "data_status": "partial",
+            "data_basis": "candidate_realtime_proxy",
+        }
+        self._write_sector_proxy(summary, trade_date, time_label)
+        return summary
+
+    def _write_sector_proxy(self, summary: dict, trade_date: str, time_label: str) -> None:
+        now = datetime.now().isoformat(timespec="seconds")
+        with self.sqlite_store.get_conn() as conn:
+            for direction, sectors in (
+                ("inflow_proxy", summary["inflow_top5"]),
+                ("outflow_proxy", summary["outflow_top5"]),
+            ):
+                for rank, sector in enumerate(sectors, start=1):
+                    conn.execute(
+                        """
+                        INSERT INTO intraday_sector_flows (
+                            flow_id, trade_date, time_label, sector_name,
+                            direction, net_amount, pct_change, rank,
+                            data_status, generated_at
+                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'partial', ?)
+                        """,
+                        (
+                            f"flow_{uuid.uuid4().hex[:12]}",
+                            trade_date,
+                            time_label,
+                            sector["sector_name"],
+                            direction,
+                            sector["proxy_amount"],
+                            sector["avg_pct_chg"],
+                            rank,
+                            now,
+                        ),
+                    )
+
+    @staticmethod
+    def _classify_realtime_signal(stock: dict) -> str:
+        pct = stock.get("pct_chg")
+        if pct is None:
+            return "unknown"
+        if pct <= -7:
+            return "invalid"
+        if pct <= -3:
+            return "downgraded"
+        if stock.get("candidate_bucket") != "core_1_3" and pct >= 5:
+            return "promoted"
+        if stock.get("candidate_bucket") == "core_1_3" and pct >= 3:
+            return "confirmed"
+        return "observing"
 
     def get_latest_checkpoint(self) -> Optional[dict]:
         with self.sqlite_store.get_conn() as conn:

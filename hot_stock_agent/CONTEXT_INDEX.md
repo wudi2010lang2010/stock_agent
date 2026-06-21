@@ -36,6 +36,8 @@ Hot Stock Agent V3 是 A 股交易决策辅助系统，不自动下单。目标�
 - Hot Stock Agent V3 整体需求说明书已整理到 `hot_stock_agent/docs/superpowers/specs/2026-05-26-hot-stock-agent-overall-requirements.md`：作为 P7 之后拆分 P7.5/P7.6/P7.7/P7.8/P8 的总需求源，覆盖盘前、盘中、盘后、交易录入、学习辅助和 Claude Code 多角色评审。
 - Web P7.5 系统维护、日志治理、本机定时任务与盘中雷达已完成中文设计和 Claude Code 执行计划，文档分别为 `hot_stock_agent/docs/superpowers/specs/2026-05-26-web-p75-maintenance-scheduler-intraday-radar-design.md` 和 `hot_stock_agent/docs/superpowers/plans/2026-05-26-web-p75-maintenance-scheduler-intraday-radar-implementation-plan.md`；P7.5 需在 P7 验收后实施，且必须分 P7.5-A/P7.5-B/P7.5-C 三批交付。
 - Web P7.5-A 系统维护与日志治理已于 2026-05-27 经 Codex 复审通过：新增维护基础表、结构化任务日志、清空测试交易数据、备份记录和统计重算 API；清空操作要求确认文字，删除失败全事务回滚，重算强制通过 TaskRunner 异步启动；系统仍然不自动交易。
+- Web P7.5-B/C 调度与盘中雷达修复已于 2026-06-01 完成代码与真实页面验收：调度器改为保存带日期的 `next_run`，修复跨日失效和跨日过期补跑；新增真实任务 dispatcher；盘中 Top20 接入腾讯批量实时行情；板块雷达输出候选相关实时代理热度并明确不冒充全市场净流入；财联社新闻支持关联股票提取并使用有边界超时的 HTTP 请求；调度与持仓盯盘环境开关已拆分；手动任务完成后页面自动刷新，后台重启会恢复无活跃任务支撑的调度残留状态。
+- Web P7.5-D A 股交易日历接入已于 2026-06-04 完成代码实施与验收：新增 `TradingCalendarService`（日历查询、同步、状态判断）、`DataSyncService` 自动写入日历表、`SchedulerService` tick 日历检查与手动执行 warning、3 个 FastAPI 端点（calendar/today、calendar/sync、scheduler/jobs 返回日历状态）、前端日历状态条与 warn toast；定向回归 49 passed，`npm run lint` 与 `npm run build` 通过；完成报告归档到 `hot_stock_agent/docs/superpowers/reports/2026-06-04-P75-D-trading-calendar-completion.md`。
 
 ## 近期验证基线
 
@@ -50,18 +52,18 @@ Hot Stock Agent V3 是 A 股交易决策辅助系统，不自动下单。目标�
 - 整体需求基线：总需求文档归档到 `hot_stock_agent/docs/superpowers/specs/2026-05-26-hot-stock-agent-overall-requirements.md`，后续给 Claude Code 的任何阶段计划都应优先引用该文档和对应阶段设计文档。
 - Web P7.5 设计基线：系统维护、日志治理、本机定时任务、盘中 15 分钟检查、板块热钱雷达和财联社新闻雷达文档已归档；注意 09:30 不跑财联社新闻，新闻从 10:00 开始每 30 分钟运行。
 - Web P7.5-A 最近验收基线：P7.5-A 定向测试 `20 passed`，P6/P5/P4 关键回归 `13 passed`，前端 `npm run lint` 与 `npm run build` 通过；完成报告归档到 `hot_stock_agent/docs/superpowers/reports/2026-05-26-P75-A-completion.md`。
+- Web P7.5-B/C 修复最近验收基线：覆盖 P7.5、P7.6、P6 和交易核心链路的定向回归 `93 passed, 1 warning`，前端 `npm run lint` 与 `npm run build` 通过，Python `compileall` 通过；真实页面验收已通过：盘中检查完成后雷达自动刷新、候选代理流入/流出与龙头/领跌展示正常、财联社雷达完成后自动刷新、定时总开关可启停、浏览器控制台无 `error`。完成报告归档到 `hot_stock_agent/docs/superpowers/reports/2026-06-01-P75-scheduler-radar-repair-completion.md`。全量测试仍在历史测试段出现长时间阻塞。
+- Web P7.5-D 最近验收基线：日历服务 7 + 调度 24 + API 契约 15 + 回归 3 = `49 passed`，前端 `npm run lint` 与 `npm run build` 通过；页面验收：定时任务区显示日历状态条（开市绿色/休市红色/不可用红色）、休市手动执行显示 warn toast、任务完成后自动刷新。完成报告归档到 `hot_stock_agent/docs/superpowers/reports/2026-06-04-P75-D-trading-calendar-completion.md`。
 - 最近真实盘前验证目录：`hot_stock_agent/output/reports/20260515_v310_market_context_verify/`。
 - 最近真实盘前验证：`market_context` 约 2.79 秒，`limit_list_d fast-fail within 70s` 生效，iwencai 板块日志已限制 Top3。
 - 最近主要瓶颈：`candidate_pool` 约 18.07 秒；`collectors` 总耗时约 18.75 秒，其中 `popularity` 约 7.31 秒、`capital_flow` 约 4.75 秒、`institutional` 约 3.90 秒。
 
 ## 下一步优先级
 
-1. 下一步让 Claude Code 按 `hot_stock_agent/docs/superpowers/plans/2026-05-26-web-p7-postmarket-review-implementation-plan.md` 实现 Web P7。
-2. P7 实现完成后，先让 Codex 审查代码和报告，再做页面验收。
-3. P7 只做复盘、归因、报告和下一日关注建议，不改候选池策略、评分权重、交易买卖规则。
-4. P7.5-A 已验收，下一步进入 P7.5-B：按 `hot_stock_agent/docs/superpowers/plans/2026-05-26-web-p75-maintenance-scheduler-intraday-radar-implementation-plan.md` 的任务 5 和任务 6，实现本机定时任务服务、调度 API 和前端定时任务区块。
+1. P7.5-D 已验收通过，下一步复审已有 P7.6 疑似龙头标记和交易位实现，再决定是否进入 P7.7。
+4. P7.6 验收重点检查：候选来源 A/B/C/D、来源层与交易层区分、疑似龙头、交易位、克隆买入计划继承交易位。
 5. 继续避免实时失败后用本地历史文件伪装实时结果；历史行情只用于复盘、统计、回测和可追溯补齐。
-6. 继续保留中文设计文档、中文执行记录、测试和真实流程验证。
+6. 本机 `.env` 已取消 Git 跟踪并加入忽略规则；提交前仍需在服务侧轮换历史暴露过的密钥。
 
 ## 常用入口
 
@@ -70,6 +72,7 @@ Hot Stock Agent V3 是 A 股交易决策辅助系统，不自动下单。目标�
 - 主编排：`hot_stock_agent/agents/supervisor.py`
 - 采集器：`hot_stock_agent/agents/collectors/`
 - 本地数据：`hot_stock_agent/utils/local_data_store.py`
+- 交易日历：`hot_stock_agent/services/trading_calendar_service.py`
 - 数据源封装：`hot_stock_agent/utils/tushare_client.py`
 - 质量报告：`hot_stock_agent/reports/quality_report.py`
 - 当前总蓝图：`hot_stock_agent/MASTER_PLAN.md`
